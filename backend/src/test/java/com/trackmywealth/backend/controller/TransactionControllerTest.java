@@ -2072,15 +2072,23 @@ class TransactionControllerTest {
               offTheDay),
           "executedAt must fall on tradeDate in the trading venue's time zone.");
     }
-    // Without a trade date, not after the booking (today) anywhere.
-    expectUnprocessable(
-        token,
-        depot.id(),
-        executedAt(
-            investment(
-                "BUY", "-1005.00", "CHF", security, "10", "100", "5", null, null, null, null),
-            today().plusDays(1).atTime(12, 1).atOffset(ZoneOffset.UTC)),
-        "executedAt cannot be after bookingDate");
+    // Without a trade date, on the booking day (today): not after it, nor weeks before it - the
+    // cost basis counts such a trade on its booking day.
+    for (OffsetDateTime offTheBookingDay :
+        List.of(
+            today().plusDays(1).atTime(12, 1).atOffset(ZoneOffset.UTC),
+            today().minusDays(1).atTime(9, 59).atOffset(ZoneOffset.UTC),
+            today().minusWeeks(4).atTime(9, 0).atOffset(ZoneOffset.ofHours(1)))) {
+      expectUnprocessable(
+          token,
+          depot.id(),
+          executedAt(
+              investment(
+                  "BUY", "-1005.00", "CHF", security, "10", "100", "5", null, null, null, null),
+              offTheBookingDay),
+          "executedAt must fall on bookingDate in the trading venue's time zone; send tradeDate"
+              + " when the trade was executed on another day.");
+    }
 
     // The edge of the window is still the trade's day somewhere: UTC+14 and UTC-12.
     for (OffsetDateTime edge :

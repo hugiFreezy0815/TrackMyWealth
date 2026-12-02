@@ -1300,7 +1300,8 @@ public class TransactionService {
    * #717: the execution instant must fall on the trade's day - its trade date, else its booking
    * date - in some time zone. The venue's zone is not known here, so the day may be off by one from
    * UTC's, but no further: the earliest zone (UTC-12) and the latest (UTC+14) bound it. A trade
-   * without a trade date cannot execute after its cash was booked.
+   * without a trade date is counted on its booking date (the cost basis from orders), so its
+   * execution must fall on that day too: one booked later than it executed sends its trade date.
    */
   private static void validateExecutedAt(CreateTransactionRequest request) {
     OffsetDateTime executedAt = request.executedAt();
@@ -1310,13 +1311,13 @@ public class TransactionService {
     LocalDate earliestDay = executedAt.withOffsetSameInstant(EARLIEST_OFFSET).toLocalDate();
     LocalDate latestDay = executedAt.withOffsetSameInstant(LATEST_OFFSET).toLocalDate();
     LocalDate tradeDate = request.tradeDate();
-    if (tradeDate != null && (tradeDate.isBefore(earliestDay) || tradeDate.isAfter(latestDay))) {
-      throw unprocessable("executedAt must fall on tradeDate in the trading venue's time zone.");
-    }
-    if (tradeDate == null && earliestDay.isAfter(request.bookingDate())) {
+    LocalDate day = tradeDate != null ? tradeDate : request.bookingDate();
+    if (day.isBefore(earliestDay) || day.isAfter(latestDay)) {
       throw unprocessable(
-          "executedAt cannot be after bookingDate: a trade's cash is booked on or after it is"
-              + " executed.");
+          tradeDate != null
+              ? "executedAt must fall on tradeDate in the trading venue's time zone."
+              : "executedAt must fall on bookingDate in the trading venue's time zone; send"
+                  + " tradeDate when the trade was executed on another day.");
     }
   }
 

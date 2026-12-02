@@ -970,7 +970,8 @@ class LoanRepaymentControllerTest {
         null,
         "typo",
         null,
-        null);
+        null,
+        false);
   }
 
   private static TransactionResponse row(

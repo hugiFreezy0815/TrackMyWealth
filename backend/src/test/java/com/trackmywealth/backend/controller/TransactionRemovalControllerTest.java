@@ -1170,8 +1170,44 @@ class TransactionRemovalControllerTest {
     assertThat(timed.executedAt()).isAtSameInstantAs(stated);
   }
 
+  // #717 review: a wrong execution time is removed on the trade's own day with clearExecutedAt;
+  // sending a time along with it is a 422 and changes nothing.
+  @Test
+  void aCorrectionRemovesAWrongExecutionTimeOnTheSameDay() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "SECURITIES", "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(1);
+    OffsetDateTime executedAt = tradeDate.atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    UUID buy = insertImportedTrade(depot.id(), security, tradeDate, executedAt);
+
+    correctRaw(
+            token,
+            depot.id(),
+            buy,
+            tradeCorrection(security, "100", tradeDate, executedAt, true),
+            CurrentVersion.ifMatch(dataSource, "transaction", buy))
+        .expectStatus()
+        .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+
+    TransactionResponse cleared =
+        correct(token, depot.id(), buy, tradeCorrection(security, "100", tradeDate, null, true))
+            .transaction();
+    assertThat(cleared.tradeDate()).isEqualTo(tradeDate);
+    assertThat(cleared.executedAt()).isNull();
+  }
+
   private static CorrectTransactionRequest tradeCorrection(
       UUID security, String unitPrice, LocalDate tradeDate, OffsetDateTime executedAt) {
+    return tradeCorrection(security, unitPrice, tradeDate, executedAt, false);
+  }
+
+  private static CorrectTransactionRequest tradeCorrection(
+      UUID security,
+      String unitPrice,
+      LocalDate tradeDate,
+      OffsetDateTime executedAt,
+      boolean clearExecutedAt) {
     BigDecimal price = new BigDecimal(unitPrice);
     return new CorrectTransactionRequest(
         null,
@@ -1196,7 +1232,8 @@ class TransactionRemovalControllerTest {
         null,
         "Wrong price",
         null,
-        executedAt);
+        executedAt,
+        clearExecutedAt);
   }
 
   // An imported BUY of 10 at 100 with a fee of 5, booked today, as an import would leave it.
@@ -2648,7 +2685,8 @@ class TransactionRemovalControllerTest {
                 null,
                 null,
                 null,
-                null));
+                null,
+                false));
 
     assertThat(corrected.removal()).isNotNull();
     assertThat(corrected.transaction().transactionType()).isEqualTo("TRANSFER");
@@ -2902,7 +2940,8 @@ class TransactionRemovalControllerTest {
         null,
         reason,
         null,
-        null);
+        null,
+        false);
   }
 
   // A card purchase's response carries neither its fee (a row of its own) nor, once estimated, an
@@ -2932,7 +2971,8 @@ class TransactionRemovalControllerTest {
         request.counterpartyAmount(),
         request.reason(),
         null,
-        null);
+        null,
+        false);
   }
 
   private static CreateTransactionRequest eurPurchase(String amount, BigDecimal fxRate) {
@@ -3058,7 +3098,8 @@ class TransactionRemovalControllerTest {
         null,
         reason,
         counterpartyName,
-        null);
+        null,
+        false);
   }
 
   private TransactionRemovalResponse remove(

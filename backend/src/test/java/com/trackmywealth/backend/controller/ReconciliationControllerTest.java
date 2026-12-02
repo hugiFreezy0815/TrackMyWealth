@@ -493,7 +493,8 @@ class ReconciliationControllerTest {
         null,
         "Amount was mistyped",
         null,
-        null);
+        null,
+        false);
   }
 
   private void insertCardPurchase(

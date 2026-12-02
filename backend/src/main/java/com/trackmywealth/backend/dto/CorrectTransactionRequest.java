@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.dto;
 
 import com.trackmywealth.backend.validation.ValidCurrencyCode;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,7 +32,9 @@ import java.util.UUID;
  * <p>{@code executedAt} (#717): omitted keeps the original's execution time while the trade's
  * timing stays as it was - the same type and {@code tradeDate} (the same {@code bookingDate} for a
  * trade without one) - so a client that predates the field, or corrects only a price, does not drop
- * it. A trade moved to another day loses it unless the request sends one again.
+ * it. A trade moved to another day loses it unless the request sends one again. {@code
+ * clearExecutedAt} removes it on the same day (a wrong time from the source): JSON null cannot say
+ * that, as it reads like an omitted field. Sending both is a 422.
  *
  * <p>An FX rate equal to the server's estimate counts as omitted: a client sending back the row it
  * read echoes that estimate, which is no disclosed rate. So a correction cannot confirm an estimate
@@ -64,7 +67,16 @@ public record CorrectTransactionRequest(
     @Digits(integer = 16, fraction = 4) BigDecimal counterpartyAmount,
     @Size(max = 500) String reason,
     @Size(max = CreateTransactionRequest.COUNTERPARTY_NAME_MAX_LENGTH) String counterpartyName,
-    OffsetDateTime executedAt) {
+    @Schema(
+            description =
+                "The trade's execution time. Omitted keeps the original's while the type and day"
+                    + " stay the same; see clearExecutedAt to remove it.")
+        OffsetDateTime executedAt,
+    @Schema(
+            description =
+                "true removes the original's execution time (a wrong one from the source). Not"
+                    + " together with executedAt (422).")
+        boolean clearExecutedAt) {
 
   public CorrectTransactionRequest {
     transactionType = RequestStrings.blankToNull(transactionType);
@@ -91,8 +103,8 @@ public record CorrectTransactionRequest(
 
   /**
    * This request with {@code executedAt} resolved against the original's {@code current} one (see
-   * the class doc): omitted keeps it while the trade's type and day are unchanged. The other
-   * arguments are the original's.
+   * the class doc): omitted keeps it while the trade's type and day are unchanged, unless {@code
+   * clearExecutedAt} removes it. The other arguments are the original's.
    */
   public CorrectTransactionRequest withExecutedAtResolved(
       OffsetDateTime current,
@@ -103,7 +115,7 @@ public record CorrectTransactionRequest(
         originalType.equals(transactionType)
             && Objects.equals(originalTradeDate, tradeDate)
             && (tradeDate != null || originalBookingDate.equals(bookingDate));
-    if (executedAt != null || current == null || !timingUnchanged) {
+    if (executedAt != null || clearExecutedAt || current == null || !timingUnchanged) {
       return this;
     }
     return new CorrectTransactionRequest(
@@ -129,7 +141,8 @@ public record CorrectTransactionRequest(
         counterpartyAmount,
         reason,
         counterpartyName,
-        current);
+        current,
+        false);
   }
 
   /** The replacement goes through exactly the same request validation as a new transaction. */
@@ -183,7 +196,8 @@ public record CorrectTransactionRequest(
         counterpartyAmount,
         reason,
         name,
-        executedAt);
+        executedAt,
+        clearExecutedAt);
   }
 
   /** The same desired state with no FX rate: "let the server derive it". */
@@ -211,6 +225,7 @@ public record CorrectTransactionRequest(
         counterpartyAmount,
         reason,
         counterpartyName,
-        executedAt);
+        executedAt,
+        clearExecutedAt);
   }
 }

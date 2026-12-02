@@ -86,6 +86,13 @@ public class TransactionCorrectionService {
     versionPreconditionService.requireCurrent(
         expectedVersion, original.getVersion(), TransactionService.VERSIONED_RESOURCE);
 
+    if (request.clearExecutedAt() && request.executedAt() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "Send executedAt or clearExecutedAt, not both: one sets the execution time, the other"
+              + " removes it.");
+    }
+
     // A client that sends back the row it read echoes a server-estimated rate as if it were an
     // explicit one. Unchanged, it is not a disclosed rate: left out, it counts as "derive it", so
     // a description edit stays in place and a replacement estimates its own rate again.

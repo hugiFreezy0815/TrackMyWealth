@@ -26,8 +26,12 @@ import org.springframework.stereotype.Service;
  *
  * <p>A local time that the zone skips (the spring change) or passes twice (the autumn change) has
  * no reliable instant and resolves to none, as does a missing or date-only timestamp: the row stays
- * importable, without an execution time. Only a trade gets one; the securities import (#274) maps
- * it. Stateless: its helpers are static, as in {@link ImportLedgerRowService}.
+ * importable, without an execution time. Only a trade gets one.
+ *
+ * <p>Not called yet: no import sets {@code executed_at} today. PF-3 becomes importable with the
+ * securities import (#274), which is to map {@code Datum} through this class. Stateless: its
+ * helpers are static, as in {@link ImportLedgerRowService}; the {@code @Service} annotation only
+ * meets the service package's naming rule ({@code ArchitectureTest}).
  */
 @Service
 public class ExecutionTimestampService {

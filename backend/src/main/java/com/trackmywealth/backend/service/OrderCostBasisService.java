@@ -30,15 +30,18 @@ import org.springframework.stereotype.Service;
  *       only those in effect: a voided, reversed or deleted order does not.
  *   <li>The orders count day by day. Rows of one import share their recording time, so only an
  *       execution time the source states (#717) orders a same-day buy and sell: when every trade of
- *       the day has one and no buy and sell share an instant, the day counts in that order. Buys
- *       among themselves, and sells among themselves, give the same cost in any order, so trades of
- *       one side tying at the source's precision (partial fills) are fine. Otherwise a day with
- *       both counts its buys before its sells when the order is known or cannot change the cost: no
- *       sale fits into the units held before any of the day's buys, so the buys came first; nothing
- *       is left at the end of the day, so the cost is 0 in any order; or every lot in play - the
- *       units held before the day and the day's buys - has one unit price. Otherwise (say 10 held
- *       at 100, then a sale of 10 and a buy of 10 at 50 on one day: 500 or 750) the position has no
- *       cost basis (#719 review).
+ *       the day has one and no buy and sell share an instant, the day counts in that order. The
+ *       execution time orders trades only within their day, never across days: trade dates are in
+ *       each venue's local time, so a late New York sale on one day can execute after a Zurich buy
+ *       dated the next, and still counts first. Days stay in trade-date order, as the statements
+ *       book them. Buys among themselves, and sells among themselves, give the same cost in any
+ *       order, so trades of one side tying at the source's precision (partial fills) are fine.
+ *       Otherwise a day with both counts its buys before its sells when the order is known or
+ *       cannot change the cost: no sale fits into the units held before any of the day's buys, so
+ *       the buys came first; nothing is left at the end of the day, so the cost is 0 in any order;
+ *       or every lot in play - the units held before the day and the day's buys - has one unit
+ *       price. Otherwise (say 10 held at 100, then a sale of 10 and a buy of 10 at 50 on one day:
+ *       500 or 750) the position has no cost basis (#719 review).
  *   <li>The orders must add up to exactly the quantity held: an order missing, a transfer-in or an
  *       opening holding without orders (#233), a split, or a sale of more than was bought leaves
  *       the position without a cost basis. Nothing is estimated (FR-PERF-018).

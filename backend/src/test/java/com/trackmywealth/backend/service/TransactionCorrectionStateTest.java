@@ -262,7 +262,8 @@ class TransactionCorrectionStateTest {
             null,
             null,
             null,
-            null));
+            null,
+            false));
   }
 
   private Edit asRead() {
