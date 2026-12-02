@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import {
@@ -57,7 +57,6 @@ export function StatementImportScreen({
   const { width } = useWindowDimensions();
   const desktop = layoutFor(width) === 'desktop';
   const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit });
-  const [proposalPortfolioId, setProposalPortfolioId] = useState('');
   const { batch } = flow;
   const reviewable = reviewableBatch(batch);
   const rows = useImportRows(flow.accountId, reviewable ? flow.batchId : '', flow.filter);
@@ -100,8 +99,8 @@ export function StatementImportScreen({
   const createPanel = (
     <CreateAccountPanel
       flow={flow}
-      portfolioId={proposalPortfolioId}
-      onPortfolio={setProposalPortfolioId}
+      portfolioId={flow.proposalPortfolioId}
+      onPortfolio={flow.chooseProposalPortfolio}
       onAddPortfolio={() => onAddPortfolio?.()}
     />
   );

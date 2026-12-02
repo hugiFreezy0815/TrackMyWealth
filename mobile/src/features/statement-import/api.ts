@@ -222,9 +222,9 @@ function restartAtFirstPage(client: QueryClient, queryKey: readonly unknown[]): 
 export function useImportCache(accountId: string) {
   const client = useQueryClient();
   return {
-    /** A write's response: the batch as the server now has it. */
-    store(batch: Batch): void {
-      client.setQueryData(importKeys.batch(accountId, batch.id), batch);
+    /** A write's response: the batch as the server now has it, under the account it sits on. */
+    store(batch: Batch, onAccount: string = accountId): void {
+      client.setQueryData(importKeys.batch(onAccount, batch.id), batch);
     },
 
     /**

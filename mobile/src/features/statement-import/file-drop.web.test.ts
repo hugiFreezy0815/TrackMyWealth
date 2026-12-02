@@ -10,6 +10,32 @@ function dropEvent(type: string, files: File[]): Event {
   return event;
 }
 
+/** A zone with one child, as the DOM's `contains` sees it. */
+function zoneWithChild(): { zone: EventTarget; child: EventTarget } {
+  const zone = new EventTarget();
+  const child = new EventTarget();
+  Object.assign(zone, { contains: (other: unknown) => other === zone || other === child });
+  return { zone, child };
+}
+
+function dragLeave(relatedTarget: EventTarget | null): Event {
+  const event = new Event('dragleave', { bubbles: true });
+  Object.defineProperty(event, 'relatedTarget', { value: relatedTarget });
+  return event;
+}
+
+const page = new EventTarget();
+const originalAdd = window.addEventListener;
+const originalRemove = window.removeEventListener;
+beforeEach(() => {
+  window.addEventListener = page.addEventListener.bind(page) as never;
+  window.removeEventListener = page.removeEventListener.bind(page) as never;
+});
+afterEach(() => {
+  window.addEventListener = originalAdd;
+  window.removeEventListener = originalRemove;
+});
+
 describe('web drop zone (#702)', () => {
   it('hands the first dropped file over as a browser File and cancels the browser default', async () => {
     const onFile = jest.fn();
@@ -45,5 +71,39 @@ describe('web drop zone (#702)', () => {
       node.dispatchEvent(dropEvent('drop', [new File(['x'], 'a.csv', { type: 'text/csv' })])),
     );
     expect(onFile).not.toHaveBeenCalled();
+  });
+
+  it('cancels a file dropped next to the zone, so the browser does not open it', async () => {
+    const onFile = jest.fn();
+    const { result, unmount } = await renderHook(() => useFileDrop(true, onFile));
+    await act(async () => result.current.attach(new EventTarget()));
+    const file = new File(['x'], 'a.csv', { type: 'text/csv' });
+
+    const over = dropEvent('dragover', [file]);
+    page.dispatchEvent(over);
+    expect(over.defaultPrevented).toBe(true);
+    const drop = dropEvent('drop', [file]);
+    page.dispatchEvent(drop);
+    expect(drop.defaultPrevented).toBe(true);
+    expect(onFile).not.toHaveBeenCalled();
+
+    // Gone with the screen: the page keeps its default again.
+    await unmount();
+    const later = dropEvent('drop', [file]);
+    page.dispatchEvent(later);
+    expect(later.defaultPrevented).toBe(false);
+  });
+
+  it('keeps the highlight while the pointer moves onto a child of the zone', async () => {
+    const { zone, child } = zoneWithChild();
+    const { result } = await renderHook(() => useFileDrop(true, jest.fn()));
+    await act(async () => result.current.attach(zone));
+    const file = new File(['x'], 'a.csv', { type: 'text/csv' });
+
+    await act(async () => zone.dispatchEvent(dropEvent('dragover', [file])));
+    await act(async () => zone.dispatchEvent(dragLeave(child)));
+    expect(result.current.hovering).toBe(true);
+    await act(async () => zone.dispatchEvent(dragLeave(null)));
+    expect(result.current.hovering).toBe(false);
   });
 });

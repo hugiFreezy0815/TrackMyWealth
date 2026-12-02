@@ -58,7 +58,7 @@ export function DropZone({ flow }: { flow: StatementImport }) {
   const t = useText();
   const theme = useTheme();
   // One file per import (#688 adds more): a new file only once the open batch has ended.
-  const enabled = flow.canUpload && !flow.uploading && !flow.batch;
+  const enabled = flow.canUpload && !flow.uploading && !(flow.batch && isOpenBatch(flow.batch));
   const { attach, hovering } = useFileDrop(enabled, flow.dropFile);
   return (
     <View
@@ -490,7 +490,8 @@ export function CreateAccountPanel({
   const proposal = flow.routing?.accountProposal;
   if (flow.panel !== 'create' || !proposal) return null;
   const matched = proposalPortfolio(proposal, portfolios.data ?? []);
-  const chosen = portfolioId || matched?.id || '';
+  // The bank's one portfolio wins; the member's pick only counts while the picker is shown.
+  const chosen = matched?.id || portfolioId;
   return (
     <SectionCard title={t('import.card.create')}>
       <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>

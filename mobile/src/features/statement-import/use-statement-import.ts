@@ -109,12 +109,16 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
   const [selectedTemplate, setSelectedTemplate] = useState('');
   const [dialog, setDialog] = useState<'discard' | 'conflict' | null>(null);
   const [showOpen, setShowOpen] = useState(false);
+  // S6 "Create account": the portfolio the member picked for this file's proposal.
+  const [proposalPortfolioId, setProposalPortfolioId] = useState('');
   const lock = useRef(false);
   const uploadAbort = useRef<AbortController | null>(null);
   // Retain the key only while the same selected file can be retried.
   const uploadKey = useRef<string | null>(null);
   // The picker's cache copy of a statement, kept only while a Retry may still need it.
   const pickedCopy = useRef<string | null>(null);
+  // S7 v2: the format the member chose for this file, applied again once the account is known.
+  const chosenTemplate = useRef('');
 
   const account = useAccount(accountId);
   const loaded = useImportBatch(accountId, batchId);
@@ -163,15 +167,21 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     setRouting(null);
     setReviewing(false);
     setPanel(null);
+    setProposalPortfolioId('');
+    chosenTemplate.current = '';
     releasePickedCopy();
   }
 
   function show(next: Batch) {
-    cache.store(next);
+    // v2: the batch may sit on another account than the one on screen (routing, Change account).
+    cache.store(next, routed && next.accountId ? next.accountId : accountId);
     if (next.id !== batchId) {
       setBatchId(next.id);
       setFilter('ALL');
-      setSelectedTemplate(next.templateCandidates[0]?.template.id ?? '');
+      const chosen = next.templateCandidates.find(
+        (candidate) => candidate.template.id === chosenTemplate.current,
+      );
+      setSelectedTemplate((chosen ?? next.templateCandidates[0])?.template.id ?? '');
     }
   }
 
@@ -225,6 +235,7 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
       show(answer.batch);
     } else {
       setRouting(answer);
+      setProposalPortfolioId('');
     }
   }
 
@@ -259,6 +270,9 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     let keepForRetry = false;
     // v2 keeps the file for "Change account" and "Create account" until the import ends.
     let keepFile = false;
+    let created: Batch | null = null;
+    // v2: a cancelled choice of format or account goes back to the card it came from.
+    const resumable = target.kind === 'route' ? Boolean(target.templateId) : routing !== null;
     await write<Batch | Routing>(
       () =>
         target.kind === 'route'
@@ -267,8 +281,9 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
       (next) => {
         if (target.kind === 'route') applyRouting(next as Routing);
         else {
+          created = next as Batch;
           setRouting(null);
-          show(next as Batch);
+          show(created);
         }
         keepFile = routed;
         if (!routed) setFile(null);
@@ -277,13 +292,20 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
         if (abort.signal.aborted) {
           // Cancelled by the member: nothing to report.
           setError(null);
-          if (!routed || target.kind === 'route') setFile(null);
-          else keepFile = true;
+          if (!routed) setFile(null);
+          else if (resumable) {
+            keepFile = true;
+            if (target.kind === 'account') setSelectedAccountId('');
+          } else {
+            // Nothing to go back to (a new file, or Change after its batch was discarded).
+            clearUploadRetry();
+            setSelectedAccountId('');
+          }
           return;
         }
         keepForRetry = isRetryableUploadError(failure);
-        // A v2 file the server refused to an account stays for another choice.
-        keepFile = routed && target.kind === 'account';
+        // A v2 file the server refused stays on the card for another choice or Remove.
+        keepFile = routed;
         setUploadFailure(
           keepForRetry
             ? { accountId: targetAccount, target, file: chosen, key, error: failure }
@@ -299,6 +321,12 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
       uploadKey.current = null;
       if (!keepFile) releasePickedCopy();
     }
+    // The format chosen before the account was known: read the new batch with it.
+    const batchToParse = created as Batch | null;
+    if (routed && batchToParse?.status === 'UPLOADED' && chosenTemplate.current) {
+      const templateId = chosenTemplate.current;
+      await write(() => parseStatement(batchToParse.accountId, batchToParse, templateId), show);
+    }
   }
 
   async function chooseFile() {
@@ -311,7 +339,7 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
       });
       const asset = result.canceled ? undefined : result.assets[0];
       if (!asset) return;
-      if (routed) clearUploadRetry();
+      if (routed) startAgain();
       await upload({
         name: asset.name,
         uri: asset.uri,
@@ -338,8 +366,9 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
 
   /** A file dropped on the web drop zone (S7 v2): as if it had been chosen. */
   function dropFile(dropped: StatementFile) {
-    if (!canUpload || !routed || lock.current) return;
-    clearUploadRetry();
+    if (!canUpload || !routed || lock.current || (batch && isOpenBatch(batch))) return;
+    // A finished import (committed or discarded) gives way to the new file.
+    startAgain();
     void upload(dropped);
   }
 
@@ -371,6 +400,7 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
   /** S7 v2 "Needs format": the file goes to the routing again, read with the chosen format. */
   function chooseFormat(templateId: string) {
     if (!routed || !file || !templateId) return;
+    chosenTemplate.current = templateId;
     void upload(file, false, { kind: 'route', templateId });
   }
 
@@ -515,6 +545,8 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     showOpen,
     setFilter,
     selectTemplate: setSelectedTemplate,
+    proposalPortfolioId,
+    chooseProposalPortfolio: setProposalPortfolioId,
     toggleOpenBatches: () => setShowOpen((value) => !value),
     askDiscard: () => setDialog('discard'),
     closeDialog: () => setDialog(null),
