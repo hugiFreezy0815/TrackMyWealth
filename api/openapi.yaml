@@ -24512,8 +24512,10 @@ components:
         executedAt:
           type: string
           format: date-time
-          description: The trade's execution time. Omitted keeps the original's while
-            the type and day stay the same; see clearExecutedAt to remove it.
+          description: "The trade's execution time. Omitted keeps the original's only\
+            \ while the type, security and day (tradeDate, else bookingDate) stay\
+            \ the same: a correction that changes any of them drops it unless it sends\
+            \ one for the new day. See clearExecutedAt to remove it on the same day."
         clearExecutedAt:
           type: boolean
           description: true removes the original's execution time (a wrong one from

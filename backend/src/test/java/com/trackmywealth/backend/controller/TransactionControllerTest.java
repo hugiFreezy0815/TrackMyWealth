@@ -2184,6 +2184,50 @@ class TransactionControllerTest {
     assertThat(countTransactions(depot.id())).isEqualTo(1);
   }
 
+  // #743 review: the API answers an execution time in UTC, on create as on a later read, whatever
+  // offset the client sent - the exact string, not only the instant.
+  @Test
+  void anExecutionTimeIsAnsweredInUtc() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createDepot(token, "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(1);
+    OffsetDateTime zurich = tradeDate.atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    String utc = tradeDate + "T08:15:42Z";
+
+    postTransaction(
+            token,
+            depot.id(),
+            executedAt(
+                investment(
+                    "BUY",
+                    "-1005.00",
+                    "CHF",
+                    security,
+                    "10",
+                    "100",
+                    "5",
+                    tradeDate,
+                    null,
+                    null,
+                    null),
+                zurich))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED)
+        .expectBody()
+        .jsonPath("$.executedAt")
+        .isEqualTo(utc);
+    client(token)
+        .get()
+        .uri("/api/v1/accounts/" + depot.id() + "/transactions")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.content[0].executedAt")
+        .isEqualTo(utc);
+  }
+
   @Test
   void aSaleCarriesANegativeQuantityAndItsProceedsNetOfCosts() {
     String token = bootstrapStandardUser();

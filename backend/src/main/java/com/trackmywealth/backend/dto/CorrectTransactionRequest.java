@@ -71,8 +71,10 @@ public record CorrectTransactionRequest(
     @Size(max = CreateTransactionRequest.COUNTERPARTY_NAME_MAX_LENGTH) String counterpartyName,
     @Schema(
             description =
-                "The trade's execution time. Omitted keeps the original's while the type and day"
-                    + " stay the same; see clearExecutedAt to remove it.")
+                "The trade's execution time. Omitted keeps the original's only while the type,"
+                    + " security and day (tradeDate, else bookingDate) stay the same: a correction"
+                    + " that changes any of them drops it unless it sends one for the new day. See"
+                    + " clearExecutedAt to remove it on the same day.")
         OffsetDateTime executedAt,
     @Schema(
             description =

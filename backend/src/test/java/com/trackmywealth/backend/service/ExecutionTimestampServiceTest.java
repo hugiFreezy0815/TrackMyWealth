@@ -16,22 +16,36 @@ class ExecutionTimestampServiceTest {
   @Test
   void aPostFinanceTimestampKeepsItsTimeOfDayInSwissLocalTime() {
     // Winter (CET, +01:00) and summer (CEST, +02:00).
-    assertThat(ExecutionTimestampService.postFinanceETrading("03-02-2031 09:17:43"))
+    assertThat(ExecutionTimestampService.postFinanceETrading("Kauf", "03-02-2031 09:17:43"))
         .contains(OffsetDateTime.parse("2031-02-03T09:17:43+01:00"));
-    assertThat(ExecutionTimestampService.postFinanceETrading(" 14-07-2031 21:04:09 "))
+    assertThat(ExecutionTimestampService.postFinanceETrading("Kauf", " 14-07-2031 21:04:09 "))
         .contains(OffsetDateTime.parse("2031-07-14T21:04:09+02:00"));
   }
 
   @Test
   void twoTradesOfOneDayKeepTheirSequence() {
     OffsetDateTime sale =
-        ExecutionTimestampService.postFinanceETrading("14-07-2031 10:05:01").orElseThrow();
+        ExecutionTimestampService.postFinanceETrading("Kauf", "14-07-2031 10:05:01").orElseThrow();
     OffsetDateTime buy =
-        ExecutionTimestampService.postFinanceETrading("14-07-2031 10:05:02").orElseThrow();
+        ExecutionTimestampService.postFinanceETrading("Kauf", "14-07-2031 10:05:02").orElseThrow();
 
     assertThat(sale).isBefore(buy);
     // Partial fills tie at the source's precision: the same instant, not an invented order.
-    assertThat(ExecutionTimestampService.postFinanceETrading("14-07-2031 10:05:01")).contains(sale);
+    assertThat(ExecutionTimestampService.postFinanceETrading("Kauf", "14-07-2031 10:05:01"))
+        .contains(sale);
+  }
+
+  // #743 review: every PF-3 row has a time, but only a buy or sale is executed; the ledger
+  // refuses an execution time on any other type.
+  @ParameterizedTest
+  @NullAndEmptySource
+  @ValueSource(strings = {"Dividende", "Einzahlung", "Depotgebühr", "Titelumbuchung", "kauf"})
+  void onlyATradeRowGetsAnExecutionTime(String transactionType) {
+    assertThat(
+            ExecutionTimestampService.postFinanceETrading(transactionType, "03-02-2031 09:17:43"))
+        .isEmpty();
+    assertThat(ExecutionTimestampService.postFinanceETrading(" Verkauf ", "03-02-2031 09:17:43"))
+        .isPresent();
   }
 
   @ParameterizedTest
@@ -50,19 +64,21 @@ class ExecutionTimestampServiceTest {
         "14-07-2031 10:05:01+02:00"
       })
   void aMissingOrUnreadableTimestampResolvesToNone(String datum) {
-    assertThat(ExecutionTimestampService.postFinanceETrading(datum)).isEmpty();
+    assertThat(ExecutionTimestampService.postFinanceETrading("Kauf", datum)).isEmpty();
   }
 
   @Test
   void aLocalTimeTheClockChangeSkipsOrRepeatsHasNoInstant() {
     // 2031: Swiss summer time starts on 30 March (02:00 -> 03:00), ends on 26 October (03:00 ->
     // 02:00, so 02:00-02:59 happens twice).
-    assertThat(ExecutionTimestampService.postFinanceETrading("30-03-2031 02:30:00")).isEmpty();
-    assertThat(ExecutionTimestampService.postFinanceETrading("26-10-2031 02:30:00")).isEmpty();
+    assertThat(ExecutionTimestampService.postFinanceETrading("Kauf", "30-03-2031 02:30:00"))
+        .isEmpty();
+    assertThat(ExecutionTimestampService.postFinanceETrading("Kauf", "26-10-2031 02:30:00"))
+        .isEmpty();
 
-    assertThat(ExecutionTimestampService.postFinanceETrading("30-03-2031 03:00:00"))
+    assertThat(ExecutionTimestampService.postFinanceETrading("Kauf", "30-03-2031 03:00:00"))
         .contains(OffsetDateTime.parse("2031-03-30T03:00:00+02:00"));
-    assertThat(ExecutionTimestampService.postFinanceETrading("26-10-2031 03:00:00"))
+    assertThat(ExecutionTimestampService.postFinanceETrading("Kauf", "26-10-2031 03:00:00"))
         .contains(OffsetDateTime.parse("2031-10-26T03:00:00+01:00"));
   }
 

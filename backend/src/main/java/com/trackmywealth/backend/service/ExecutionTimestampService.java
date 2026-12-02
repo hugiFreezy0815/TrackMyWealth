@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>A local time that the zone skips (the spring change) or passes twice (the autumn change) has
  * no reliable instant and resolves to none, as does a missing or date-only timestamp: the row stays
- * importable, without an execution time. Only a trade gets one.
+ * importable, without an execution time. Only a trade ({@code Kauf}, {@code Verkauf}) gets one.
  *
  * <p>Not called yet: no import sets {@code executed_at} today. PF-3 becomes importable with the
  * securities import (#274), which is to map {@code Datum} through this class. Stateless: its
@@ -43,8 +44,20 @@ public class ExecutionTimestampService {
   /** The zone PF-3's {@code Datum} is written in. */
   public static final ZoneId POSTFINANCE_E_TRADING_ZONE = ZoneId.of("Europe/Zurich");
 
-  /** PF-3's {@code Datum} as an execution instant; empty when it cannot be resolved reliably. */
-  public static Optional<OffsetDateTime> postFinanceETrading(@Nullable String datum) {
+  /** PF-3's transaction types that are trades: a buy and a sale. */
+  public static final Set<String> POSTFINANCE_E_TRADING_TRADES = Set.of("Kauf", "Verkauf");
+
+  /**
+   * PF-3's {@code Datum} as an execution instant for a row of {@code transactionType}; empty for
+   * any row that is not a trade (a dividend or a deposit carries a time too, but no execution: the
+   * ledger accepts one only on a buy or sale), and when it cannot be resolved reliably.
+   */
+  public static Optional<OffsetDateTime> postFinanceETrading(
+      @Nullable String transactionType, @Nullable String datum) {
+    if (transactionType == null
+        || !POSTFINANCE_E_TRADING_TRADES.contains(transactionType.strip())) {
+      return Optional.empty();
+    }
     return parse(datum, POSTFINANCE_E_TRADING_FORMAT)
         .flatMap(local -> resolve(local, POSTFINANCE_E_TRADING_ZONE));
   }

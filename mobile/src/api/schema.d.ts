@@ -2368,7 +2368,7 @@ export interface components {
       counterpartyName?: string;
       /**
        * Format: date-time
-       * @description The trade's execution time. Omitted keeps the original's while the type and day stay the same; see clearExecutedAt to remove it.
+       * @description The trade's execution time. Omitted keeps the original's only while the type, security and day (tradeDate, else bookingDate) stay the same: a correction that changes any of them drops it unless it sends one for the new day. See clearExecutedAt to remove it on the same day.
        */
       executedAt?: string;
       /** @description true removes the original's execution time (a wrong one from the source). Not together with executedAt (422). */

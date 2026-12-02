@@ -1004,6 +1004,12 @@ public class TransactionService {
         && sameDecimal(row.getTaxWithheldAmount(), request.taxWithheldAmount());
   }
 
+  // The API answers execution times in UTC (#743 review): a new row holds the request's offset, a
+  // stored one the session's, and neither may decide what the client reads.
+  private static @Nullable OffsetDateTime inUtc(@Nullable OffsetDateTime instant) {
+    return instant == null ? null : instant.withOffsetSameInstant(ZoneOffset.UTC);
+  }
+
   // isEqual, not equals: the stored instant comes back in the session's offset, the request in
   // whatever offset the client sent.
   private static boolean sameInstant(OffsetDateTime stored, OffsetDateTime requested) {
@@ -1505,7 +1511,7 @@ public class TransactionService {
         transaction.getFeeAmount(),
         transaction.getTradeDate(),
         transaction.getSettlementDate(),
-        transaction.getExecutedAt(),
+        inUtc(transaction.getExecutedAt()),
         transaction.getGrossAmount(),
         transaction.getTaxWithheldAmount(),
         transaction.getNetAmount(),
