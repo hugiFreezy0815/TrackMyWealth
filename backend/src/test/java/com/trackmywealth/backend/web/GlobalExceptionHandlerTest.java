@@ -1,6 +1,9 @@
 package com.trackmywealth.backend.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.trackmywealth.backend.error.ApiException;
 import com.trackmywealth.backend.error.ExistingResourceConflictException;
@@ -21,29 +24,42 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.ServletWebRequest;
 
 /**
- * A plain unit test, not an integration one: every branch here is a pure translation from an
- * exception instance to a {@link ProblemDetail}, with no need for a DB or Spring context to
- * exercise. This is what actually verifies the {@code account_currency_immutable}/generic-fallback
- * {@link DataIntegrityViolationException} branches and the {@link
- * OptimisticLockingFailureException} branch - {@code AccountControllerTest} only exercises the
- * {@code account_type_immutable} and {@code account_currency_immutable} branches end-to-end (a
- * genuine concurrent-write race and an arbitrary other constraint violation aren't practical to
- * force deterministically over HTTP). {@code custom_asset_valuation_currency_mismatch} (V26) is
- * this branch's other case: {@code CustomAssetValuationControllerTest} exercises the trigger
- * itself, via direct JDBC (since {@code CustomAssetValuationService} derives currency itself, no
- * request the service builds can trigger it any more) - but not this translation, so this unit test
- * is that branch's only coverage of the 409/FR-ACC-002 mapping.
+ * Exercises exception translation without a database, with a standalone MVC check for response
+ * rendering. This is what verifies the {@code account_currency_immutable}/generic-fallback {@link
+ * DataIntegrityViolationException} branches and the {@link OptimisticLockingFailureException}
+ * branch - {@code AccountControllerTest} only exercises the {@code account_type_immutable} and
+ * {@code account_currency_immutable} branches end-to-end (a genuine concurrent-write race and an
+ * arbitrary other constraint violation aren't practical to force deterministically over HTTP).
+ * {@code custom_asset_valuation_currency_mismatch} (V26) is this branch's other case: {@code
+ * CustomAssetValuationControllerTest} exercises the trigger itself, via direct JDBC (since {@code
+ * CustomAssetValuationService} derives currency itself, no request the service builds can trigger
+ * it any more) - but not this translation, so this unit test is that branch's only coverage of the
+ * 409/FR-ACC-002 mapping.
  */
 class GlobalExceptionHandlerTest {
 
   private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+
+  @Test
+  void directProblemDetailIncludesTheRequestPath() throws Exception {
+    MockMvcBuilders.standaloneSetup(new DeniedProbeController())
+        .setControllerAdvice(handler)
+        .build()
+        .perform(get("/denied-probe"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.instance").value("/denied-probe"));
+  }
 
   @Test
   void accountTypeImmutableViolationIsTranslatedToAConflictNamingFrAcc005() {
@@ -422,5 +438,14 @@ class GlobalExceptionHandlerTest {
         new HttpHeaders(),
         HttpStatus.INTERNAL_SERVER_ERROR,
         new ServletWebRequest(new MockHttpServletRequest()));
+  }
+
+  @RestController
+  private static class DeniedProbeController {
+
+    @GetMapping("/denied-probe")
+    void deny() {
+      throw new AccessDeniedException("Probe access denied");
+    }
   }
 }

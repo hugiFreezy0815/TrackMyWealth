@@ -92,9 +92,9 @@ public final class ProblemDetails {
   }
 
   /**
-   * Sets {@code instance} to the request's own path (#197), as Spring MVC does for the errors it
-   * renders, so every error body has the same fields whichever component wrote it. A path that is
-   * not a valid URI - possible for a request the firewall rejects - leaves it unset.
+   * Sets {@code instance} to the request's own path (#197), so every error body has the same fields
+   * whichever component wrote it. An invalid URI, possible for a request the firewall rejects,
+   * leaves it unset.
    */
   public static ProblemDetail withInstance(ProblemDetail problem, String requestPath) {
     if (requestPath != null) {

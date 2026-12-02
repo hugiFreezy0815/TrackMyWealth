@@ -2,6 +2,7 @@ package com.trackmywealth.backend.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.trackmywealth.backend.config.RequestLocaleResolver;
@@ -52,11 +53,12 @@ class ValidationLocalizationTest {
 
     String body =
         mvc.perform(
-                post("/validation-probe")
+                post("/validation-probe?ignored=example")
                     .header("Accept-Language", "en-US")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(invalidRequest()))
             .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.instance").value("/validation-probe"))
             .andReturn()
             .getResponse()
             .getContentAsString();
