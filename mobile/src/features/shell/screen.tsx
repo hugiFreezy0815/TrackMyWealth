@@ -30,6 +30,8 @@ type Props = {
   aside?: ReactNode;
   /** The eye control on every screen (FR-CLI-005); Settings shows its own labelled switch. */
   privacyToggle?: boolean;
+  /** Global actions beside the eye (W01r header "Import", the phone "+" menu, #702). */
+  actions?: ReactNode;
   /** Pull-to-refresh for the whole screen (a `RefreshControl`). */
   refreshControl?: ReactElement<RefreshControlProps>;
   /** S4 transaction details use a 400px desktop side panel. */
@@ -44,6 +46,7 @@ export function ShellScreen({
   children,
   aside,
   privacyToggle = true,
+  actions,
   refreshControl,
   detailWidth = DETAIL_PANEL_WIDTH,
   virtualizedNative = false,
@@ -74,7 +77,12 @@ export function ShellScreen({
           >
             {title}
           </ThemedText>
-          {privacyToggle && <AmountVisibilityToggle />}
+          {actions != null || privacyToggle ? (
+            <View style={styles.actions}>
+              {actions}
+              {privacyToggle && <AmountVisibilityToggle />}
+            </View>
+          ) : null}
         </View>
         <ShellScrollProvider events={scroll.events}>{children}</ShellScrollProvider>
       </View>
@@ -154,6 +162,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   heading: { fontSize: 28, lineHeight: 36, flexShrink: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   panelBeside: { width: DETAIL_PANEL_WIDTH, flexShrink: 0 },
   panelBelow: { width: '100%' },
   button: {

@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
 
 import { StatementImportScreen } from '@/features/statement-import/statement-screen';
@@ -11,6 +11,7 @@ export default function ImportRoute() {
     <ShellScreen title={intl.formatMessage({ id: 'statement.title' })}>
       <StatementImportScreen
         onExit={() => router.replace('/overview')}
+        onAddPortfolio={() => router.push('/portfolios/new' as Href)}
         onShowAccount={(id) =>
           router.replace({
             pathname: '/accounts/[accountId]',

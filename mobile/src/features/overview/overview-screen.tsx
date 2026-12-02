@@ -44,7 +44,6 @@ export type OverviewScreenProps = {
   onReviewAccount: (accountId: string) => void;
   onPortfolio?: (portfolioId: string) => void;
   missingPortfolioNotice?: boolean;
-  onImportStatement?: () => void;
   /** Opens Investments for the Depot tile, in the scope currency the tile shows. */
   onInvestments?: (currency: string) => void;
 };
@@ -72,7 +71,6 @@ export function OverviewScreen({
   onReviewAccount,
   onPortfolio,
   missingPortfolioNotice = false,
-  onImportStatement,
   onInvestments,
 }: OverviewScreenProps) {
   const intl = useIntl();
@@ -246,16 +244,6 @@ export function OverviewScreen({
           style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' }}
         >
           <Text style={{ color: theme.brandLink }}>{msg(intl, 'overview.refresh')}</Text>
-        </Pressable>
-      ) : null}
-      {onImportStatement ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={msg(intl, 'statement.title')}
-          onPress={onImportStatement}
-          style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' }}
-        >
-          <Text style={{ color: theme.brandLink }}>{msg(intl, 'statement.title')}</Text>
         </Pressable>
       ) : null}
       {!online ? (

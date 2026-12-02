@@ -17,6 +17,7 @@ import {
   type Batch,
   type ImportRow,
   type RowFilter,
+  type Routing,
   type StatementFile,
 } from './model';
 
@@ -132,6 +133,26 @@ export function uploadStatement(
     params: { accountId },
     body: statementForm(file),
     signal,
+    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+  });
+}
+
+/**
+ * S7 v2 (#702, backend #365): the file without an account. The server finds the format and, when
+ * it can name the account for certain, creates the preview batch there (BATCH_CREATED); otherwise
+ * it stores nothing and answers the candidates. `templateId` is the format the member chose after
+ * NO_TEMPLATE.
+ */
+export function routeStatement(
+  file: StatementFile,
+  signal?: AbortSignal,
+  idempotencyKey?: string,
+  templateId?: string,
+): Promise<Routing> {
+  return typedApi.upload('/api/v1/imports', {
+    body: statementForm(file),
+    signal,
+    ...(templateId ? { query: { templateId } } : {}),
     ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
   });
 }

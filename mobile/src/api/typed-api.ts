@@ -187,10 +187,15 @@ type MultipartResponse<P extends MultipartPath> =
  */
 function upload<P extends MultipartPath>(
   path: P,
-  options: PathOption<Operation<P, 'post'>> & Omit<MultipartOptions, 'body'> & { body: FormData },
+  options: PathOption<Operation<P, 'post'>> &
+    QueryOption<Operation<P, 'post'>> &
+    Omit<MultipartOptions, 'body'> & { body: FormData },
 ): Promise<MultipartResponse<P>> {
-  const { params, ...rest } = options as { params?: Record<string, unknown> } & MultipartOptions;
-  return requestMultipart<MultipartResponse<P>>(pathWith(path, params), rest);
+  const { params, query, ...rest } = options as {
+    params?: Record<string, unknown>;
+    query?: Record<string, unknown>;
+  } & MultipartOptions;
+  return requestMultipart<MultipartResponse<P>>(pathWith(path, params) + queryString(query), rest);
 }
 
 /** A text download (a CSV export), typed by its contract path like every other call. */

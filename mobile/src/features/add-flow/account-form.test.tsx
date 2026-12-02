@@ -313,6 +313,36 @@ describe('Add account S6 (#491): identifier', () => {
   });
 });
 
+describe('Add account S6 from a statement (#702)', () => {
+  it('starts with the suggested type and currency and hands the account on without step 2', async () => {
+    const created = createdAccount({ accountType: 'CREDIT_CARD', nature: 'LIABILITY' });
+    create.mutateAsync.mockResolvedValue(created);
+    const onCreated = jest.fn();
+    const onFinished = jest.fn();
+    await renderWithIntl(
+      <AccountForm
+        portfolio={portfolio}
+        initial={{ accountType: 'CREDIT_CARD', currency: 'USD' }}
+        onCreated={onCreated}
+        onFinished={onFinished}
+        onCancel={jest.fn()}
+        onPortfolioGone={jest.fn()}
+      />,
+      'en',
+    );
+    expect(screen.getByLabelText('Card number')).toBeTruthy();
+    await fireEvent.press(addButton());
+
+    expect(create.mutateAsync.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ accountType: 'CREDIT_CARD', nativeCurrency: 'USD' }),
+    );
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
+    expect(showToast).toHaveBeenCalledWith('addAccount.added');
+    expect(onFinished).not.toHaveBeenCalled();
+    expect(screen.queryByText('Where does the value start?')).toBeNull();
+  });
+});
+
 describe('Add account S6 (#491): step 2', () => {
   it('keeps the starting date on or after the opening date (#585)', async () => {
     const originalOS = Platform.OS;

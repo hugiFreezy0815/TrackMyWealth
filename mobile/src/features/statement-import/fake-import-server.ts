@@ -5,7 +5,7 @@
  */
 import { ApiError } from '@/api/client';
 
-import type { Batch, ImportRow } from './model';
+import type { Batch, ImportRow, Routing } from './model';
 
 type Call = { method: string; path: string; options: Record<string, unknown> };
 type Options = {
@@ -59,6 +59,18 @@ export function syntheticBatch(changes: Partial<Batch> = {}): Batch {
   };
 }
 
+/** An answer of `POST /api/v1/imports` (#365): nothing created unless BATCH_CREATED. */
+export function syntheticRouting(changes: Partial<Routing> = {}): Routing {
+  return {
+    outcome: 'NO_ACCOUNT',
+    batch: null,
+    accountCandidates: [],
+    accountProposal: null,
+    templateCandidates: [],
+    ...changes,
+  };
+}
+
 export function syntheticRow(
   rowNumber: number,
   status: string,
@@ -104,8 +116,10 @@ export class FakeImportServer {
   batch: Batch | null;
   rows: ImportRow[];
   open: Batch[] = [];
-  /** What the next upload answers. */
+  /** What the next upload to an account answers. */
   uploadAnswer: Batch;
+  /** What `POST /imports` answers: by default the account upload's batch, routed (201). */
+  routeAnswers: Routing[] = [];
   calls: Call[] = [];
   /** Re-check on the next PATCH: these rows change status (moves rows between filters). */
   recheckOnNextPatch: { rowNumber: number; status: string }[] = [];
@@ -259,6 +273,13 @@ export class FakeImportServer {
           reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })),
         ),
       );
+    }
+    if (path === '/api/v1/imports') {
+      const answer =
+        this.routeAnswers.shift() ??
+        syntheticRouting({ outcome: 'BATCH_CREATED', batch: this.uploadAnswer });
+      if (answer.batch) this.batch = answer.batch;
+      return answer;
     }
     this.batch = this.uploadAnswer;
     return this.batch;

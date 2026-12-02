@@ -15,6 +15,7 @@ import {
   parseStatement,
   setStatementRowIncluded,
   statementForm,
+  routeStatement,
   uploadStatement,
 } from './api';
 import type { Batch } from './model';
@@ -164,6 +165,25 @@ describe('web statement part (#636)', () => {
 });
 
 describe('authenticated multipart and CSV transport (#492)', () => {
+  it('sends a file without an account to /imports, with the chosen format as a query (#702)', async () => {
+    const mock = jest.fn(
+      async () => new Response(JSON.stringify({ outcome: 'NO_TEMPLATE' }), { status: 200 }),
+    );
+    globalThis.fetch = mock as unknown as typeof fetch;
+    setAccessToken('token-123');
+
+    await expect(routeStatement(file, undefined, 'route-uuid')).resolves.toEqual({
+      outcome: 'NO_TEMPLATE',
+    });
+    await routeStatement(file, undefined, 'route-uuid-2', 't 1');
+
+    const urls = (mock.mock.calls as unknown as [string, RequestInit][]).map(([url]) => url);
+    expect(urls[0]).toMatch(/\/api\/v1\/imports$/);
+    expect(urls[1]).toMatch(/\/api\/v1\/imports\?templateId=t\+1$/);
+    const init = (mock.mock.calls[1] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe('route-uuid-2');
+  });
+
   it('uploads to the contract path with the bearer token but no JSON Content-Type', async () => {
     const mock = jest.fn(async () => new Response(JSON.stringify({ id: 'b-1' }), { status: 201 }));
     globalThis.fetch = mock as unknown as typeof fetch;

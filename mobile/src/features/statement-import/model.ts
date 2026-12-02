@@ -8,6 +8,9 @@ export type Batch = components['schemas']['ImportBatchResponse'];
 export type ImportRow = components['schemas']['ImportRowResponse'];
 export type Account = components['schemas']['AccountSummaryResponse'];
 export type ListedAccount = components['schemas']['AccountListItemResponse'];
+export type Routing = components['schemas']['ImportRoutingResponse'];
+export type AccountCandidate = components['schemas']['ImportAccountCandidateResponse'];
+export type AccountProposal = components['schemas']['ImportAccountProposalResponse'];
 /**
  * The row statuses of the contract (`ImportBatchService.ROW_STATUSES`): PARSED is a readable row
  * that is new to the ledger, shown as "New".
@@ -183,4 +186,63 @@ export function importErrorMessageKey(error: unknown, uploadRetry = false): stri
 /** A transaction statement only; the holdings flow is explicitly deferred to #367. */
 export function isUnsupportedHoldings(batch: Batch): boolean {
   return batch.holdings !== null;
+}
+
+/**
+ * S7 v2 `FileCard` status (#702). The server routes a file only when it can name the account for
+ * certain (PO 2026-11-23); otherwise the member picks the account or the format.
+ */
+export type FileCardStatus =
+  'READING' | 'RECOGNISED' | 'HOLDINGS' | 'NEEDS_ACCOUNT' | 'NEEDS_FORMAT' | 'ERROR';
+
+export const KNOWN_ROUTING_OUTCOMES = [
+  'BATCH_CREATED',
+  'CHOOSE_ACCOUNT',
+  'NO_ACCOUNT',
+  'NO_TEMPLATE',
+] as const;
+
+export function fileCardStatus(state: {
+  uploading: boolean;
+  batch: Batch | null;
+  routing: Routing | null;
+  failed: boolean;
+}): FileCardStatus | null {
+  if (state.uploading) return 'READING';
+  if (state.batch) return state.batch.holdings !== null ? 'HOLDINGS' : 'RECOGNISED';
+  if (state.failed) return 'ERROR';
+  switch (state.routing?.outcome) {
+    case 'CHOOSE_ACCOUNT':
+    case 'NO_ACCOUNT':
+      return 'NEEDS_ACCOUNT';
+    case 'NO_TEMPLATE':
+      return 'NEEDS_FORMAT';
+    default:
+      return null;
+  }
+}
+
+/** An outcome this app does not know comes from a newer server: the app asks for an update. */
+export function isKnownRoutingOutcome(routing: Routing): boolean {
+  return (KNOWN_ROUTING_OUTCOMES as readonly string[]).includes(routing.outcome);
+}
+
+/**
+ * "Create account from this statement": S6 opens on the one portfolio of the proposal's bank;
+ * with none or several, the member picks the portfolio (PO 2026-12-02).
+ */
+export function proposalPortfolio<P extends { id: string; catalogueInstitutionId?: string | null }>(
+  proposal: AccountProposal,
+  portfolios: readonly P[],
+): P | null {
+  if (!proposal.institutionCatalogueId) return null;
+  const matching = portfolios.filter(
+    (portfolio) => portfolio.catalogueInstitutionId === proposal.institutionCatalogueId,
+  );
+  return matching.length === 1 ? matching[0] : null;
+}
+
+/** The accounts a statement may go to: active and keeping a transaction ledger. */
+export function importableAccounts(accounts: readonly ListedAccount[]): ListedAccount[] {
+  return accounts.filter((account) => !account.archived && account.hasTransactions);
 }

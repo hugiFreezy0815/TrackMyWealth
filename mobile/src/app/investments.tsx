@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
@@ -37,6 +37,7 @@ export default function InvestmentsRoute() {
             : '/portfolios/new',
         )
       }
+      onImport={() => router.push('/imports/new' as Href)}
       onAccount={(accountId, tab) =>
         router.push({ pathname: '/accounts/[accountId]', params: { accountId, tab } })
       }

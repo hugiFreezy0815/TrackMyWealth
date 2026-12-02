@@ -8,11 +8,20 @@ import { invalidateFinancialData } from '@/api/queries/invalidation';
 import { useAccount, useAccounts, usePortfolios } from '@/api/queries/resources';
 import { typedApi } from '@/api/typed-api';
 import { NetworkError } from '@/api/client';
+import type { components } from '@/api/schema';
 import en from '@/i18n/en.json';
 
 import { deletePickedCopy, shareErrorsCsv } from './device-files';
-import { FakeImportServer, problem, syntheticBatch, syntheticRow } from './fake-import-server';
+import {
+  FakeImportServer,
+  problem,
+  syntheticBatch,
+  syntheticRouting,
+  syntheticRow,
+} from './fake-import-server';
 import type { Batch, ImportRow } from './model';
+import { AccountForm } from '@/features/add-flow/account-form';
+
 import { StatementImportScreen } from './statement-screen';
 import { supportsUploadReplay } from './upload-replay';
 import { SLOW_UPLOAD_MS } from './use-statement-import';
@@ -55,6 +64,38 @@ jest.mock('@/hooks/use-theme', () => ({
     textOnBrand: '#FFFFFF',
   }),
 }));
+jest.mock('@/features/add-flow/use-create', () => ({
+  usePortfolio: jest.fn((id: string) => ({
+    data: { id, name: `Portfolio ${id}` },
+    isPending: false,
+    isError: false,
+  })),
+}));
+// S6 itself is tested in add-flow; here only what the import hands it and what it hands back.
+jest.mock('@/features/add-flow/account-form', () => {
+  const React = require('react');
+  const { Pressable, Text } = require('react-native');
+  return {
+    AccountForm: jest.fn(
+      ({
+        portfolio,
+        onCreated,
+      }: {
+        portfolio: { id: string };
+        onCreated: (account: { id: string }) => void;
+      }) =>
+        React.createElement(
+          Pressable,
+          {
+            accessibilityRole: 'button',
+            accessibilityLabel: `Add account in ${portfolio.id}`,
+            onPress: () => onCreated({ id: 'a-new' }),
+          },
+          React.createElement(Text, {}, `Add account in ${portfolio.id}`),
+        ),
+    ),
+  };
+});
 jest.mock('@/api/queries/resources', () => ({
   useAccount: jest.fn(),
   useAccounts: jest.fn(),
@@ -568,63 +609,266 @@ describe('S7 step 1: file and account (#492)', () => {
   });
 });
 
-describe('S7 web entry: account picker (#492)', () => {
-  it('clears the failed upload key and retry when switching accounts', async () => {
-    jest.mocked(useAccounts).mockReturnValue({
-      data: [
-        { id: 'a-1', name: 'Giro', portfolioName: 'DKB', archived: false, hasTransactions: true },
-        {
-          id: 'a-2',
-          name: 'Savings',
-          portfolioName: 'DKB',
-          archived: false,
-          hasTransactions: true,
-        },
-      ],
-      isPending: false,
-      isError: false,
-      isSuccess: true,
-    } as unknown as ReturnType<typeof useAccounts>);
-    pickFile();
-    const fake = serve(null);
-    fake.failNext(
-      'upload',
-      '/api/v1/accounts/{accountId}/imports',
-      problem('IMPORT_PDF_BUSY', 503),
-    );
-    await mount({ accountId: undefined });
-    await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Giro' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
-    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+const listedAccounts = (...ids: string[]) =>
+  jest.mocked(useAccounts).mockReturnValue({
+    data: ids.map((id) => ({
+      id,
+      name: `Account ${id}`,
+      portfolioName: 'DKB',
+      archived: false,
+      hasTransactions: true,
+    })),
+    isPending: false,
+    isError: false,
+    isSuccess: true,
+  } as unknown as ReturnType<typeof useAccounts>);
 
-    await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Savings' }));
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    expect(fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports')).toHaveLength(1);
-    expect(deletePickedCopy).toHaveBeenCalledWith('file:///cache/synthetic-dkb.csv');
+const card = (candidate: Partial<components['schemas']['ImportAccountCandidateResponse']>) => ({
+  accountId: 'a-1',
+  accountName: 'Visa',
+  accountType: 'CREDIT_CARD',
+  nativeCurrency: 'EUR',
+  portfolioId: 'p-1',
+  portfolioName: 'DKB',
+  maskedIdentifier: '•••• 5512',
+  reason: 'IDENTIFIER' as const,
+  ...candidate,
+});
+
+const proposal = {
+  templateId: 't-dkb',
+  institutionCatalogueId: 'cat-dkb',
+  institutionName: 'DKB',
+  suggestedAccountType: 'CREDIT_CARD',
+  suggestedCurrency: 'EUR',
+  maskedIdentifier: '•••• 5512',
+};
+
+describe('S7 v2: the global Import finds format and account (#702)', () => {
+  it('shows a recognised file with its account and opens the review without any question', async () => {
+    pickFile();
+    reviewFixture();
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+
+    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(screen.getByText('DKB · DKB account')).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+
+    expect(await commitButton(41)).toBeTruthy();
+    expect(server.callsOf('upload', '/api/v1/imports')).toHaveLength(1);
+    expect(server.callsOf('upload', '/api/v1/accounts/{accountId}/imports')).toEqual([]);
+    // The file stays on the device for "Change" until the import ends.
+    expect(deletePickedCopy).not.toHaveBeenCalled();
   });
 
-  it('lists only active accounts that keep transactions', async () => {
-    jest.mocked(useAccounts).mockReturnValue({
+  it('lists exactly the cards a masked number names and opens the preview on the chosen one', async () => {
+    pickFile({ name: 'visa.pdf', mimeType: 'application/pdf' });
+    const fake = reviewFixture();
+    fake.routeAnswers = [
+      syntheticRouting({
+        outcome: 'CHOOSE_ACCOUNT',
+        accountCandidates: [
+          card({ accountId: 'a-1', accountName: 'Visa' }),
+          card({ accountId: 'a-2', accountName: 'Visa partner' }),
+        ],
+      }),
+    ];
+    fake.uploadAnswer = syntheticBatch({ accountId: 'a-2' });
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+
+    expect(await screen.findByText('⚠ Needs account')).toBeTruthy();
+    expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual([
+      'DKB · Visa · •••• 5512',
+      'DKB · Visa partner · •••• 5512',
+    ]);
+    await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Visa partner · •••• 5512' }));
+
+    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    const uploads = fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports');
+    expect(uploads.map((call) => call.options.params)).toEqual([{ accountId: 'a-2' }]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+    expect(await commitButton(41)).toBeTruthy();
+  });
+
+  it("creates the account from the statement on its bank's portfolio, then imports into it", async () => {
+    jest.mocked(usePortfolios).mockReturnValue({
       data: [
-        { id: 'a-1', name: 'Giro', portfolioName: 'DKB', archived: false, hasTransactions: true },
-        {
-          id: 'a-2',
-          name: 'FZ',
-          portfolioName: 'Pension',
-          archived: false,
-          hasTransactions: false,
-        },
-        { id: 'a-3', name: 'Old', portfolioName: 'DKB', archived: true, hasTransactions: true },
+        { id: 'p-1', name: 'DKB', catalogueInstitutionId: 'cat-dkb' },
+        { id: 'p-2', name: 'Yuh', catalogueInstitutionId: 'cat-yuh' },
       ],
       isPending: false,
       isError: false,
       isSuccess: true,
-    } as unknown as ReturnType<typeof useAccounts>);
+    } as unknown as ReturnType<typeof usePortfolios>);
+    pickFile();
+    const fake = reviewFixture();
+    fake.routeAnswers = [syntheticRouting({ outcome: 'NO_ACCOUNT', accountProposal: proposal })];
+    fake.uploadAnswer = syntheticBatch({ accountId: 'a-new' });
     await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
 
-    expect(screen.getByRole('radio', { name: 'DKB · Giro' })).toBeTruthy();
-    expect(screen.queryByRole('radio', { name: 'Pension · FZ' })).toBeNull();
-    expect(screen.queryByRole('radio', { name: 'DKB · Old' })).toBeNull();
+    expect(await screen.findByText('New account: DKB · •••• 5512')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Create account from this statement' }),
+    );
+    // One portfolio of the statement's bank: S6 opens there, prefilled, without a choice.
+    expect(screen.queryByRole('radio', { name: 'Yuh' })).toBeNull();
+    expect(jest.mocked(AccountForm).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({
+        portfolio: expect.objectContaining({ id: 'p-1' }),
+        initial: { accountType: 'CREDIT_CARD', currency: 'EUR' },
+      }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Add account in p-1' }));
+
+    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    const uploads = fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports');
+    expect(uploads.map((call) => call.options.params)).toEqual([{ accountId: 'a-new' }]);
+  });
+
+  it("asks for the portfolio when none belongs to the statement's bank", async () => {
+    jest.mocked(usePortfolios).mockReturnValue({
+      data: [{ id: 'p-2', name: 'Yuh', catalogueInstitutionId: 'cat-yuh' }],
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+    } as unknown as ReturnType<typeof usePortfolios>);
+    pickFile();
+    serve(null).routeAnswers = [
+      syntheticRouting({ outcome: 'NO_ACCOUNT', accountProposal: proposal }),
+    ];
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Create account from this statement' }),
+    );
+
+    expect(screen.queryByRole('button', { name: 'Add account in p-2' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add portfolio' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Yuh' }));
+    expect(screen.getByRole('button', { name: 'Add account in p-2' })).toBeTruthy();
+  });
+
+  it('opens the choose-format step for a file no template reads and sends the chosen format', async () => {
+    pickFile({ name: 'export(3).csv' });
+    const fake = reviewFixture();
+    fake.routeAnswers = [
+      syntheticRouting({
+        outcome: 'NO_TEMPLATE',
+        templateCandidates: [
+          { template: { id: 't-a', name: 'Bank A CSV' }, match: 'PARTIAL' },
+          { template: { id: 't-b', name: 'Bank B CSV' }, match: 'PARTIAL' },
+        ] as never,
+      }),
+    ];
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+
+    expect(await screen.findByText('⚠ Needs format')).toBeTruthy();
+    expect(screen.getByText('Format not recognised')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Bank B CSV · PARTIAL' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Read file' }));
+
+    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    const routes = fake.callsOf('upload', '/api/v1/imports');
+    expect(routes.map((call) => call.options.query)).toEqual([undefined, { templateId: 't-b' }]);
+  });
+
+  it('on Change discards the batch with its version and reads the file again for the chosen account', async () => {
+    listedAccounts('a-1', 'a-2');
+    pickFile();
+    const fake = reviewFixture();
+    fake.routeAnswers = [syntheticRouting({ outcome: 'BATCH_CREATED', batch: syntheticBatch() })];
+    fake.uploadAnswer = syntheticBatch({ id: 'b-2', accountId: 'a-2', version: 1 });
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
+
+    // The batch's own account is not offered again.
+    expect(screen.queryByRole('radio', { name: 'DKB · Account a-1' })).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
+
+    await waitFor(() =>
+      expect(fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports')).toHaveLength(1),
+    );
+    const discards = fake.callsOf('post', '/api/v1/accounts/{accountId}/imports/{batchId}/discard');
+    expect(discards.map((call) => [call.options.params, call.options.version])).toEqual([
+      [{ accountId: 'a-1', batchId: 'b-1' }, 4],
+    ]);
+    const upload = fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports')[0];
+    expect(upload.options.params).toEqual({ accountId: 'a-2' });
+    // The discard went first.
+    expect(fake.calls.indexOf(discards[0])).toBeLessThan(fake.calls.indexOf(upload));
+  });
+
+  it('keeps the batch when the discard for Change fails', async () => {
+    listedAccounts('a-1', 'a-2');
+    pickFile();
+    const fake = reviewFixture();
+    fake.failNext(
+      'post',
+      '/api/v1/accounts/{accountId}/imports/{batchId}/discard',
+      problem('INTERNAL', 500),
+    );
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
+
+    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports')).toEqual([]);
+  });
+
+  it('shows a refused file as an error card with the catalogue message, and Remove clears it', async () => {
+    pickFile({ name: 'scan.pdf', mimeType: 'application/pdf' });
+    serve(null).failNext('upload', '/api/v1/imports', problem('IMPORT_PDF_NO_TEXT', 422));
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+
+    expect(await screen.findByText('✕ Error')).toBeTruthy();
+    expect(screen.getByText(en['statement.error.IMPORT_PDF_NO_TEXT'])).toBeTruthy();
+    expect(deletePickedCopy).toHaveBeenCalledWith('file:///cache/synthetic-dkb.csv');
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.queryByText('scan.pdf')).toBeNull();
+  });
+
+  it('shows an already imported file with every row a duplicate and nothing to commit', async () => {
+    pickFile();
+    reviewFixture().uploadAnswer = syntheticBatch({
+      counts: {
+        total: 3,
+        newRows: 0,
+        duplicates: 3,
+        errors: 0,
+        skipped: 0,
+        warnings: 0,
+        included: 0,
+        imported: 0,
+      },
+    });
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Review' }));
+
+    expect(await commitButton(0)).toBeDisabled();
+  });
+
+  it('asks for an app update on a routing outcome it does not know', async () => {
+    pickFile();
+    serve(null).routeAnswers = [syntheticRouting({ outcome: 'SOMETHING_NEW' as never })];
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+
+    expect(await screen.findByText(en['statement.updateRequired'])).toBeTruthy();
+  });
+
+  it('states how it works and where the file is read', async () => {
+    await mount({ accountId: undefined });
+    expect(screen.getByText(en['import.howItWorks.3'])).toBeTruthy();
+    expect(screen.getByText(en['import.privacy'], { exact: false })).toBeTruthy();
   });
 });
 
