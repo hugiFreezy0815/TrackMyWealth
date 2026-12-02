@@ -32,6 +32,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
@@ -417,6 +418,25 @@ class LoanRepaymentControllerTest {
         .exchange()
         .expectStatus()
         .isEqualTo(HttpStatus.CONFLICT);
+
+    // #743 review: an execution time is a 422 here as on any non-trade, not silently dropped.
+    client(token)
+        .put()
+        .uri(rowUri(current.id(), interest.id()))
+        .headers(CurrentVersion.ifMatch(dataSource, "transaction", interest.id()))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            correction(
+                interest,
+                "-800.00",
+                "Mortgage interest Q1",
+                OffsetDateTime.parse("2026-03-02T09:15:42Z")))
+        .exchange()
+        .expectStatus()
+        .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+        .expectBody()
+        .jsonPath("$.detail")
+        .isEqualTo("executedAt is only valid for a BUY or SELL.");
 
     client(token)
         .put()
@@ -947,6 +967,11 @@ class LoanRepaymentControllerTest {
 
   private static CorrectTransactionRequest correction(
       TransactionResponse original, String amount, String merchant) {
+    return correction(original, amount, merchant, null);
+  }
+
+  private static CorrectTransactionRequest correction(
+      TransactionResponse original, String amount, String merchant, OffsetDateTime executedAt) {
     return new CorrectTransactionRequest(
         null,
         original.transactionType(),
@@ -970,7 +995,7 @@ class LoanRepaymentControllerTest {
         null,
         "typo",
         null,
-        null,
+        executedAt,
         false);
   }
 
