@@ -618,6 +618,27 @@ it('offers a working Add depot action with no depots', async () => {
   expect(screen.queryByRole('button', { name: /Import/ })).toBeNull();
 });
 
+it('shows the global Import entry when the route hands onImport (#702)', async () => {
+  mockInvestments({ views: [view] });
+  const { client } = setupScreen();
+  const onImport = jest.fn();
+  await render(
+    <QueryClientProvider client={client}>
+      {withIntl(
+        <InvestmentsScreen
+          onScope={jest.fn()}
+          onAccount={jest.fn()}
+          onAddDepot={jest.fn()}
+          onImport={onImport}
+        />,
+      )}
+    </QueryClientProvider>,
+  );
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Import statement' }));
+  expect(onImport).toHaveBeenCalledTimes(1);
+});
+
 it('opens the depot account when the holdings snapshot is empty', async () => {
   mockInvestments({ views: [view], snapshot: { ...snapshot, asOf: null, positions: [] } });
   const { route, onAccount } = setupScreen();

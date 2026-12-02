@@ -736,14 +736,6 @@ describe('Overview S1 (#489)', () => {
     expect(screen.queryByText('This portfolio no longer exists.')).toBeNull();
   });
 
-  it('offers the web Import statement entry point for account selection', async () => {
-    mockWindow.width = 1280;
-    const openImport = jest.fn();
-    await renderOverview('en', { onImportStatement: openImport });
-    await fireEvent.press(screen.getByRole('button', { name: 'Import statement' }));
-    expect(openImport).toHaveBeenCalledTimes(1);
-  });
-
   it('leaves the page heading to the shell and shows only the greeting', async () => {
     await renderOverview();
     expect(screen.queryByRole('header', { name: 'Overview' })).toBeNull();

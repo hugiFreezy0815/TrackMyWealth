@@ -38,7 +38,7 @@ export default function PortfolioRoute() {
             params: { portfolioId: id },
           } as Href)
         }
-        // S7 (#492) picks the account itself; until it merges the route is a safe placeholder.
+        // S7 v2 (#702): the file finds its account, as from the global Import.
         onImport={() => router.push('/imports/new' as Href)}
         onInvestments={(account) => router.push({ pathname: '/investments', params: { account } })}
         onAccount={(id, tab) =>

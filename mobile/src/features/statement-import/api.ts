@@ -17,6 +17,7 @@ import {
   type Batch,
   type ImportRow,
   type RowFilter,
+  type Routing,
   type StatementFile,
 } from './model';
 
@@ -136,6 +137,26 @@ export function uploadStatement(
   });
 }
 
+/**
+ * S7 v2 (#702, backend #365): the file without an account. The server finds the format and, when
+ * it can name the account for certain, creates the preview batch there (BATCH_CREATED); otherwise
+ * it stores nothing and answers the candidates. `templateId` is the format the member chose after
+ * NO_TEMPLATE.
+ */
+export function routeStatement(
+  file: StatementFile,
+  signal?: AbortSignal,
+  idempotencyKey?: string,
+  templateId?: string,
+): Promise<Routing> {
+  return typedApi.upload('/api/v1/imports', {
+    body: statementForm(file),
+    signal,
+    ...(templateId ? { query: { templateId } } : {}),
+    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+  });
+}
+
 export function parseStatement(accountId: string, batch: Batch, templateId: string) {
   return typedApi.post('/api/v1/accounts/{accountId}/imports/{batchId}/parse', {
     params: { accountId, batchId: batch.id },
@@ -201,9 +222,9 @@ function restartAtFirstPage(client: QueryClient, queryKey: readonly unknown[]): 
 export function useImportCache(accountId: string) {
   const client = useQueryClient();
   return {
-    /** A write's response: the batch as the server now has it. */
-    store(batch: Batch): void {
-      client.setQueryData(importKeys.batch(accountId, batch.id), batch);
+    /** A write's response: the batch as the server now has it, under the account it sits on. */
+    store(batch: Batch, onAccount: string = accountId): void {
+      client.setQueryData(importKeys.batch(onAccount, batch.id), batch);
     },
 
     /**
@@ -244,11 +265,11 @@ export function useImportCache(accountId: string) {
     },
 
     /** Another writer changed the batch (412, a re-check): reload it and its rows from page 0. */
-    async reload(batchId: string): Promise<Batch> {
-      const rowsKey = importKeys.allRows(accountId, batchId);
+    async reload(batchId: string, onAccount: string = accountId): Promise<Batch> {
+      const rowsKey = importKeys.allRows(onAccount, batchId);
       const batch = await client.fetchQuery({
-        queryKey: importKeys.batch(accountId, batchId),
-        queryFn: () => fetchBatch(accountId, batchId),
+        queryKey: importKeys.batch(onAccount, batchId),
+        queryFn: () => fetchBatch(onAccount, batchId),
         staleTime: 0,
       });
       restartAtFirstPage(client, rowsKey);

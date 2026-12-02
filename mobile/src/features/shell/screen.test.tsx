@@ -52,6 +52,13 @@ describe('ShellScreen', () => {
     expect(screen.queryByTestId('shell-detail-panel')).toBeNull();
   });
 
+  it('puts global actions beside the eye in the header (#702)', async () => {
+    viewport(390);
+    await renderScreen({ actions: <Text>Import</Text> });
+    expect(screen.getByText('Import')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Hide amounts' })).toBeTruthy();
+  });
+
   it('offers the eye control in the screen header unless the screen opts out', async () => {
     viewport(390);
     await renderScreen();

@@ -42,6 +42,13 @@ type AccountFormProps = {
   /** The portfolio was removed meanwhile (NOT_FOUND): the route returns to S1 with a toast. */
   onPortfolioGone: () => void;
   onImport?: (accountId: string) => void;
+  /** What a statement suggests (S7 v2 "Create account from this statement", #702). */
+  initial?: { accountType?: AccountType; currency?: string | null };
+  /**
+   * Replaces the starting value step: the new account at once, for the statement waiting to be
+   * imported into it (#702). The statement brings the history, so no opening balance is asked.
+   */
+  onCreated?: (account: Account) => void;
 };
 
 /** S6 Add account and its starting value (US-04-11, add-account.md). */
@@ -51,6 +58,8 @@ export function AccountForm({
   onCancel,
   onPortfolioGone,
   onImport,
+  initial,
+  onCreated,
 }: AccountFormProps) {
   const intl = useIntl();
   const theme = useTheme();
@@ -58,7 +67,13 @@ export function AccountForm({
   const msg = (id: string, values?: Record<string, string | number>) =>
     intl.formatMessage({ id }, values);
   const typeName = (type: AccountType) => msg(typeNameKey(type));
-  const [draft, setDraft] = useState<AccountDraft>(() => initialAccountDraft(portfolio, typeName));
+  const [draft, setDraft] = useState<AccountDraft>(() => {
+    const start = initialAccountDraft(portfolio, typeName);
+    const typed = initial?.accountType
+      ? withAccountType(start, initial.accountType, typeName)
+      : start;
+    return initial?.currency ? { ...typed, currency: initial.currency } : typed;
+  });
   const [phase, setPhase] = useState<AccountPhase>('form');
   const [created, setCreated] = useState<Account | null>(null);
   const create = useCreateAccount();
@@ -79,7 +94,10 @@ export function AccountForm({
   }
 
   function advance(account: Account) {
-    if (startingStep(account) === 'NONE') finish();
+    if (onCreated) {
+      showToast('addAccount.added');
+      onCreated(account);
+    } else if (startingStep(account) === 'NONE') finish();
     else setPhase('starting');
   }
 
@@ -134,9 +152,12 @@ export function AccountForm({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ gap: Spacing.three, paddingBottom: Spacing.four }}
     >
-      <Text style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}>
-        {msg('addFlow.step', { current: step, total: 2 })}
-      </Text>
+      {/* From a statement (#702) there is no step 2: the statement brings the history. */}
+      {onCreated ? null : (
+        <Text style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}>
+          {msg('addFlow.step', { current: step, total: 2 })}
+        </Text>
+      )}
       <Text
         accessibilityRole="header"
         style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}

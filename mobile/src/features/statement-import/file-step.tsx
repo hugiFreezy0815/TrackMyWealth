@@ -1,52 +1,12 @@
 import { ActivityIndicator, Text, View } from 'react-native';
 
-import { useAccounts, usePortfolios } from '@/api/queries/resources';
-import {
-  ActionButton,
-  ChipGroup,
-  EmptyState,
-  ErrorBanner,
-  LoadingSkeleton,
-  SectionCard,
-} from '@/components/shared';
+import { usePortfolios } from '@/api/queries/resources';
+import { ActionButton, ChipGroup, EmptyState, ErrorBanner, SectionCard } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { useText } from './statement-text';
 import type { StatementImport } from './use-statement-import';
-
-/**
- * The web overview entry (no fixed account): the accounts that keep a transaction ledger, as
- * "{portfolio} · {account}".
- */
-export function AccountPicker({ flow }: { flow: StatementImport }) {
-  const t = useText();
-  const theme = useTheme();
-  const accounts = useAccounts();
-  const options = (accounts.data ?? [])
-    .filter((item) => !item.archived && item.hasTransactions)
-    .map((item) => ({ value: item.id, label: `${item.portfolioName} · ${item.name}` }));
-  return (
-    <SectionCard title={t('statement.account.select')}>
-      {accounts.isPending ? <LoadingSkeleton count={3} /> : null}
-      {accounts.isError ? (
-        <ErrorBanner error={accounts.error} onRetry={() => void accounts.refetch()} />
-      ) : null}
-      {accounts.isSuccess && options.length === 0 ? (
-        <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
-          {t('statement.account.none')}
-        </Text>
-      ) : null}
-      <ChipGroup
-        label={t('statement.account.select')}
-        selected={flow.accountId ? [flow.accountId] : []}
-        options={options}
-        disabled={flow.busy}
-        onSelect={flow.selectAccount}
-      />
-    </SectionCard>
-  );
-}
 
 /** "Import into": "{portfolio} · {account}", "{type} · {currency}". */
 export function AccountLine({ flow }: { flow: StatementImport }) {

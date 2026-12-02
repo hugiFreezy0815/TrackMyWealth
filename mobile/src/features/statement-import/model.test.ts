@@ -2,6 +2,10 @@ import { ApiError, NetworkError } from '@/api/client';
 import {
   canCommit,
   canToggleRow,
+  fileCardStatus,
+  importableAccounts,
+  isKnownRoutingOutcome,
+  proposalPortfolio,
   filterCount,
   importErrorMessageKey,
   isKnownBatchStatus,
@@ -18,6 +22,8 @@ import {
   statusCountsChanged,
   type Batch,
   type ImportRow,
+  type ListedAccount,
+  type Routing,
 } from './model';
 
 const batch = (changes: Partial<Batch> = {}): Batch => ({
@@ -228,5 +234,57 @@ describe('row statuses of the import API (#492 web check)', () => {
     expect(isKnownRowStatus('NEW')).toBe(false);
     expect(canToggleRow({ status: 'PARSED' } as ImportRow)).toBe(true);
     expect(filterCount(batch(), 'PARSED')).toBe(batch().counts.newRows);
+  });
+});
+
+describe('S7 v2 file card (#702)', () => {
+  const routing = (outcome: string): Routing =>
+    ({
+      outcome,
+      batch: null,
+      accountCandidates: [],
+      accountProposal: null,
+      templateCandidates: [],
+    }) as unknown as Routing;
+  const base = { uploading: false, batch: null, routing: null, failed: false };
+
+  it('names the state of the file from the routing answer', () => {
+    expect(fileCardStatus(base)).toBeNull();
+    expect(fileCardStatus({ ...base, uploading: true, failed: true })).toBe('READING');
+    expect(fileCardStatus({ ...base, batch: batch() })).toBe('RECOGNISED');
+    expect(fileCardStatus({ ...base, batch: batch({ holdings: {} as Batch['holdings'] }) })).toBe(
+      'HOLDINGS',
+    );
+    expect(fileCardStatus({ ...base, routing: routing('CHOOSE_ACCOUNT') })).toBe('NEEDS_ACCOUNT');
+    expect(fileCardStatus({ ...base, routing: routing('NO_ACCOUNT') })).toBe('NEEDS_ACCOUNT');
+    expect(fileCardStatus({ ...base, routing: routing('NO_TEMPLATE') })).toBe('NEEDS_FORMAT');
+    expect(fileCardStatus({ ...base, failed: true })).toBe('ERROR');
+    expect(fileCardStatus({ ...base, routing: routing('LATER') })).toBeNull();
+  });
+
+  it('knows the four outcomes of #365 only', () => {
+    expect(isKnownRoutingOutcome(routing('BATCH_CREATED'))).toBe(true);
+    expect(isKnownRoutingOutcome(routing('LATER'))).toBe(false);
+  });
+
+  it("opens S6 on the one portfolio of the statement's bank, otherwise asks", () => {
+    const proposal = { institutionCatalogueId: 'cat-dkb' } as Parameters<
+      typeof proposalPortfolio
+    >[0];
+    const dkb = { id: 'p-1', catalogueInstitutionId: 'cat-dkb' };
+    const yuh = { id: 'p-2', catalogueInstitutionId: 'cat-yuh' };
+    expect(proposalPortfolio(proposal, [dkb, yuh])).toBe(dkb);
+    expect(proposalPortfolio(proposal, [yuh])).toBeNull();
+    expect(proposalPortfolio(proposal, [dkb, { ...dkb, id: 'p-3' }])).toBeNull();
+    expect(proposalPortfolio({ ...proposal, institutionCatalogueId: null }, [dkb])).toBeNull();
+  });
+
+  it('offers only active accounts that keep transactions', () => {
+    const accounts = [
+      { id: 'a', archived: false, hasTransactions: true },
+      { id: 'b', archived: true, hasTransactions: true },
+      { id: 'c', archived: false, hasTransactions: false },
+    ] as ListedAccount[];
+    expect(importableAccounts(accounts).map((account) => account.id)).toEqual(['a']);
   });
 });

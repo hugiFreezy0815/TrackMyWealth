@@ -18,6 +18,7 @@ import {
 import { TypeScale } from '@/constants/theme';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { ShellScreen } from '@/features/shell/screen';
+import { GlobalImportAction } from '@/features/statement-import/import-action';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
@@ -42,6 +43,7 @@ export function InvestmentsScreen({
   onScope,
   onAddDepot,
   onAccount,
+  onImport,
 }: {
   accountId?: string;
   /** The Overview scope currency the Depot tile showed; the subtotal uses it (default: workspace). */
@@ -49,6 +51,8 @@ export function InvestmentsScreen({
   onScope: (accountId?: string) => void;
   onAddDepot: (portfolioId?: string) => void;
   onAccount: (accountId: string, tab: 'activity' | 'positions') => void;
+  /** The global Import (S7 v2, #702): the phone "+" menu, the web header button. */
+  onImport?: () => void;
 }) {
   const intl = useIntl();
   const theme = useTheme();
@@ -124,6 +128,7 @@ export function InvestmentsScreen({
   return (
     <ShellScreen
       title={msg(intl, 'nav.investments')}
+      actions={onImport ? <GlobalImportAction onImport={onImport} /> : undefined}
       refreshControl={
         Platform.OS === 'web' ? undefined : (
           <RefreshControl refreshing={refreshing} onRefresh={refresh} />

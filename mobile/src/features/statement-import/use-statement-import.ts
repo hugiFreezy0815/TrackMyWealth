@@ -10,6 +10,7 @@ import {
   discardStatement,
   downloadErrorsCsv,
   parseStatement,
+  routeStatement,
   setStatementRowIncluded,
   uploadStatement,
   useImportBatch,
@@ -27,6 +28,7 @@ import {
   statementFileError,
   type Batch,
   type ImportRow,
+  type Routing,
   type RowFilter,
   type StatementFile,
 } from './model';
@@ -60,20 +62,50 @@ type Options = {
 
 type Recovery = (failure: unknown) => Promise<void>;
 
+/**
+ * Where a file goes: to the server's routing (S7 v2, #702; `templateId` after the member chose the
+ * format), or to one account (sprint 7, and v2 once the member picked the account).
+ */
+type UploadTarget = { kind: 'route'; templateId?: string } | { kind: 'account'; accountId: string };
+
 type UploadFailure = {
   accountId: string;
+  target: UploadTarget;
   file: StatementFile;
   key: string;
   error: unknown;
 };
 
 /**
+ * S7 v2: a kept file whose account is open again (a cancelled Change): "Needs account" with
+ * "Choose the account", not "Account not recognised" (PO 2026-12-02).
+ */
+const UNASSIGNED: Routing = {
+  outcome: 'NO_ACCOUNT',
+  batch: null,
+  accountCandidates: [],
+  accountProposal: null,
+  templateCandidates: [],
+};
+
+/** S7 v2 panels under the file card: pick another account, or S6 for a new one. */
+export type CardPanel = 'change' | 'create' | null;
+
+/**
  * S7's state and its writes. One batch, held in its query cache entry (the authoritative copy,
  * with the version every If-Match sends), and one write at a time: a second tap while a write
  * runs is ignored, and the controls show busy.
+ *
+ * Without a fixed account (the global Import, S7 v2, #702) the file goes to `POST /imports` first,
+ * and the file stays on the device until the import ends: "Change account" discards the batch and
+ * uploads the same file again to the chosen account (PO 2026-11-23, until #364).
  */
 export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: Options) {
   const online = useOnline();
+  const routed = fixedAccountId === undefined;
+  const [routing, setRouting] = useState<Routing | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [panel, setPanel] = useState<CardPanel>(null);
   const [selectedAccountId, setSelectedAccountId] = useState(fixedAccountId ?? '');
   const accountId = fixedAccountId ?? selectedAccountId;
   const [batchId, setBatchId] = useState(initialBatchId ?? '');
@@ -89,26 +121,32 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
   const [selectedTemplate, setSelectedTemplate] = useState('');
   const [dialog, setDialog] = useState<'discard' | 'conflict' | null>(null);
   const [showOpen, setShowOpen] = useState(false);
+  // S6 "Create account": the portfolio the member picked for this file's proposal.
+  const [proposalPortfolioId, setProposalPortfolioId] = useState('');
   const lock = useRef(false);
   const uploadAbort = useRef<AbortController | null>(null);
   // Retain the key only while the same selected file can be retried.
   const uploadKey = useRef<string | null>(null);
   // The picker's cache copy of a statement, kept only while a Retry may still need it.
   const pickedCopy = useRef<string | null>(null);
+  // S7 v2: the format the member chose for this file, applied again once the account is known.
+  const chosenTemplate = useRef('');
 
   const account = useAccount(accountId);
   const loaded = useImportBatch(accountId, batchId);
   const batch = batchId ? (loaded.data ?? null) : null;
   const openBatches = useOpenBatches(accountId, showOpen);
   const cache = useImportCache(accountId);
-  const canUpload = online && !busy && account.data?.hasTransactions === true;
+  // A batch on screen that may still be open (also while it loads): no new file replaces it.
+  const holdsOpenBatch = batchId !== '' && (batch ? isOpenBatch(batch) : !loaded.isError);
+  const canUpload = online && !busy && (routed || account.data?.hasTransactions === true);
   const canRetryUpload =
     online &&
     !busy &&
     !batchId &&
     uploadFailure !== null &&
     error === uploadFailure.error &&
-    accountId === uploadFailure.accountId &&
+    (routed || accountId === uploadFailure.accountId) &&
     file === uploadFailure.file;
 
   useEffect(() => {
@@ -140,27 +178,39 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     setFile(null);
     setFileError(null);
     setRetryAt(null);
+    setRouting(null);
+    setReviewing(false);
+    setPanel(null);
+    setProposalPortfolioId('');
+    chosenTemplate.current = '';
     releasePickedCopy();
   }
 
   function show(next: Batch) {
-    cache.store(next);
+    // v2: the batch may sit on another account than the one on screen (routing, Change account).
+    cache.store(next, routed && next.accountId ? next.accountId : accountId);
     if (next.id !== batchId) {
       setBatchId(next.id);
       setFilter('ALL');
-      setSelectedTemplate(next.templateCandidates[0]?.template.id ?? '');
+      const chosen = next.templateCandidates.find(
+        (candidate) => candidate.template.id === chosenTemplate.current,
+      );
+      setSelectedTemplate((chosen ?? next.templateCandidates[0])?.template.id ?? '');
     }
   }
 
   /** The reactions of S7 to a failed write on the batch on screen. */
-  const recoverBatch: Recovery = async (failure) => {
+  const recoverBatch: Recovery = (failure) => recoverOn(failure, batchId, accountId);
+
+  /** `recoverBatch` for a batch this render does not show yet (the parse after an upload). */
+  async function recoverOn(failure: unknown, id: string, onAccount: string): Promise<void> {
     const code = importProblemCode(failure);
-    if (code === 'VERSION_CONFLICT' && batchId) {
+    if (code === 'VERSION_CONFLICT' && id) {
       setDialog('conflict');
-      await cache.reload(batchId).catch(() => undefined);
-    } else if (code === 'IMPORT_BATCH_STATE' && batchId) {
+      await cache.reload(id, onAccount).catch(() => undefined);
+    } else if (code === 'IMPORT_BATCH_STATE' && id) {
       // Already committed or discarded elsewhere: a commit that went through shows step 3.
-      const current = await cache.reload(batchId).catch(() => null);
+      const current = await cache.reload(id, onAccount).catch(() => null);
       if (current?.status === 'COMMITTED') {
         setError(null);
         await cache.committed();
@@ -168,30 +218,51 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     } else if (code === 'IMPORT_TOO_MANY_OPEN_BATCHES') {
       setShowOpen(true);
     }
-  };
+  }
 
-  async function write(
-    action: () => Promise<Batch>,
-    after: (next: Batch) => Promise<void> | void,
+  /** Runs one write; true when it went through. */
+  async function write<T>(
+    action: () => Promise<T>,
+    after: (next: T) => Promise<void> | void,
     recover: Recovery = recoverBatch,
-  ): Promise<void> {
-    if (lock.current || !online) return;
+  ): Promise<boolean> {
+    if (lock.current || !online) return false;
     lock.current = true;
     setBusy(true);
     setError(null);
     setUploadFailure(null);
     try {
       await after(await action());
+      return true;
     } catch (failure) {
       setError(failure);
       await recover(failure);
+      return false;
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
 
-  async function upload(chosen: StatementFile, retrying = false) {
+  /** S7 v2: the routing's answer. A created batch opens on the account the file names. */
+  function applyRouting(answer: Routing) {
+    if (answer.outcome === 'BATCH_CREATED' && answer.batch) {
+      setRouting(null);
+      setSelectedAccountId(answer.batch.accountId);
+      show(answer.batch);
+    } else {
+      setRouting(answer);
+      setProposalPortfolioId('');
+    }
+  }
+
+  async function upload(
+    chosen: StatementFile,
+    retrying = false,
+    target: UploadTarget = routed
+      ? { kind: 'route' }
+      : { kind: 'account', accountId: fixedAccountId ?? selectedAccountId },
+  ) {
     if (lock.current) return;
     setUploadFailure(null);
     if (pickedCopy.current !== chosen.uri) releasePickedCopy();
@@ -201,32 +272,63 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     setError(null);
     const problem = statementFileError(chosen);
     setFileError(problem);
-    if (problem || !accountId || !canUpload) {
+    const targetAccount = target.kind === 'account' ? target.accountId : '';
+    if (problem || (target.kind === 'account' && !targetAccount) || !canUpload) {
       uploadKey.current = null;
       releasePickedCopy();
       return;
     }
+    if (routed && targetAccount) setSelectedAccountId(targetAccount);
     const key = keyForUploadAttempt(uploadKey.current, retrying);
     uploadKey.current = key;
     const abort = new AbortController();
     uploadAbort.current = abort;
     setUploading(true);
     let keepForRetry = false;
-    await write(
-      () => uploadStatement(accountId, chosen, abort.signal, key),
+    // v2 keeps the file for "Change account" and "Create account" until the import ends.
+    let keepFile = false;
+    let created: Batch | null = null;
+    // v2: a cancelled read of a new file ends it; a cancelled choice of format or account keeps it.
+    const freshFile = target.kind === 'route' && !target.templateId;
+    await write<Batch | Routing>(
+      () =>
+        target.kind === 'route'
+          ? routeStatement(chosen, abort.signal, key, target.templateId)
+          : uploadStatement(targetAccount, chosen, abort.signal, key),
       (next) => {
-        show(next);
-        setFile(null);
+        if (target.kind === 'route') applyRouting(next as Routing);
+        else {
+          created = next as Batch;
+          setRouting(null);
+          show(created);
+        }
+        keepFile = routed;
+        if (!routed) setFile(null);
       },
       async (failure) => {
         if (abort.signal.aborted) {
           // Cancelled by the member: nothing to report.
           setError(null);
-          setFile(null);
+          if (!routed) setFile(null);
+          else if (freshFile) clearUploadRetry();
+          else {
+            keepFile = true;
+            if (target.kind === 'account') {
+              setSelectedAccountId('');
+              // After Change the batch is already discarded: the file waits for an account.
+              if (routing === null) setRouting(UNASSIGNED);
+            }
+          }
           return;
         }
         keepForRetry = isRetryableUploadError(failure);
-        setUploadFailure(keepForRetry ? { accountId, file: chosen, key, error: failure } : null);
+        // A v2 file the server refused stays on the card for another choice or Remove.
+        keepFile = routed;
+        setUploadFailure(
+          keepForRetry
+            ? { accountId: targetAccount, target, file: chosen, key, error: failure }
+            : null,
+        );
         setRetryAt(retryAllowedAt(failure));
         await recoverBatch(failure);
       },
@@ -235,12 +337,26 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     setUploading(false);
     if (!keepForRetry) {
       uploadKey.current = null;
-      releasePickedCopy();
+      if (!keepFile) releasePickedCopy();
+    }
+    // The format chosen before the account was known: read the new batch with it.
+    const batchToParse = created as Batch | null;
+    const templateId = chosenTemplate.current;
+    if (
+      routed &&
+      batchToParse?.status === 'UPLOADED' &&
+      batchToParse.templateCandidates.some((candidate) => candidate.template.id === templateId)
+    ) {
+      await write(
+        () => parseStatement(batchToParse.accountId, batchToParse, templateId),
+        show,
+        (failure) => recoverOn(failure, batchToParse.id, batchToParse.accountId),
+      );
     }
   }
 
   async function chooseFile() {
-    if (!canUpload || !accountId) return;
+    if (!canUpload || (!routed && !accountId) || (routed && holdsOpenBatch)) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: PICKER_TYPES,
@@ -249,6 +365,7 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
       });
       const asset = result.canceled ? undefined : result.assets[0];
       if (!asset) return;
+      if (routed) startAgain();
       await upload({
         name: asset.name,
         uri: asset.uri,
@@ -269,8 +386,63 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
       file &&
       (retryAt === null || Date.now() >= retryAt)
     ) {
-      void upload(file, true);
+      void upload(file, true, uploadFailure.target);
     }
+  }
+
+  /** A file dropped on the web drop zone (S7 v2): as if it had been chosen. */
+  function dropFile(dropped: StatementFile) {
+    if (!canUpload || !routed || lock.current || holdsOpenBatch) return;
+    // A finished import (committed or discarded) gives way to the new file.
+    startAgain();
+    void upload(dropped);
+  }
+
+  /**
+   * S7 v2 "Needs account" or "Change": the member picks the account. A batch already created on
+   * another account is discarded first; the file then goes to the chosen account, where the
+   * identification and the duplicate check run again.
+   */
+  async function chooseAccount(id: string) {
+    if (!routed || !file || lock.current) return;
+    setPanel(null);
+    if (batch && isOpenBatch(batch)) {
+      if (batch.accountId === id) return;
+      const previousAccount = accountId;
+      const discarded = await write(
+        () => discardStatement(previousAccount, batch),
+        async (next) => {
+          cache.store(next);
+          await cache.discarded();
+        },
+      );
+      if (!discarded) return;
+      setBatchId('');
+      setReviewing(false);
+    }
+    await upload(file, false, { kind: 'account', accountId: id });
+  }
+
+  /** S7 v2 "Needs format": the file goes to the routing again, read with the chosen format. */
+  function chooseFormat(templateId: string) {
+    if (!routed || !file || !templateId) return;
+    chosenTemplate.current = templateId;
+    void upload(file, false, { kind: 'route', templateId });
+  }
+
+  /** S6 created the account from the statement's proposal: the file is imported into it. */
+  function accountCreated(id: string) {
+    setPanel(null);
+    if (file) void upload(file, false, { kind: 'account', accountId: id });
+  }
+
+  /** S7 v2 "Remove": a file that holds no batch leaves the card list. */
+  function removeFile() {
+    if (batch || lock.current) return;
+    uploadAbort.current?.abort();
+    clearUploadRetry();
+    setSelectedAccountId('');
+    setError(null);
   }
 
   function cancelUpload() {
@@ -306,13 +478,17 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
       () => commitStatement(accountId, batch),
       async (next) => {
         cache.store(next);
-        if (next.status === 'COMMITTED') await cache.committed();
+        if (next.status === 'COMMITTED') {
+          releasePickedCopy();
+          await cache.committed();
+        }
       },
     );
   }
 
   function startAgain() {
     clearUploadRetry();
+    if (routed) setSelectedAccountId('');
     setBatchId('');
     setError(null);
     setFilter('ALL');
@@ -369,6 +545,14 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     online,
     accountId,
     fixedAccount: fixedAccountId !== undefined,
+    routed,
+    routing,
+    /** S7 v2: the file waits for an account after a cancelled Change. */
+    reassigning: routing === UNASSIGNED,
+    /** S7 v2 `Error` card: the file was refused before any batch or routing answer. */
+    fileFailed: routed && !uploading && error !== null && !batch && !routing && file !== null,
+    reviewing,
+    panel,
     account,
     batchId,
     batch,
@@ -383,21 +567,15 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     retryAt,
     canUpload,
     canRetryUpload,
+    holdsOpenBatch,
     filter,
     selectedTemplate,
     dialog,
     showOpen,
-    selectAccount(id: string) {
-      if (id !== accountId) {
-        uploadAbort.current?.abort();
-        clearUploadRetry();
-      }
-      setSelectedAccountId(id);
-      setError(null);
-      setShowOpen(false);
-    },
     setFilter,
     selectTemplate: setSelectedTemplate,
+    proposalPortfolioId,
+    chooseProposalPortfolio: setProposalPortfolioId,
     toggleOpenBatches: () => setShowOpen((value) => !value),
     askDiscard: () => setDialog('discard'),
     closeDialog: () => setDialog(null),
@@ -406,6 +584,14 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
       if (batchId) void cache.reload(batchId).catch(() => undefined);
     },
     chooseFile,
+    dropFile,
+    chooseAccount,
+    chooseFormat,
+    accountCreated,
+    removeFile,
+    review: () => setReviewing(true),
+    backToFiles: () => setReviewing(false),
+    openPanel: (next: CardPanel) => setPanel((current) => (current === next ? null : next)),
     retryUpload,
     cancelUpload,
     parse,
