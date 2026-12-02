@@ -17,6 +17,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useImportRows } from './api';
 import { DoneStep } from './done-step';
 import { CreateAccountPanel, DropZone, FileCard, HowItWorks, PrivacyLine } from './file-card';
+import { usePageDropGuard } from './file-drop';
 import { AccountLine, FileStep } from './file-step';
 import { FlowError } from './flow-error';
 import {
@@ -57,6 +58,7 @@ export function StatementImportScreen({
   const { width } = useWindowDimensions();
   const desktop = layoutFor(width) === 'desktop';
   const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit });
+  usePageDropGuard(flow.routed);
   const { batch } = flow;
   const reviewable = reviewableBatch(batch);
   const rows = useImportRows(flow.accountId, reviewable ? flow.batchId : '', flow.filter);

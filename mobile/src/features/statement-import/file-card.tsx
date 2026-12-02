@@ -58,7 +58,7 @@ export function DropZone({ flow }: { flow: StatementImport }) {
   const t = useText();
   const theme = useTheme();
   // One file per import (#688 adds more): a new file only once the open batch has ended.
-  const enabled = flow.canUpload && !flow.uploading && !(flow.batch && isOpenBatch(flow.batch));
+  const enabled = flow.canUpload && !flow.uploading && !flow.holdsOpenBatch;
   const { attach, hovering } = useFileDrop(enabled, flow.dropFile);
   return (
     <View

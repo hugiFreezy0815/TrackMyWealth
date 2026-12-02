@@ -32,14 +32,6 @@ export function useFileDrop(
       if (into && isInside(node, into)) return;
       setHovering(false);
     };
-    // A file dropped next to the zone must not make the browser open it and leave the app.
-    const outside = (raw: Event) => {
-      const event = raw as DragEvent;
-      if (!event.dataTransfer?.types.includes('Files')) return;
-      if (event.target && isInside(node, event.target as Node)) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'none';
-    };
     const drop = (raw: Event) => {
       const event = raw as DragEvent;
       event.preventDefault();
@@ -57,18 +49,10 @@ export function useFileDrop(
     node.addEventListener('dragover', over);
     node.addEventListener('dragleave', leave);
     node.addEventListener('drop', drop);
-    const page: EventTarget | null =
-      typeof window !== 'undefined' && typeof window.addEventListener === 'function'
-        ? window
-        : null;
-    page?.addEventListener('dragover', outside);
-    page?.addEventListener('drop', outside);
     return () => {
       node.removeEventListener('dragover', over);
       node.removeEventListener('dragleave', leave);
       node.removeEventListener('drop', drop);
-      page?.removeEventListener('dragover', outside);
-      page?.removeEventListener('drop', outside);
     };
   }, [node]);
 
@@ -81,6 +65,31 @@ export function useFileDrop(
     );
   }, []);
   return { attach, hovering };
+}
+
+/**
+ * While the import screen is open, a file dropped anywhere but on the drop zone (also while the
+ * zone is unmounted, as during a phone-width review) must not make the browser open it and leave
+ * the app. The zone cancels its own drops first; the page cancels the rest.
+ */
+export function usePageDropGuard(active: boolean): void {
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+      return;
+    }
+    const guard = (raw: Event) => {
+      const event = raw as DragEvent;
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'none';
+    };
+    window.addEventListener('dragover', guard);
+    window.addEventListener('drop', guard);
+    return () => {
+      window.removeEventListener('dragover', guard);
+      window.removeEventListener('drop', guard);
+    };
+  }, [active]);
 }
 
 function isInside(zone: EventTarget, target: Node): boolean {

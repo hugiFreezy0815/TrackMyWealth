@@ -265,11 +265,11 @@ export function useImportCache(accountId: string) {
     },
 
     /** Another writer changed the batch (412, a re-check): reload it and its rows from page 0. */
-    async reload(batchId: string): Promise<Batch> {
-      const rowsKey = importKeys.allRows(accountId, batchId);
+    async reload(batchId: string, onAccount: string = accountId): Promise<Batch> {
+      const rowsKey = importKeys.allRows(onAccount, batchId);
       const batch = await client.fetchQuery({
-        queryKey: importKeys.batch(accountId, batchId),
-        queryFn: () => fetchBatch(accountId, batchId),
+        queryKey: importKeys.batch(onAccount, batchId),
+        queryFn: () => fetchBatch(onAccount, batchId),
         staleTime: 0,
       });
       restartAtFirstPage(client, rowsKey);

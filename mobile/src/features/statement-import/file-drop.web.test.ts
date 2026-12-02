@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 
-import { useFileDrop } from './file-drop.web';
+import { useFileDrop, usePageDropGuard } from './file-drop.web';
 
 function dropEvent(type: string, files: File[]): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
@@ -73,11 +73,12 @@ describe('web drop zone (#702)', () => {
     expect(onFile).not.toHaveBeenCalled();
   });
 
-  it('cancels a file dropped next to the zone, so the browser does not open it', async () => {
-    const onFile = jest.fn();
-    const { result, unmount } = await renderHook(() => useFileDrop(true, onFile));
-    await act(async () => result.current.attach(new EventTarget()));
+  it('cancels a file dropped anywhere on the page, but leaves the zone its own drop', async () => {
     const file = new File(['x'], 'a.csv', { type: 'text/csv' });
+    const { rerender, unmount } = await renderHook(
+      ({ active }: { active: boolean }) => usePageDropGuard(active),
+      { initialProps: { active: true } },
+    );
 
     const over = dropEvent('dragover', [file]);
     page.dispatchEvent(over);
@@ -85,9 +86,21 @@ describe('web drop zone (#702)', () => {
     const drop = dropEvent('drop', [file]);
     page.dispatchEvent(drop);
     expect(drop.defaultPrevented).toBe(true);
-    expect(onFile).not.toHaveBeenCalled();
+    expect((drop as DragEvent).dataTransfer?.dropEffect).toBe('none');
 
-    // Gone with the screen: the page keeps its default again.
+    // The zone already took it: its "copy" stays.
+    const onZone = dropEvent('dragover', [file]);
+    onZone.preventDefault();
+    (onZone as DragEvent).dataTransfer!.dropEffect = 'copy';
+    page.dispatchEvent(onZone);
+    expect((onZone as DragEvent).dataTransfer?.dropEffect).toBe('copy');
+
+    // Off (a fixed-account import) and gone with the screen: the page keeps its default.
+    await rerender({ active: false });
+    const inactive = dropEvent('drop', [file]);
+    page.dispatchEvent(inactive);
+    expect(inactive.defaultPrevented).toBe(false);
+    await rerender({ active: true });
     await unmount();
     const later = dropEvent('drop', [file]);
     page.dispatchEvent(later);

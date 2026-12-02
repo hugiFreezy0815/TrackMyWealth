@@ -76,6 +76,15 @@ type UploadFailure = {
   error: unknown;
 };
 
+/** S7 v2: a kept file whose account is open again (a cancelled Change): "Needs account". */
+const UNASSIGNED: Routing = {
+  outcome: 'NO_ACCOUNT',
+  batch: null,
+  accountCandidates: [],
+  accountProposal: null,
+  templateCandidates: [],
+};
+
 /** S7 v2 panels under the file card: pick another account, or S6 for a new one. */
 export type CardPanel = 'change' | 'create' | null;
 
@@ -125,6 +134,8 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
   const batch = batchId ? (loaded.data ?? null) : null;
   const openBatches = useOpenBatches(accountId, showOpen);
   const cache = useImportCache(accountId);
+  // A batch on screen that may still be open (also while it loads): no new file replaces it.
+  const holdsOpenBatch = batchId !== '' && (batch ? isOpenBatch(batch) : !loaded.isError);
   const canUpload = online && !busy && (routed || account.data?.hasTransactions === true);
   const canRetryUpload =
     online &&
@@ -186,14 +197,17 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
   }
 
   /** The reactions of S7 to a failed write on the batch on screen. */
-  const recoverBatch: Recovery = async (failure) => {
+  const recoverBatch: Recovery = (failure) => recoverOn(failure, batchId, accountId);
+
+  /** `recoverBatch` for a batch this render does not show yet (the parse after an upload). */
+  async function recoverOn(failure: unknown, id: string, onAccount: string): Promise<void> {
     const code = importProblemCode(failure);
-    if (code === 'VERSION_CONFLICT' && batchId) {
+    if (code === 'VERSION_CONFLICT' && id) {
       setDialog('conflict');
-      await cache.reload(batchId).catch(() => undefined);
-    } else if (code === 'IMPORT_BATCH_STATE' && batchId) {
+      await cache.reload(id, onAccount).catch(() => undefined);
+    } else if (code === 'IMPORT_BATCH_STATE' && id) {
       // Already committed or discarded elsewhere: a commit that went through shows step 3.
-      const current = await cache.reload(batchId).catch(() => null);
+      const current = await cache.reload(id, onAccount).catch(() => null);
       if (current?.status === 'COMMITTED') {
         setError(null);
         await cache.committed();
@@ -201,7 +215,7 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     } else if (code === 'IMPORT_TOO_MANY_OPEN_BATCHES') {
       setShowOpen(true);
     }
-  };
+  }
 
   /** Runs one write; true when it went through. */
   async function write<T>(
@@ -271,8 +285,8 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     // v2 keeps the file for "Change account" and "Create account" until the import ends.
     let keepFile = false;
     let created: Batch | null = null;
-    // v2: a cancelled choice of format or account goes back to the card it came from.
-    const resumable = target.kind === 'route' ? Boolean(target.templateId) : routing !== null;
+    // v2: a cancelled read of a new file ends it; a cancelled choice of format or account keeps it.
+    const freshFile = target.kind === 'route' && !target.templateId;
     await write<Batch | Routing>(
       () =>
         target.kind === 'route'
@@ -293,13 +307,14 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
           // Cancelled by the member: nothing to report.
           setError(null);
           if (!routed) setFile(null);
-          else if (resumable) {
+          else if (freshFile) clearUploadRetry();
+          else {
             keepFile = true;
-            if (target.kind === 'account') setSelectedAccountId('');
-          } else {
-            // Nothing to go back to (a new file, or Change after its batch was discarded).
-            clearUploadRetry();
-            setSelectedAccountId('');
+            if (target.kind === 'account') {
+              setSelectedAccountId('');
+              // After Change the batch is already discarded: the file waits for an account.
+              if (routing === null) setRouting(UNASSIGNED);
+            }
           }
           return;
         }
@@ -323,14 +338,22 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     }
     // The format chosen before the account was known: read the new batch with it.
     const batchToParse = created as Batch | null;
-    if (routed && batchToParse?.status === 'UPLOADED' && chosenTemplate.current) {
-      const templateId = chosenTemplate.current;
-      await write(() => parseStatement(batchToParse.accountId, batchToParse, templateId), show);
+    const templateId = chosenTemplate.current;
+    if (
+      routed &&
+      batchToParse?.status === 'UPLOADED' &&
+      batchToParse.templateCandidates.some((candidate) => candidate.template.id === templateId)
+    ) {
+      await write(
+        () => parseStatement(batchToParse.accountId, batchToParse, templateId),
+        show,
+        (failure) => recoverOn(failure, batchToParse.id, batchToParse.accountId),
+      );
     }
   }
 
   async function chooseFile() {
-    if (!canUpload || (!routed && !accountId)) return;
+    if (!canUpload || (!routed && !accountId) || (routed && holdsOpenBatch)) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: PICKER_TYPES,
@@ -366,7 +389,7 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
 
   /** A file dropped on the web drop zone (S7 v2): as if it had been chosen. */
   function dropFile(dropped: StatementFile) {
-    if (!canUpload || !routed || lock.current || (batch && isOpenBatch(batch))) return;
+    if (!canUpload || !routed || lock.current || holdsOpenBatch) return;
     // A finished import (committed or discarded) gives way to the new file.
     startAgain();
     void upload(dropped);
@@ -539,6 +562,7 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     retryAt,
     canUpload,
     canRetryUpload,
+    holdsOpenBatch,
     filter,
     selectedTemplate,
     dialog,

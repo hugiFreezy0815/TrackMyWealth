@@ -9,3 +9,6 @@ export function useFileDrop(
 ): { attach: RefCallback<unknown>; hovering: boolean } {
   return { attach: () => undefined, hovering: false };
 }
+
+/** The web keeps a stray dropped file from replacing the app; native has no drops. */
+export function usePageDropGuard(_active: boolean): void {}

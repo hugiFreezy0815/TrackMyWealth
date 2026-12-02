@@ -968,7 +968,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     expect(screen.getByRole('button', { name: 'Read file' })).toBeTruthy();
   });
 
-  it('clears the card and the kept file when the upload after Change is cancelled', async () => {
+  it('keeps the file as Needs account when the upload after Change is cancelled', async () => {
     listedAccounts('a-1', 'a-2');
     pickFile();
     const fake = reviewFixture();
@@ -980,11 +980,14 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Cancel upload' }));
 
-    await waitFor(() =>
-      expect(deletePickedCopy).toHaveBeenCalledWith('file:///cache/synthetic-dkb.csv'),
-    );
-    expect(screen.queryByText('synthetic-dkb.csv')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Choose file' })).toBeEnabled();
+    // The batch is already discarded; the file waits for an account instead of being dropped.
+    expect(await screen.findByText('⚠ Needs account')).toBeTruthy();
+    expect(screen.getByText('synthetic-dkb.csv')).toBeTruthy();
+    expect(deletePickedCopy).not.toHaveBeenCalled();
+    fake.hangUploads = false;
+    await fireEvent.press(screen.getByRole('button', { name: en['import.card.existingAccount'] }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
+    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
   });
 
   it('reads the new batch with the format chosen before the account was known', async () => {
@@ -1003,7 +1006,15 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
         accountCandidates: [card({ accountId: 'a-2', accountName: 'Giro' })],
       }),
     ];
-    fake.uploadAnswer = syntheticBatch({ accountId: 'a-2', status: 'UPLOADED', version: 1 });
+    fake.uploadAnswer = syntheticBatch({
+      accountId: 'a-2',
+      status: 'UPLOADED',
+      version: 1,
+      templateCandidates: [
+        { template: { id: 't-a', name: 'Bank A CSV' }, match: 'PARTIAL' },
+        { template: { id: 't-b', name: 'Bank B CSV' }, match: 'PARTIAL' },
+      ] as never,
+    });
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
     await fireEvent.press(await screen.findByRole('radio', { name: 'Bank B CSV · PARTIAL' }));
@@ -1018,6 +1029,59 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     const parse = fake.callsOf('post', '/api/v1/accounts/{accountId}/imports/{batchId}/parse')[0];
     expect(parse.options.params).toEqual({ accountId: 'a-2', batchId: 'b-1' });
     expect(parse.options.body).toEqual({ templateId: 't-b' });
+  });
+
+  it.each([
+    ['not offered for the new batch', 'IGNORED'],
+    ['answered with a version conflict', 'CONFLICT'],
+  ] as const)('handles a chosen format %s on the account picked afterwards', async (_, mode) => {
+    pickFile({ name: 'export(3).csv' });
+    const fake = reviewFixture();
+    fake.routeAnswers = [
+      syntheticRouting({
+        outcome: 'NO_TEMPLATE',
+        templateCandidates: [
+          { template: { id: 't-b', name: 'Bank B CSV' }, match: 'PARTIAL' },
+        ] as never,
+      }),
+      syntheticRouting({
+        outcome: 'CHOOSE_ACCOUNT',
+        accountCandidates: [card({ accountId: 'a-2', accountName: 'Giro' })],
+      }),
+    ];
+    const offered = mode === 'IGNORED' ? 't-a' : 't-b';
+    fake.uploadAnswer = syntheticBatch({
+      accountId: 'a-2',
+      status: 'UPLOADED',
+      version: 1,
+      templateCandidates: [{ template: { id: offered, name: 'Bank CSV' }, match: 'FULL' }] as never,
+    });
+    const parsePath = '/api/v1/accounts/{accountId}/imports/{batchId}/parse';
+    if (mode === 'CONFLICT') fake.failNext('post', parsePath, problem('VERSION_CONFLICT', 412));
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Read file' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: 'DKB · Giro · •••• 5512' }));
+
+    if (mode === 'IGNORED') {
+      expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+      expect(fake.callsOf('post', parsePath)).toEqual([]);
+    } else {
+      // The conflict reloads the new batch on its own account and opens the dialog.
+      expect(await screen.findByText('conflict')).toBeTruthy();
+      const reads = fake.callsOf('get', '/api/v1/accounts/{accountId}/imports/{batchId}');
+      expect(reads.map((call) => call.options.params)).toContainEqual({
+        accountId: 'a-2',
+        batchId: 'b-1',
+      });
+    }
+  });
+
+  it('takes no new file while the batch it opened with is still loading', async () => {
+    jest.mocked(typedApi.get).mockImplementation(() => new Promise(() => {}));
+    await mount({ accountId: undefined, initialBatchId: 'b-1' });
+
+    expect(screen.getByRole('button', { name: 'Choose file' })).toBeDisabled();
   });
 
   it('takes a new file after a committed import and Back to the file', async () => {
