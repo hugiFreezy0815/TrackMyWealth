@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -27,15 +28,17 @@ import org.springframework.stereotype.Service;
  *       the average price, so the average price stays. Fees are not part of it.
  *   <li>Only the orders up to the snapshot's date count (by trade date, else booking date), and
  *       only those in effect: a voided, reversed or deleted order does not.
- *   <li>The orders count day by day. The ledger holds no time of day, and rows of one import share
- *       their recording time, so nothing orders a same-day buy and sell. Buys among themselves, and
- *       sells among themselves, give the same cost in any order. A day with both counts its buys
- *       before its sells when the order is known or cannot change the cost: no sale fits into the
- *       units held before any of the day's buys, so the buys came first; nothing is left at the end
- *       of the day, so the cost is 0 in any order; or every lot in play - the units held before the
- *       day and the day's buys - has one unit price. Otherwise (say 10 held at 100, then a sale of
- *       10 and a buy of 10 at 50 on one day: 500 or 750) the position has no cost basis (#719
- *       review).
+ *   <li>The orders count day by day. Rows of one import share their recording time, so only an
+ *       execution time the source states (#717) orders a same-day buy and sell: when every trade of
+ *       the day has one and no buy and sell share an instant, the day counts in that order. Buys
+ *       among themselves, and sells among themselves, give the same cost in any order, so trades of
+ *       one side tying at the source's precision (partial fills) are fine. Otherwise a day with
+ *       both counts its buys before its sells when the order is known or cannot change the cost: no
+ *       sale fits into the units held before any of the day's buys, so the buys came first; nothing
+ *       is left at the end of the day, so the cost is 0 in any order; or every lot in play - the
+ *       units held before the day and the day's buys - has one unit price. Otherwise (say 10 held
+ *       at 100, then a sale of 10 and a buy of 10 at 50 on one day: 500 or 750) the position has no
+ *       cost basis (#719 review).
  *   <li>The orders must add up to exactly the quantity held: an order missing, a transfer-in or an
  *       opening holding without orders (#233), a split, or a sale of more than was bought leaves
  *       the position without a cost basis. Nothing is estimated (FR-PERF-018).
@@ -111,7 +114,10 @@ public class OrderCostBasisService {
       }
       List<TradeLeg> sameDay = ordered.subList(start, end);
       start = end;
-      if (sameDayOrderMatters(sameDay, quantity, cost)) {
+      Optional<List<TradeLeg>> executed = inExecutionOrder(sameDay);
+      if (executed.isPresent()) {
+        sameDay = executed.get();
+      } else if (sameDayOrderMatters(sameDay, quantity, cost)) {
         return Optional.empty();
       }
       for (TradeLeg trade : sameDay) {
@@ -144,6 +150,32 @@ public class OrderCostBasisService {
     return Optional.of(
         new CostFromOrders(
             cost.setScale(FxRateService.MONEY_SCALE, RoundingMode.HALF_UP), currency));
+  }
+
+  /**
+   * #717: one day's trades ({@code sameDay}, buys first) in the order they were executed, or empty
+   * when that order is not known - a trade without an execution time, or a buy and a sale executed
+   * at the same instant. Ties within one side keep the buys-first order and cannot change the cost.
+   */
+  private static Optional<List<TradeLeg>> inExecutionOrder(List<TradeLeg> sameDay) {
+    if (sameDay.size() < 2 || sameDay.stream().anyMatch(trade -> trade.executedAt() == null)) {
+      return Optional.empty();
+    }
+    // A stable sort: same-instant trades keep the buys-first order they arrive in. Every trade has
+    // an execution time here; nullsFirst only keeps the comparator total.
+    Comparator<@Nullable OffsetDateTime> byInstant =
+        Comparator.nullsFirst(OffsetDateTime.timeLineOrder());
+    List<TradeLeg> executed =
+        sameDay.stream().sorted(Comparator.comparing(TradeLeg::executedAt, byInstant)).toList();
+    for (int i = 1; i < executed.size(); i++) {
+      TradeLeg previous = executed.get(i - 1);
+      TradeLeg trade = executed.get(i);
+      if (byInstant.compare(previous.executedAt(), trade.executedAt()) == 0
+          && previous.quantity().signum() != trade.quantity().signum()) {
+        return Optional.empty();
+      }
+    }
+    return Optional.of(executed);
   }
 
   /**

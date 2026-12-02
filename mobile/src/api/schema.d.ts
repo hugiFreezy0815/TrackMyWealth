@@ -2366,6 +2366,8 @@ export interface components {
       counterpartyAmount?: DecimalString;
       reason?: string;
       counterpartyName?: string;
+      /** Format: date-time */
+      executedAt?: string;
     };
     CreateAccountRequest: {
       /** Format: uuid */
@@ -2519,6 +2521,8 @@ export interface components {
        */
       counterpartyAmount?: DecimalString;
       counterpartyName?: string;
+      /** Format: date-time */
+      executedAt?: string;
     };
     CreateUserRequest: {
       /** Format: email */
@@ -4145,6 +4149,8 @@ export interface components {
       tradeDate: string | null;
       /** Format: date */
       settlementDate: string | null;
+      /** Format: date-time */
+      executedAt: string | null;
       /**
        * Format: decimal
        * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.

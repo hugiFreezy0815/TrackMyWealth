@@ -86,6 +86,7 @@ public record TransactionResponse(
     @Nullable BigDecimal feeAmount,
     @Nullable LocalDate tradeDate,
     @Nullable LocalDate settlementDate,
+    @Nullable OffsetDateTime executedAt,
     @Nullable BigDecimal grossAmount,
     @Nullable BigDecimal taxWithheldAmount,
     @Nullable BigDecimal netAmount,

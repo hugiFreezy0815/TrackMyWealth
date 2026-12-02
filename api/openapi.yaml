@@ -24509,6 +24509,9 @@ components:
           type: string
           maxLength: 255
           minLength: 0
+        executedAt:
+          type: string
+          format: date-time
       required:
       - amount
       - bookingDate
@@ -24810,6 +24813,9 @@ components:
           type: string
           maxLength: 255
           minLength: 0
+        executedAt:
+          type: string
+          format: date-time
       required:
       - amount
       - bookingDate
@@ -28876,6 +28882,11 @@ components:
           - string
           - "null"
           format: date
+        executedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
         grossAmount:
           type:
           - string
@@ -28990,6 +29001,7 @@ components:
       - createdAt
       - currency
       - deletedAt
+      - executedAt
       - externalId
       - feeAmount
       - fxRateEstimated

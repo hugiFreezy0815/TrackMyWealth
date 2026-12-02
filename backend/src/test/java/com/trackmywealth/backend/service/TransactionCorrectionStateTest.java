@@ -261,6 +261,7 @@ class TransactionCorrectionStateTest {
             null,
             null,
             null,
+            null,
             null));
   }
 
@@ -332,6 +333,7 @@ class TransactionCorrectionStateTest {
           taxWithheldAmount,
           counterparty,
           counterpartyAmount,
+          null,
           null);
     }
   }

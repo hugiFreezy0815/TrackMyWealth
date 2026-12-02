@@ -969,6 +969,7 @@ class LoanRepaymentControllerTest {
         null,
         null,
         "typo",
+        null,
         null);
   }
 

@@ -40,8 +40,10 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -1116,6 +1118,109 @@ class TransactionRemovalControllerTest {
     assertThat(
             queryDecimal("SELECT sum(quantity) FROM transaction WHERE account_id = ?", depot.id()))
         .isEqualByComparingTo("10");
+  }
+
+  // #717: the reversal and the restored copy carry the trade's verified execution time.
+  @Test
+  void aVoidedTradeIsReversedAndRestoredWithItsExecutionTime() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "SECURITIES", "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(1);
+    OffsetDateTime executedAt = tradeDate.atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    UUID buy = insertImportedTrade(depot.id(), security, tradeDate, executedAt);
+
+    TransactionRemovalResponse voided = remove(token, depot.id(), buy, "Wrong depot");
+    TransactionResponse copy = restore(token, depot.id(), buy).restored().get(0);
+
+    assertThat(voided.reversals().get(0).executedAt()).isAtSameInstantAs(executedAt);
+    assertThat(copy.executedAt()).isAtSameInstantAs(executedAt);
+    assertThat(copy.tradeDate()).isEqualTo(tradeDate);
+  }
+
+  // #717: a correction that leaves the trade on its day keeps its execution time, even from a
+  // client that does not send it; one that moves the trade to another day drops it, unless the
+  // request states the new one.
+  @Test
+  void aCorrectionKeepsTheExecutionTimeWhileTheTradeKeepsItsDay() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "SECURITIES", "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(1);
+    OffsetDateTime executedAt = tradeDate.atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    UUID buy = insertImportedTrade(depot.id(), security, tradeDate, executedAt);
+
+    TransactionResponse repriced =
+        correct(token, depot.id(), buy, tradeCorrection(security, "99", tradeDate, null))
+            .transaction();
+    assertThat(repriced.unitPrice()).isEqualByComparingTo("99");
+    assertThat(repriced.executedAt()).isAtSameInstantAs(executedAt);
+
+    LocalDate earlier = tradeDate.minusDays(1);
+    TransactionResponse moved =
+        correct(token, depot.id(), repriced.id(), tradeCorrection(security, "99", earlier, null))
+            .transaction();
+    assertThat(moved.tradeDate()).isEqualTo(earlier);
+    assertThat(moved.executedAt()).isNull();
+
+    OffsetDateTime stated = earlier.atTime(16, 2, 5).atOffset(ZoneOffset.ofHours(1));
+    TransactionResponse timed =
+        correct(token, depot.id(), moved.id(), tradeCorrection(security, "99", earlier, stated))
+            .transaction();
+    assertThat(timed.executedAt()).isAtSameInstantAs(stated);
+  }
+
+  private static CorrectTransactionRequest tradeCorrection(
+      UUID security, String unitPrice, LocalDate tradeDate, OffsetDateTime executedAt) {
+    BigDecimal price = new BigDecimal(unitPrice);
+    return new CorrectTransactionRequest(
+        null,
+        "BUY",
+        today(),
+        price.multiply(BigDecimal.TEN).add(new BigDecimal("5")).negate(),
+        "CHF",
+        null,
+        null,
+        null,
+        null,
+        null,
+        new BigDecimal("5"),
+        security,
+        BigDecimal.TEN,
+        price,
+        tradeDate,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "Wrong price",
+        null,
+        executedAt);
+  }
+
+  // An imported BUY of 10 at 100 with a fee of 5, booked today, as an import would leave it.
+  private UUID insertImportedTrade(
+      UUID depotId, UUID security, LocalDate tradeDate, OffsetDateTime executedAt)
+      throws SQLException {
+    UUID buy = UUID.randomUUID();
+    try (Connection connection = dataSource.getConnection();
+        PreparedStatement statement =
+            connection.prepareStatement(
+                "INSERT INTO transaction (id, workspace_id, account_id, transaction_type,"
+                    + " booking_date, amount, currency, security_id, quantity, unit_price,"
+                    + " fee_amount, trade_date, executed_at, source) SELECT ?, workspace_id, id,"
+                    + " 'BUY', ?, -1005, 'CHF', ?, 10, 100, 5, ?, ?, 'CSV' FROM account"
+                    + " WHERE id = ?")) {
+      statement.setObject(1, buy);
+      statement.setObject(2, today());
+      statement.setObject(3, security);
+      statement.setObject(4, tradeDate);
+      statement.setObject(5, executedAt);
+      statement.setObject(6, depotId);
+      statement.executeUpdate();
+    }
+    return buy;
   }
 
   // A restored transaction is a normal one again: it can be categorized, removed and restored
@@ -2542,6 +2647,7 @@ class TransactionRemovalControllerTest {
                 null,
                 null,
                 null,
+                null,
                 null));
 
     assertThat(corrected.removal()).isNotNull();
@@ -2795,6 +2901,7 @@ class TransactionRemovalControllerTest {
         counterpartyAccountId,
         null,
         reason,
+        null,
         null);
   }
 
@@ -2824,6 +2931,7 @@ class TransactionRemovalControllerTest {
         request.counterpartyAccountId(),
         request.counterpartyAmount(),
         request.reason(),
+        null,
         null);
   }
 
@@ -2863,6 +2971,7 @@ class TransactionRemovalControllerTest {
         null,
         null,
         counterparty,
+        null,
         null,
         null);
   }
@@ -2948,7 +3057,8 @@ class TransactionRemovalControllerTest {
         original.counterpartyAccountId(),
         null,
         reason,
-        counterpartyName);
+        counterpartyName,
+        null);
   }
 
   private TransactionRemovalResponse remove(

@@ -171,6 +171,14 @@ Disclaimer:
 - No account number. Quantity, price, cost and ISIN per row: everything a
   `SECURITIES_TRANSACTIONS` template needs, but its import depends on EPIC 15 (lots, corporate
   actions) and is not a sprint 5 topic.
+- `Datum` (#717, checked 2026-12-02, counts only): every row has a time to the second, cash
+  movements and dividends too, so it is when the broker recorded the row; for `Kauf`/`Verkauf`
+  that is the execution. No offset is printed; trade times fit the exchanges' hours in Swiss local
+  time (US trades in the afternoon and evening, some after the NYSE close in UTC), so the zone is
+  `Europe/Zurich`. Trades sharing a second are partial fills of one order (same `Auftrag #` and
+  ISIN). The file is newest first. The single trade notices (PF-13) print no time.
+  `ExecutionTimestampService.postFinanceETrading` resolves it to `transaction.executed_at` (empty in the
+  DST gap or overlap); the securities import (#274) maps it for trades only.
 
 ### 3.4 SPK-1..4: Sparkasse transaction lists
 

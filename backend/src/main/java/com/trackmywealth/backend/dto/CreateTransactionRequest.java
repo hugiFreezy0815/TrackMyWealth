@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
@@ -74,6 +75,11 @@ import java.util.UUID;
  *   <li>{@code tradeDate}, {@code settlementDate} - optional on a trade, kept distinct
  *       (FR-TRX-008); settlement cannot precede trade, and {@code bookingDate} (the day the
  *       statement books the cash) cannot precede the trade either.
+ *   <li>{@code executedAt} - optional on a trade (#717): the instant the broker executed it, with
+ *       its offset (ISO 8601, e.g. {@code 2026-03-02T09:15:42+01:00}; a time without an offset is a
+ *       400). Send it only when the source states the execution time and its time zone is known: it
+ *       orders a day's buys and sells for the cost basis from orders. It must fall on {@code
+ *       tradeDate} (else {@code bookingDate}) in some time zone, and never after the booking.
  *   <li>{@code grossAmount}, {@code taxWithheldAmount} - optional on a {@code DIVIDEND}, together:
  *       gross minus withheld must equal {@code amount}, the net cash received (FR-TAXR-001).
  * </ul>
@@ -115,7 +121,8 @@ public record CreateTransactionRequest(
     @Digits(integer = 16, fraction = 4) BigDecimal taxWithheldAmount,
     UUID counterpartyAccountId,
     @Digits(integer = 16, fraction = 4) BigDecimal counterpartyAmount,
-    @Size(max = CreateTransactionRequest.COUNTERPARTY_NAME_MAX_LENGTH) String counterpartyName) {
+    @Size(max = CreateTransactionRequest.COUNTERPARTY_NAME_MAX_LENGTH) String counterpartyName,
+    OffsetDateTime executedAt) {
 
   /** The longest {@code counterpartyName} a request may send, and an import stores (US-07-35). */
   public static final int COUNTERPARTY_NAME_MAX_LENGTH = 255;

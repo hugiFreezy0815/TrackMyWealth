@@ -560,6 +560,7 @@ public class TransactionRemovalService {
     copy.setFeeAmount(original.getFeeAmount());
     copy.setTradeDate(original.getTradeDate());
     copy.setSettlementDate(original.getSettlementDate());
+    copy.setExecutedAt(original.getExecutedAt());
     copy.setGrossAmount(original.getGrossAmount());
     copy.setTaxWithheldAmount(original.getTaxWithheldAmount());
     copy.setNetAmount(original.getNetAmount());
@@ -812,6 +813,7 @@ public class TransactionRemovalService {
     reversal.setFeeAmount(original.getFeeAmount());
     reversal.setTradeDate(original.getTradeDate());
     reversal.setSettlementDate(original.getSettlementDate());
+    reversal.setExecutedAt(original.getExecutedAt());
     reversal.setGrossAmount(negate(original.getGrossAmount()));
     reversal.setTaxWithheldAmount(negate(original.getTaxWithheldAmount()));
     reversal.setNetAmount(negate(original.getNetAmount()));

@@ -8,6 +8,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -25,6 +27,11 @@ import java.util.UUID;
  * is source data; a different MCC is corrected like a financial field (a replacement carries it).
  * And {@code counterpartyName} (US-07-35): omitted keeps the original's, so a client that predates
  * the field does not erase an imported counterparty; an empty or blank one removes it.
+ *
+ * <p>{@code executedAt} (#717): omitted keeps the original's execution time while the trade's
+ * timing stays as it was - the same type and {@code tradeDate} (the same {@code bookingDate} for a
+ * trade without one) - so a client that predates the field, or corrects only a price, does not drop
+ * it. A trade moved to another day loses it unless the request sends one again.
  *
  * <p>An FX rate equal to the server's estimate counts as omitted: a client sending back the row it
  * read echoes that estimate, which is no disclosed rate. So a correction cannot confirm an estimate
@@ -56,7 +63,8 @@ public record CorrectTransactionRequest(
     UUID counterpartyAccountId,
     @Digits(integer = 16, fraction = 4) BigDecimal counterpartyAmount,
     @Size(max = 500) String reason,
-    @Size(max = CreateTransactionRequest.COUNTERPARTY_NAME_MAX_LENGTH) String counterpartyName) {
+    @Size(max = CreateTransactionRequest.COUNTERPARTY_NAME_MAX_LENGTH) String counterpartyName,
+    OffsetDateTime executedAt) {
 
   public CorrectTransactionRequest {
     transactionType = RequestStrings.blankToNull(transactionType);
@@ -79,6 +87,49 @@ public record CorrectTransactionRequest(
       return withCounterpartyName(current);
     }
     return counterpartyName.isEmpty() ? withCounterpartyName(null) : this;
+  }
+
+  /**
+   * This request with {@code executedAt} resolved against the original's {@code current} one (see
+   * the class doc): omitted keeps it while the trade's type and day are unchanged. The other
+   * arguments are the original's.
+   */
+  public CorrectTransactionRequest withExecutedAtResolved(
+      OffsetDateTime current,
+      String originalType,
+      LocalDate originalTradeDate,
+      LocalDate originalBookingDate) {
+    boolean timingUnchanged =
+        originalType.equals(transactionType)
+            && Objects.equals(originalTradeDate, tradeDate)
+            && (tradeDate != null || originalBookingDate.equals(bookingDate));
+    if (executedAt != null || current == null || !timingUnchanged) {
+      return this;
+    }
+    return new CorrectTransactionRequest(
+        targetAccountId,
+        transactionType,
+        bookingDate,
+        amount,
+        currency,
+        merchantDescription,
+        mcc,
+        notes,
+        fxRateToAccountCurrency,
+        billedAmount,
+        feeAmount,
+        securityId,
+        quantity,
+        unitPrice,
+        tradeDate,
+        settlementDate,
+        grossAmount,
+        taxWithheldAmount,
+        counterpartyAccountId,
+        counterpartyAmount,
+        reason,
+        counterpartyName,
+        current);
   }
 
   /** The replacement goes through exactly the same request validation as a new transaction. */
@@ -104,7 +155,8 @@ public record CorrectTransactionRequest(
         taxWithheldAmount,
         counterpartyAccountId,
         counterpartyAmount,
-        counterpartyName);
+        counterpartyName,
+        executedAt);
   }
 
   private CorrectTransactionRequest withCounterpartyName(String name) {
@@ -130,7 +182,8 @@ public record CorrectTransactionRequest(
         counterpartyAccountId,
         counterpartyAmount,
         reason,
-        name);
+        name,
+        executedAt);
   }
 
   /** The same desired state with no FX rate: "let the server derive it". */
@@ -157,6 +210,7 @@ public record CorrectTransactionRequest(
         counterpartyAccountId,
         counterpartyAmount,
         reason,
-        counterpartyName);
+        counterpartyName,
+        executedAt);
   }
 }

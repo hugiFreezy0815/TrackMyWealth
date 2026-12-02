@@ -77,6 +77,7 @@ const base = {
   feeAmount: null,
   tradeDate: null,
   settlementDate: null,
+  executedAt: null,
   grossAmount: null,
   taxWithheldAmount: null,
   netAmount: null,
