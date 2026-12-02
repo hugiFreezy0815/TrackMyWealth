@@ -206,17 +206,31 @@ class OrderCostBasisServiceTest {
         .contains(new CostFromOrders(new BigDecimal("500.0000"), "CHF"));
   }
 
+  // #743 review: execution times that would sell more than is held (a source time off by a
+  // second) are not the sequence; the buys-before-sells rule decides the day, as without times.
   @Test
-  void anExecutedSaleOfMoreThanWasHeldGivesNone() {
+  void anExecutionOrderThatOversellsFallsBackToTheBuysBeforeSellsRule() {
     LocalDate day = DATE.minusDays(5);
     assertThat(
             cost(
                 List.of(
-                    executed("-10", "70", day, "2031-12-26T09:00:00+01:00"),
-                    executed("10", "50", day, "2031-12-26T10:00:00+01:00")),
-                "0",
+                    executed("10", "100", day, "2031-12-26T15:30:00Z"),
+                    executed("-5", "120", day, "2031-12-26T15:29:59Z")),
+                "5",
                 "CHF"))
-        .isEmpty();
+        .contains(new CostFromOrders(new BigDecimal("500.0000"), "CHF"));
+
+    // 5 held at 100, a sale of 10 timed before a buy of 10 at 50: it cannot fit into the 5, so
+    // the buy came first - 15 units at 1000, 5 left at the average.
+    assertThat(
+            cost(
+                List.of(
+                    trade("5", "100", day.minusDays(1)),
+                    executed("10", "50", day, "2031-12-26T10:00:00+01:00"),
+                    executed("-10", "70", day, "2031-12-26T09:00:00+01:00")),
+                "5",
+                "CHF"))
+        .contains(new CostFromOrders(new BigDecimal("333.3333"), "CHF"));
   }
 
   @Test

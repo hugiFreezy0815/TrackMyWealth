@@ -1170,6 +1170,23 @@ class TransactionRemovalControllerTest {
     assertThat(timed.executedAt()).isAtSameInstantAs(stated);
   }
 
+  // #743 review: a trade without a trade date counts on its booking day; a correction that adds a
+  // trade date equal to it keeps the day, so it keeps the execution time.
+  @Test
+  void addingATradeDateEqualToTheBookingDateKeepsTheExecutionTime() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "SECURITIES", "CHF");
+    UUID security = createSecurity(token);
+    OffsetDateTime executedAt = today().atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    UUID buy = insertImportedTrade(depot.id(), security, null, executedAt);
+
+    TransactionResponse dated =
+        correct(token, depot.id(), buy, tradeCorrection(security, "99", today(), null))
+            .transaction();
+    assertThat(dated.tradeDate()).isEqualTo(today());
+    assertThat(dated.executedAt()).isAtSameInstantAs(executedAt);
+  }
+
   // #717 review: a wrong execution time is removed on the trade's own day with clearExecutedAt;
   // sending a time along with it is a 422 and changes nothing.
   @Test
@@ -1252,7 +1269,7 @@ class TransactionRemovalControllerTest {
       statement.setObject(1, buy);
       statement.setObject(2, today());
       statement.setObject(3, security);
-      statement.setObject(4, tradeDate);
+      statement.setObject(4, tradeDate, Types.DATE);
       statement.setObject(5, executedAt);
       statement.setObject(6, depotId);
       statement.executeUpdate();

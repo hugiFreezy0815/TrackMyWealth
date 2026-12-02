@@ -79,7 +79,8 @@ import java.util.UUID;
  *       its offset (ISO 8601, e.g. {@code 2026-03-02T09:15:42+01:00}; a time without an offset is a
  *       400). Send it only when the source states the execution time and its time zone is known: it
  *       orders a day's buys and sells for the cost basis from orders. It must fall on {@code
- *       tradeDate} (else {@code bookingDate}) in some time zone, and never after the booking.
+ *       tradeDate} (else {@code bookingDate}) in some time zone from UTC-12 to UTC+14, the venue's
+ *       zone not being known: in UTC it may be a day before or after that date.
  *   <li>{@code grossAmount}, {@code taxWithheldAmount} - optional on a {@code DIVIDEND}, together:
  *       gross minus withheld must equal {@code amount}, the net cash received (FR-TAXR-001).
  * </ul>
