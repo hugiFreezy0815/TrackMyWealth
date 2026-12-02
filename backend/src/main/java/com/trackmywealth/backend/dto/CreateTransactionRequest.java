@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 /**
@@ -136,5 +137,10 @@ public record CreateTransactionRequest(
     notes = RequestStrings.blankToNull(notes);
     externalId = RequestStrings.blankToNull(externalId);
     counterpartyName = RequestStrings.blankToNull(counterpartyName);
+    // TIMESTAMPTZ keeps microseconds: cut finer digits here, so a retry or an unchanged
+    // correction compares equal to the stored instant (#743 review).
+    if (executedAt != null) {
+      executedAt = executedAt.truncatedTo(ChronoUnit.MICROS);
+    }
   }
 }

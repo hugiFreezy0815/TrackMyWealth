@@ -2148,6 +2148,42 @@ class TransactionControllerTest {
     assertThat(countTransactions(depot.id())).isEqualTo(1);
   }
 
+  // #743 review: TIMESTAMPTZ keeps microseconds. A time sent with nanoseconds is stored cut to
+  // microseconds, so retrying the identical body is a replay, not a conflict, and the answer
+  // already shows what a later read returns.
+  @Test
+  void aRetryOfAnExecutionTimeFinerThanMicrosecondsIsAReplay() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createDepot(token, "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(1);
+    String body =
+        "{\"transactionType\":\"BUY\",\"bookingDate\":\"%s\",\"amount\":-1005.00,"
+                .formatted(today())
+            + "\"currency\":\"CHF\",\"securityId\":\"%s\",\"quantity\":10,".formatted(security)
+            + "\"unitPrice\":100,\"feeAmount\":5,\"tradeDate\":\"%s\",".formatted(tradeDate)
+            + "\"externalId\":\"trade-743\","
+            + "\"executedAt\":\"%sT09:15:42.123456789+01:00\"}".formatted(tradeDate);
+    OffsetDateTime stored = tradeDate.atTime(8, 15, 42, 123_456_000).atOffset(ZoneOffset.UTC);
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      TransactionResponse response =
+          client(token)
+              .post()
+              .uri("/api/v1/accounts/" + depot.id() + "/transactions")
+              .contentType(MediaType.APPLICATION_JSON)
+              .body(body)
+              .exchange()
+              .expectStatus()
+              .isEqualTo(HttpStatus.CREATED)
+              .expectBody(TransactionResponse.class)
+              .returnResult()
+              .getResponseBody();
+      assertThat(response.executedAt()).isAtSameInstantAs(stored);
+    }
+    assertThat(countTransactions(depot.id())).isEqualTo(1);
+  }
+
   @Test
   void aSaleCarriesANegativeQuantityAndItsProceedsNetOfCosts() {
     String token = bootstrapStandardUser();

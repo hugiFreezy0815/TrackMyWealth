@@ -1187,6 +1187,45 @@ class TransactionRemovalControllerTest {
     assertThat(dated.executedAt()).isAtSameInstantAs(executedAt);
   }
 
+  // #743 review: a time the source stated for one security does not carry over to another.
+  @Test
+  void aCorrectionToAnotherSecurityDropsTheExecutionTime() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "SECURITIES", "CHF");
+    UUID security = createSecurity(token);
+    UUID other = createSecurity(token, "US0378331005", "Apple Inc.");
+    LocalDate tradeDate = today().minusDays(1);
+    OffsetDateTime executedAt = tradeDate.atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    UUID buy = insertImportedTrade(depot.id(), security, tradeDate, executedAt);
+
+    TransactionResponse moved =
+        correct(token, depot.id(), buy, tradeCorrection(other, "100", tradeDate, null))
+            .transaction();
+    assertThat(moved.securityId()).isEqualTo(other);
+    assertThat(moved.executedAt()).isNull();
+  }
+
+  // #743 review: an undated trade's reversal is booked on the void's day, which its execution time
+  // does not fall on, so the reversal carries none; the restored copy keeps the original's day and
+  // time.
+  @Test
+  void theReversalOfAnUndatedTradeBookedEarlierCarriesNoExecutionTime() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "SECURITIES", "CHF");
+    UUID security = createSecurity(token);
+    LocalDate booked = today().minusDays(10);
+    OffsetDateTime executedAt = booked.atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    UUID buy = insertImportedTrade(depot.id(), security, booked, null, executedAt);
+
+    TransactionRemovalResponse voided = remove(token, depot.id(), buy, "Wrong depot");
+    TransactionResponse copy = restore(token, depot.id(), buy).restored().get(0);
+
+    assertThat(voided.reversals().get(0).bookingDate()).isEqualTo(today());
+    assertThat(voided.reversals().get(0).executedAt()).isNull();
+    assertThat(copy.bookingDate()).isEqualTo(booked);
+    assertThat(copy.executedAt()).isAtSameInstantAs(executedAt);
+  }
+
   // #717 review: a wrong execution time is removed on the trade's own day with clearExecutedAt;
   // sending a time along with it is a 422 and changes nothing.
   @Test
@@ -1257,6 +1296,16 @@ class TransactionRemovalControllerTest {
   private UUID insertImportedTrade(
       UUID depotId, UUID security, LocalDate tradeDate, OffsetDateTime executedAt)
       throws SQLException {
+    return insertImportedTrade(depotId, security, today(), tradeDate, executedAt);
+  }
+
+  private UUID insertImportedTrade(
+      UUID depotId,
+      UUID security,
+      LocalDate bookingDate,
+      LocalDate tradeDate,
+      OffsetDateTime executedAt)
+      throws SQLException {
     UUID buy = UUID.randomUUID();
     try (Connection connection = dataSource.getConnection();
         PreparedStatement statement =
@@ -1267,7 +1316,7 @@ class TransactionRemovalControllerTest {
                     + " 'BUY', ?, -1005, 'CHF', ?, 10, 100, 5, ?, ?, 'CSV' FROM account"
                     + " WHERE id = ?")) {
       statement.setObject(1, buy);
-      statement.setObject(2, today());
+      statement.setObject(2, bookingDate);
       statement.setObject(3, security);
       statement.setObject(4, tradeDate, Types.DATE);
       statement.setObject(5, executedAt);
@@ -3469,21 +3518,15 @@ class TransactionRemovalControllerTest {
   }
 
   private UUID createSecurity(String token) {
+    return createSecurity(token, "IE00B4L5Y983", "iShares Core MSCI World");
+  }
+
+  private UUID createSecurity(String token, String isin, String name) {
     return client(token)
         .post()
         .uri("/api/v1/securities")
         .contentType(MediaType.APPLICATION_JSON)
-        .body(
-            new CreateSecurityRequest(
-                "IE00B4L5Y983",
-                "iShares Core MSCI World",
-                "USD",
-                "ETF",
-                "EQUITY",
-                null,
-                null,
-                null,
-                null))
+        .body(new CreateSecurityRequest(isin, name, "USD", "ETF", "EQUITY", null, null, null, null))
         .exchange()
         .expectStatus()
         .is2xxSuccessful()

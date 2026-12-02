@@ -98,13 +98,15 @@ public class TransactionCorrectionService {
     // a description edit stays in place and a replacement estimates its own rate again.
     // An omitted counterparty name keeps the original's (a client that predates the field must not
     // erase an imported one); from here on the request says exactly what the row should carry.
-    // An omitted execution time likewise stays while the trade keeps its type and day (#717).
+    // An omitted execution time likewise stays while the trade keeps its type, security and day
+    // (#717).
     CorrectTransactionRequest resolved =
         request
             .withCounterpartyNameResolved(original.getCounterpartyName())
             .withExecutedAtResolved(
                 original.getExecutedAt(),
                 original.getTransactionType(),
+                original.getSecurityId(),
                 original.getTradeDate(),
                 original.getBookingDate());
     CorrectTransactionRequest desired =
