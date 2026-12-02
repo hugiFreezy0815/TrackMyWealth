@@ -303,11 +303,13 @@ function NeedsFormat({ flow }: { flow: StatementImport }) {
   );
 }
 
-function subtitleKey(status: FileCardStatus, routing: StatementImport['routing']): string | null {
+function subtitleKey(flow: StatementImport, status: FileCardStatus): string | null {
+  const routing = flow.routing;
   switch (status) {
     case 'NEEDS_FORMAT':
       return 'import.card.formatUnknown';
     case 'NEEDS_ACCOUNT':
+      if (flow.reassigning) return 'import.card.chooseAccount';
       // Candidates: existing accounts may fit, even when a new card is proposed as well (#365).
       if (routing?.accountCandidates.length) return 'import.card.accountAmbiguous';
       return routing?.accountProposal?.institutionName
@@ -338,7 +340,7 @@ export function FileCard({ flow }: { flow: StatementImport }) {
   const name = flow.batch?.sourceFileName ?? flow.file?.name;
   if (!status || !name) return null;
   const proposal = flow.routing?.accountProposal ?? null;
-  const key = subtitleKey(status, flow.routing);
+  const key = subtitleKey(flow, status);
   const subtitle =
     status === 'RECOGNISED' || status === 'HOLDINGS'
       ? accountTitle

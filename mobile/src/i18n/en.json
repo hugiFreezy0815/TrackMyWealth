@@ -925,6 +925,7 @@
   "import.card.reading": "Uploading and reading the file…",
   "import.card.formatUnknown": "Format not recognised",
   "import.card.accountUnknown": "Account not recognised",
+  "import.card.chooseAccount": "Choose the account",
   "import.card.accountAmbiguous": "Several of your accounts may fit",
   "import.card.newAccount": "New account: {institution} {identifier}",
   "import.card.review": "Review",

@@ -983,6 +983,9 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     // The batch is already discarded; the file waits for an account instead of being dropped.
     expect(await screen.findByText('⚠ Needs account')).toBeTruthy();
     expect(screen.getByText('synthetic-dkb.csv')).toBeTruthy();
+    // Not "Account not recognised": the bank was known, the member cancelled (PO 2026-12-02).
+    expect(screen.getByText('Choose the account')).toBeTruthy();
+    expect(screen.queryByText('Account not recognised')).toBeNull();
     expect(deletePickedCopy).not.toHaveBeenCalled();
     fake.hangUploads = false;
     await fireEvent.press(screen.getByRole('button', { name: en['import.card.existingAccount'] }));

@@ -76,7 +76,10 @@ type UploadFailure = {
   error: unknown;
 };
 
-/** S7 v2: a kept file whose account is open again (a cancelled Change): "Needs account". */
+/**
+ * S7 v2: a kept file whose account is open again (a cancelled Change): "Needs account" with
+ * "Choose the account", not "Account not recognised" (PO 2026-12-02).
+ */
 const UNASSIGNED: Routing = {
   outcome: 'NO_ACCOUNT',
   batch: null,
@@ -544,6 +547,8 @@ export function useStatementImport({ fixedAccountId, initialBatchId, onExit }: O
     fixedAccount: fixedAccountId !== undefined,
     routed,
     routing,
+    /** S7 v2: the file waits for an account after a cancelled Change. */
+    reassigning: routing === UNASSIGNED,
     /** S7 v2 `Error` card: the file was refused before any batch or routing answer. */
     fileFailed: routed && !uploading && error !== null && !batch && !routing && file !== null,
     reviewing,

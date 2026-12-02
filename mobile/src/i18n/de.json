@@ -925,6 +925,7 @@
   "import.card.reading": "Datei wird hochgeladen und gelesen…",
   "import.card.formatUnknown": "Format nicht erkannt",
   "import.card.accountUnknown": "Konto nicht erkannt",
+  "import.card.chooseAccount": "Wähle das Konto",
   "import.card.accountAmbiguous": "Mehrere deiner Konten kommen infrage",
   "import.card.newAccount": "Neues Konto: {institution} {identifier}",
   "import.card.review": "Prüfen",
