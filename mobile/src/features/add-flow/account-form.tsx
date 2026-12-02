@@ -152,9 +152,12 @@ export function AccountForm({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ gap: Spacing.three, paddingBottom: Spacing.four }}
     >
-      <Text style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}>
-        {msg('addFlow.step', { current: step, total: 2 })}
-      </Text>
+      {/* From a statement (#702) there is no step 2: the statement brings the history. */}
+      {onCreated ? null : (
+        <Text style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}>
+          {msg('addFlow.step', { current: step, total: 2 })}
+        </Text>
+      )}
       <Text
         accessibilityRole="header"
         style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}

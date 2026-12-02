@@ -680,6 +680,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
 
     expect(await screen.findByText('⚠ Needs account')).toBeTruthy();
+    expect(screen.getByText('Several of your accounts may fit')).toBeTruthy();
     expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual([
       'DKB · Visa · •••• 5512',
       'DKB · Visa partner · •••• 5512',

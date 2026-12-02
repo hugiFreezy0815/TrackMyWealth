@@ -1,0 +1,58 @@
+{
+  "csv.card": true,
+  "csv.requests": [
+    "POST /api/v1/auth/login",
+    "POST /api/v1/imports"
+  ],
+  "csv.formatOrAccountQuestion": 0,
+  "change.requests": [
+    "POST /api/v1/accounts/{id}/imports/{id}/discard",
+    "POST /api/v1/accounts/{id}/imports"
+  ],
+  "changeBack.requests": [
+    "POST /api/v1/accounts/{id}/imports/{id}/discard",
+    "POST /api/v1/accounts/{id}/imports"
+  ],
+  "commit.label": "Import 2 transactions",
+  "duplicate.commitLabel": "Import 0 transactions",
+  "duplicate.commitDisabled": "true",
+  "desktop.errors": [],
+  "phone.step1.fit": "fits",
+  "phone.step1.axe": [],
+  "card.candidates": [
+    "Sparkasse · Karte · 1234********5678",
+    "Sparkasse · Partnerkarte"
+  ],
+  "card.subtitle": true,
+  "card.fit": "fits",
+  "card.axe": [],
+  "card.chosen": true,
+  "card.requests": [
+    "POST /api/v1/auth/login",
+    "POST /api/v1/imports",
+    "POST /api/v1/accounts/{id}/imports"
+  ],
+  "card.review.fit": "fits",
+  "unknownCsv.fit": "fits",
+  "junkPdf.text": true,
+  "camt054.message": [
+    "CSV, Excel, PDF, CAMT (.xml, .zip), eCH-0196 tax statement · up to 5 MB",
+    "notification-camt054.xml",
+    "This CAMT version is not supported."
+  ],
+  "error.fit": "fits",
+  "camt.requests": [
+    "POST /api/v1/imports",
+    "POST /api/v1/accounts/{id}/imports"
+  ],
+  "pdf.subtitle": "New account: Yuh · CH21 •••• 0000",
+  "pdf.portfolioQuestion": 0,
+  "pdf.requests": [
+    "POST /api/v1/accounts",
+    "POST /api/v1/accounts/{id}/imports"
+  ],
+  "pdf.card": [
+    "Yuh · Current account"
+  ],
+  "phone.errors": []
+}

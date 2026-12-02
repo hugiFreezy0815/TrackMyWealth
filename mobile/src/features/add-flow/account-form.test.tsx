@@ -331,6 +331,7 @@ describe('Add account S6 from a statement (#702)', () => {
       'en',
     );
     expect(screen.getByLabelText('Card number')).toBeTruthy();
+    expect(screen.queryByText('Step 1 of 2')).toBeNull();
     await fireEvent.press(addButton());
 
     expect(create.mutateAsync.mock.calls[0][0]).toEqual(

@@ -202,7 +202,7 @@ the data never leaves our server.
 
 | Area | Sprint 7 | Version 2 |
 |---|---|---|
-| Entry | from one account (S3) or a portfolio (S2) | also a global **Import** button: web header, phone "+" menu on Overview and Investments. The file finds its account (#365) |
+| Entry | from one account (S3) or a portfolio (S2) | also a global **Import** button: web header, phone "+" menu on Overview and Investments (only "Import statement" for now, PO 2026-12-02). The file finds its account (#365); S2 opens the same screen, S3 keeps its fixed account |
 | Files | one file | several files in one go, each its own batch, shown as `FileCard`s |
 | Unknown file | "We can't read this file yet" | **Choose format**, and for CSV/spreadsheet a **column mapping** that saves a workspace template |
 | Review | include/skip per row | include/skip **and** correct a row (type, date, amount, description), marked "Edited" |
@@ -239,7 +239,7 @@ How it works
 | Drop zone | several files; same types and 5 MB limit as sprint 7 | – |
 | How it works | three static steps, `import.howItWorks.{1,2,3}`. Step 3 states the PO rule | – |
 | `FileCard` status | `Uploading` (progress) · `Reading` · `Recognised` (institution · account) · `Holdings statement` · `Needs format` · `Needs account` · `Error` (catalogue message) | per file, see below |
-| Account resolution | known account → card shows it with "Change"; a new account → "New account: {institutionName} · {maskedIdentifier}" with "Create" ([S6](add-account.md) prefilled) | **Gap G7-1 (#365)**: upload without an account. Today: `POST /api/v1/import-templates/detect` (file) → candidate; `POST /api/v1/import-templates/{templateId}/account-proposal` (file) → `ImportAccountProposalResponse`; matching an **existing** account by identifier needs #365 |
+| Account resolution | known account → card shows it with "Change"; a new account → "New account: {institutionName} · {maskedIdentifier}" with "Create" ([S6](add-account.md) prefilled with type and currency, on the one portfolio of the statement's bank; otherwise the member picks the portfolio, PO 2026-12-02). "Change" discards the batch and uploads the file again to the chosen account (PO 2026-11-23, until #364) | `POST /api/v1/imports` (#365): `BATCH_CREATED`, `CHOOSE_ACCOUNT` (candidates), `NO_ACCOUNT` (proposal), `NO_TEMPLATE` (sent again with `templateId`). The member's choice: `POST /api/v1/accounts/{accountId}/imports` (#702) |
 | Upload into the account | one batch per file, files processed **one at a time** (keeps `IMPORT_TOO_MANY_OPEN_BATCHES` and server load low) | `POST /api/v1/accounts/{accountId}/imports` as sprint 7 |
 | Privacy line | `import.privacy` "Your files are read on the TrackMyWealth server only." | – |
 | Order of review | each card has its own "Review"; there is no merged review across files (each batch commits alone, so a failure in one file never blocks the others) | – |
