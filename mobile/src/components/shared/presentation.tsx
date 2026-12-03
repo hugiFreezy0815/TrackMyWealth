@@ -459,6 +459,7 @@ export function ChipGroup({
               opacity: disabled ? 0.5 : 1,
               borderRadius: Radii.pill,
               paddingHorizontal: Spacing.compact,
+              paddingVertical: Spacing.one,
               justifyContent: 'center',
               borderWidth: 1,
               borderColor: active ? theme.bgInverse : theme.borderInteractive,

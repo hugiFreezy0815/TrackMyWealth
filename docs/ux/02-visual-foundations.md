@@ -298,6 +298,29 @@ authorization: server-side workspace/RLS enforcement remains authoritative.
 Actions not delivered in the current sprint are hidden per UX-02, rather
 than displayed as broken or permanently disabled placeholders.
 
+### Shared components as built (#750)
+
+Every variant is in the app's gallery, `/dev/components`. Code is in `mobile/src/components/shared/`
+unless a path is given.
+
+| Component | Figma | Rules |
+| --- | --- | --- |
+| `Icon` | icons `14:5` | Line icons with Figma's paths; never a text character as an icon. Decorative: the name comes from the control or the text beside it |
+| `ActionButton` | Button `14:249` | One `primary` per area. Cancel, refresh and "load more" are `secondary` or `text`; anything that deletes is `destructive` |
+| `IconButton` | M25r header `197:1161` | 44 pt (Android 48 dp), always with an accessible name |
+| `ChipGroup` | Chip `14:310` | Selected: `bg/inverse` fill, no ✓; the state is exposed to assistive technology |
+| `Banner` | Banners in M05 `62:2128` and M25r | Success, warning, error, info: tinted fill, icon and text |
+| `ScreenHeader` (`features/shell/`) | M25r header, W16 `198:1484` | Back, title and actions on one row |
+| Sidebar and tab bar (`features/shell/app-shell.tsx`) | Sidebar `15:96`, Nav item `15:95`, logo `75:188` | Settings sits at the bottom of the sidebar. Portfolio, account and transaction pages highlight Overview |
+
+**Differences from Figma**
+
+| Figma | App | Why | PO |
+| --- | --- | --- | --- |
+| Detail headers show only ⋯ | The "Hide amounts" eye is there too | Amounts must be hideable on every screen ([UX-01](01-information-architecture.md)) | Open |
+| The sidebar shows the member's name and e-mail | Not shown | `GET /users/me` does not send them | Open |
+| Lighter strokes on buttons and chips | `border/interactive` | 3:1 contrast, see the accessibility overrides above | Accepted |
+
 ### Planned components for S9–S15 (design round 2026-11-22)
 
 They are not built yet. They follow the same rules as the inventory above: tokens only, no client

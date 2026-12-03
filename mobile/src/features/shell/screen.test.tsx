@@ -15,8 +15,8 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: jest.fn(),
 }));
 
-function viewport(width: number) {
-  jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 900, scale: 2, fontScale: 1 });
+function viewport(width: number, fontScale = 1) {
+  jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 900, scale: 2, fontScale });
 }
 
 const renderScreen = (props: Partial<Parameters<typeof ShellScreen>[0]> = {}) =>
@@ -50,6 +50,18 @@ describe('ShellScreen', () => {
     await renderScreen({ aside: undefined });
 
     expect(screen.queryByTestId('shell-detail-panel')).toBeNull();
+  });
+
+  it('puts the header buttons below the title at large system text', async () => {
+    for (const [fontScale, flexDirection] of [
+      [1, 'row'],
+      [2, 'column'],
+    ] as const) {
+      viewport(390, fontScale);
+      const view = await renderScreen();
+      expect(screen.getByTestId('screen-header')).toHaveStyle({ flexDirection });
+      await view.unmount();
+    }
   });
 
   it('puts global actions beside the eye in the header (#702)', async () => {

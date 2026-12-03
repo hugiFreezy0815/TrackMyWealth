@@ -31,42 +31,58 @@ export function ScreenHeader({
   privacyToggle?: boolean;
 }) {
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const largeText = useWindowDimensions().fontScale >= LARGE_TEXT_SCALE;
   return (
     <View
+      testID="screen-header"
       style={{
-        flexDirection: 'row',
-        flexWrap: fontScale >= LARGE_TEXT_SCALE ? 'wrap' : 'nowrap',
-        alignItems: 'center',
+        flexDirection: largeText ? 'column' : 'row',
+        alignItems: largeText ? 'stretch' : 'center',
         gap: Spacing.two,
       }}
     >
-      {back ? (
-        <IconButton
-          icon="chevron-left"
-          label={back.label}
-          onPress={back.onPress}
-          outlined={false}
-        />
-      ) : null}
-      <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-        {context ? (
-          <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{context}</Text>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: Spacing.two,
+          ...(largeText ? null : { flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+        }}
+      >
+        {back ? (
+          <IconButton
+            icon="chevron-left"
+            label={back.label}
+            onPress={back.onPress}
+            outlined={false}
+          />
         ) : null}
-        <Text
-          ref={titleRef}
-          tabIndex={titleRef ? -1 : undefined}
-          accessibilityRole="header"
-          style={{
-            ...(back ? TypeScale.headingMedium : TypeScale.headingLarge),
-            color: theme.textPrimary,
-          }}
-        >
-          {title}
-        </Text>
+        <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
+          {context ? (
+            <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{context}</Text>
+          ) : null}
+          <Text
+            ref={titleRef}
+            tabIndex={titleRef ? -1 : undefined}
+            accessibilityRole="header"
+            style={{
+              ...(back ? TypeScale.headingMedium : TypeScale.headingLarge),
+              color: theme.textPrimary,
+            }}
+          >
+            {title}
+          </Text>
+        </View>
       </View>
       {actions != null || privacyToggle ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            gap: Spacing.two,
+          }}
+        >
           {actions}
           {privacyToggle ? <AmountVisibilityToggle /> : null}
         </View>
