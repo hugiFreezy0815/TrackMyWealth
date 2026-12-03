@@ -9,10 +9,12 @@
 Figma's **Read me + Design System** defines visual foundations and component examples.
 The accepted [UX-01 information architecture](01-information-architecture.md),
 [UX-02 Sprint 7 screen specs](screens/README.md) and their S1–S7 source-to-field mappings
-override outdated *content or navigation* shown in Figma. Figma's old desktop sidebar
+override outdated *content or navigation* shown in Figma. Layout and look follow Figma, unless the
+screen spec lists an accepted difference. Figma's old desktop sidebar
 entries for Transactions, Budget and Import are not a license to add them in the MVP:
-the approved navigation is desktop **Overview + Settings** and mobile **Overview + More**,
-with portfolio tabs inside the Overview. Never use screenshots as production UI assets.
+the approved navigation is desktop **Overview + Investments + Settings** and mobile
+**Overview + Investments + More**, with portfolio tabs inside the
+Overview. Never use screenshots as production UI assets.
 
 The preview is **static, synthetic documentation**. It does not depend on authentication
 or access a server, and it is not a hidden Expo route. This ticket establishes design tokens,
