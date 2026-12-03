@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text, useWindowDimensions } from 'react-native';
 
 import { withIntl } from '@/i18n/test-utils';
@@ -52,13 +52,18 @@ describe('ShellScreen', () => {
     expect(screen.queryByTestId('shell-detail-panel')).toBeNull();
   });
 
-  it('puts the header buttons below the title at large system text', async () => {
-    for (const [fontScale, flexDirection] of [
-      [1, 'row'],
-      [2, 'column'],
+  it('puts the header buttons below the title only when its longest word does not fit', async () => {
+    const layout = (id: string, width: number) =>
+      fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { width } } });
+    for (const [title, fontScale, flexDirection] of [
+      ['Overview', 1, 'row'],
+      ['Gemeinschaftskontoverwaltung', 1, 'column'],
+      ['Investments', 2, 'column'],
     ] as const) {
       viewport(390, fontScale);
-      const view = await renderScreen();
+      const view = await renderScreen({ title });
+      await layout('screen-header', 358);
+      await layout('screen-header-actions', 96);
       expect(screen.getByTestId('screen-header')).toHaveStyle({ flexDirection });
       await view.unmount();
     }

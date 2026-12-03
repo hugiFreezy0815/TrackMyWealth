@@ -16,7 +16,7 @@ import { isNegativeAmount } from '@/features/overview/overview-model';
 import { msg } from '@/features/overview/overview-text';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { formatDate } from '@/format/date';
-import { useMainValueStyle } from '@/hooks/use-main-value-style';
+import { MainAmount } from '@/components/shared/main-amount';
 import { useTheme } from '@/hooks/use-theme';
 import { countryName } from '@/i18n/iso';
 
@@ -134,7 +134,6 @@ export function PortfolioHeader({
 }) {
   const intl = useIntl();
   const theme = useTheme();
-  const mainValue = useMainValueStyle();
   const hidden = useAmountsHidden();
   const known = data.valueStatus !== 'UNKNOWN';
   const typeKey = typeMessageKey(data.type);
@@ -181,13 +180,12 @@ export function PortfolioHeader({
         onPress={onExplain}
         style={{ minHeight: 48, justifyContent: 'center' }}
       >
-        <Amount
+        <MainAmount
           value={data.total}
           currency={data.currency}
           testID="portfolio-total"
           valueKnown={known}
           style={{
-            ...mainValue,
             // FR-NAV-15: never clamped; loss colour only while the sign is visible anyway.
             color: !hidden && isNegativeAmount(data.total) ? theme.statusLoss : theme.textPrimary,
           }}

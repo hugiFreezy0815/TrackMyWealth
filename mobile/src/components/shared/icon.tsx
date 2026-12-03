@@ -72,7 +72,7 @@ export function IconText({
       <View style={{ paddingTop: 2 }}>
         <Icon name={icon} size={size} color={color} />
       </View>
-      <Text {...textProps} style={[{ color, flexShrink: 1 }, style]}>
+      <Text {...textProps} style={[style, { color, flexShrink: 1 }]}>
         {children}
       </Text>
     </View>

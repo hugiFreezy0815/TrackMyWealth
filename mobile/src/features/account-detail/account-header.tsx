@@ -12,7 +12,7 @@ import {
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { formatDate, formatInstantDate } from '@/format/date';
-import { useMainValueStyle } from '@/hooks/use-main-value-style';
+import { MainAmount } from '@/components/shared/main-amount';
 import { useTheme } from '@/hooks/use-theme';
 
 import { reconciliationLine, type AccountListItem, type AccountSummary } from './model';
@@ -35,7 +35,6 @@ export function AccountHeaderCard({
 }: HeaderProps) {
   const intl = useIntl();
   const theme = useTheme();
-  const mainValue = useMainValueStyle();
   return (
     <View
       style={{
@@ -69,11 +68,10 @@ export function AccountHeaderCard({
           accessibilityHint={intl.formatMessage({ id: 'account.explain' })}
           style={{ minHeight: 44, justifyContent: 'center', gap: Spacing.one }}
         >
-          <Amount
+          <MainAmount
             value={value.balance}
             currency={value.currency}
             valueKnown={value.valueKnown}
-            style={{ ...mainValue, color: theme.textPrimary }}
           />
           {value.currency !== value.workspaceCurrency &&
           value.balanceInWorkspaceCurrency !== null ? (

@@ -56,6 +56,8 @@ export function ShellScreen({
   const { width } = useWindowDimensions();
   const layout = layoutFor(width);
   const besideContent = aside != null && layout === 'desktop';
+  // W01/W16: the content starts next to the sidebar, with more air once there is room for it.
+  const desktopPadding = { alignItems: 'flex-start', padding: width >= 1280 ? 40 : 24 } as const;
   const scroll = useShellScrollEvents();
   const nativeVirtualized = virtualizedNative && Platform.OS !== 'web';
   const frame = (
@@ -95,7 +97,7 @@ export function ShellScreen({
         style={[
           styles.scroll,
           layout === 'phone' && styles.scrollPhone,
-          layout === 'desktop' && styles.scrollDesktop,
+          layout === 'desktop' && desktopPadding,
           { flex: 1, backgroundColor: theme.background },
         ]}
       >
@@ -112,7 +114,7 @@ export function ShellScreen({
       contentContainerStyle={[
         styles.scroll,
         layout === 'phone' && styles.scrollPhone,
-        layout === 'desktop' && styles.scrollDesktop,
+        layout === 'desktop' && desktopPadding,
       ]}
     >
       {frame}
@@ -142,8 +144,6 @@ export function UnavailableScreen() {
 
 const styles = StyleSheet.create({
   scroll: { flexGrow: 1, alignItems: 'center', padding: 24 },
-  // W01/W16: the content starts next to the sidebar.
-  scrollDesktop: { alignItems: 'flex-start', padding: 40 },
   // UX-02 / Figma M-screens: 16 px side padding on a phone.
   scrollPhone: { padding: 16 },
   frame: { width: '100%', maxWidth: 960, gap: 24 },

@@ -4,7 +4,6 @@ import { Platform, Pressable, RefreshControl, Text, useWindowDimensions } from '
 
 import {
   ActionButton,
-  Amount,
   BottomSheet,
   ChipGroup,
   ErrorBanner,
@@ -21,7 +20,7 @@ import { ShellScreen } from '@/features/shell/screen';
 import { GlobalImportAction } from '@/features/statement-import/import-action';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
-import { useMainValueStyle } from '@/hooks/use-main-value-style';
+import { MainAmount } from '@/components/shared/main-amount';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
@@ -57,7 +56,6 @@ export function InvestmentsScreen({
 }) {
   const intl = useIntl();
   const theme = useTheme();
-  const mainValue = useMainValueStyle();
   const online = useOnline();
   const { width } = useWindowDimensions();
   const desktop = Platform.OS === 'web' && width >= 1024;
@@ -238,11 +236,10 @@ export function InvestmentsScreen({
       ) : null}
       {value && !value.pending && !noDepots ? (
         <SectionCard overline title={marketValueTitle}>
-          <Amount
+          <MainAmount
             value={value.amount}
             currency={value.currency}
             valueKnown={value.known && isValueKnown(value.status)}
-            style={mainValue}
           />
           <ValueStatusBadge
             status={value.status}

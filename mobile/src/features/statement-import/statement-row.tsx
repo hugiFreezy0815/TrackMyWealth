@@ -74,7 +74,7 @@ export function StatementRow({ row, disabled, onSwitch, account }: Props) {
         <LinkPocket account={account} disabled={disabled} />
       ) : null}
       {row.error ? (
-        <IconText icon="alert" color={theme.statusLoss}>
+        <IconText icon="x" color={theme.statusLoss}>
           {row.error.message}
         </IconText>
       ) : null}

@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Amount, SectionCard, ValueStatusBadge } from '@/components/shared';
 import { amountTexts } from '@/components/shared/amount';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
-import { useMainValueStyle } from '@/hooks/use-main-value-style';
+import { MainAmount } from '@/components/shared/main-amount';
 import { useTheme } from '@/hooks/use-theme';
 import { barWeights, isNegativeAmount, largestLiabilities, type NetWorth } from './overview-model';
 import { InfoText, msg } from './overview-text';
@@ -46,7 +46,6 @@ export function NetWorthCard({
   children,
 }: CardProps & { children?: ReactNode }) {
   const theme = useTheme();
-  const mainValue = useMainValueStyle();
   return (
     <SectionCard overline title={msg(intl, 'overview.netWorth')}>
       <Pressable
@@ -63,13 +62,12 @@ export function NetWorthCard({
         onPress={() => explain('netWorth')}
         style={{ minHeight: 44, justifyContent: 'center' }}
       >
-        <Amount
+        <MainAmount
           testID="overview-net-worth"
           value={data.netWorth}
           currency={data.currency}
           masked={hidden}
           style={{
-            ...mainValue,
             color: isNegativeAmount(data.netWorth) ? theme.statusLoss : theme.textPrimary,
           }}
         />

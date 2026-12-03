@@ -107,7 +107,7 @@ export function TransactionLine({
         <View
           // Full dates ("01.10.2026") under the amount sort need more room than day labels.
           style={{
-            flexBasis: byDate ? 68 : 96,
+            flexBasis: byDate ? 80 : 96,
             flexShrink: 1,
             flexDirection: 'row',
             gap: Spacing.one,
