@@ -136,6 +136,8 @@ export function PositionView(props: PositionViewProps) {
             onClick={() => onSort(key)}
             style={{
               ...headerText,
+              // A plain DOM element: a unitless line height would multiply the font size.
+              lineHeight: `${headerText.lineHeight}px`,
               minHeight: 44,
               padding: 0,
               border: 0,

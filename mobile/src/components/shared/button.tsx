@@ -52,6 +52,7 @@ export function ActionButton({
         borderWidth: 1,
         borderColor: variant === 'secondary' ? theme.borderInteractive : 'transparent',
         paddingHorizontal: Spacing.three,
+        paddingVertical: Spacing.one,
         backgroundColor: background,
         opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
       })}

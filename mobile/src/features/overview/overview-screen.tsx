@@ -50,8 +50,6 @@ export type OverviewScreenProps = {
 
 /** S1 web layout: two columns from 1024 px, the right one 360 px wide. */
 export const DESKTOP_BREAKPOINT = 1024;
-/** Below this width the large figures use smaller type so they never break mid-number. */
-export const COMPACT_BREAKPOINT = 600;
 const RIGHT_COLUMN_WIDTH = 360;
 
 const GREETINGS = {

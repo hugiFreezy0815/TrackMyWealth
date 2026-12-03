@@ -1,6 +1,6 @@
 import Svg, { Path } from 'react-native-svg';
 import type { ReactNode } from 'react';
-import { Text, View, type TextProps } from 'react-native';
+import { Platform, Text, View, type TextProps } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -8,6 +8,15 @@ import { useTheme } from '@/hooks/use-theme';
 import { ICON_PATHS, type IconName } from './icon-paths';
 
 export type { IconName };
+
+// react-native-svg passes unknown props on to the DOM element.
+const HIDDEN =
+  Platform.OS === 'web'
+    ? { 'aria-hidden': true }
+    : {
+        accessibilityElementsHidden: true,
+        importantForAccessibility: 'no-hide-descendants' as const,
+      };
 
 /** A decorative line icon. The control or text beside it carries the accessible name. */
 export function Icon({
@@ -23,9 +32,7 @@ export function Icon({
   return (
     <Svg
       testID={'icon-' + name}
-      aria-hidden
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      {...HIDDEN}
       width={size}
       height={size}
       viewBox="0 0 24 24"

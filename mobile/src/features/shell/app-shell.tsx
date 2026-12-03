@@ -151,15 +151,10 @@ function Brand() {
   const accent = 'My';
   const [first, last] = name.split(accent);
   return (
-    <View
-      accessible
-      role="img"
-      accessibilityLabel={name}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}
-    >
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
       <Image
         source={require('@/assets/images/app-icon.png')}
-        accessible={false}
+        accessibilityLabel={name}
         style={{ width: 36, height: 36, borderRadius: 8 }}
       />
       <Text aria-hidden style={{ fontSize: 19, fontWeight: '800', color: theme.textPrimary }}>
