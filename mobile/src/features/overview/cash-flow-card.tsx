@@ -49,7 +49,9 @@ export function CashFlowCard({
   const spending = currencyAmount(data.spending, currency);
   const saving = currencyAmount(data.saving, currency);
   // Spending plus savings make up the income, so there is no split to draw in a month that overspent.
+  // Hidden amounts hide the bar too: it would show the savings rate, and its absence the sign.
   const weights =
+    !hidden &&
     spending?.valueKnown &&
     saving?.valueKnown &&
     !isNegativeAmount(spending.amount) &&

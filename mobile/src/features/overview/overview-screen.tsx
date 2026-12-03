@@ -309,8 +309,8 @@ export function OverviewScreen({
       <ScreenHeader
         title={msg(intl, 'nav.overview')}
         context={msg(intl, greetingId(new Date().getHours()))}
-        // The eye is in the net-worth card (M03); the header keeps it when that card cannot load.
-        privacyToggle={netWorth.isError && !netWorth.data}
+        // The eye is in the net-worth card (M03); the header keeps it while that card is missing.
+        privacyToggle={!netWorth.data}
         actions={
           <>
             {desktop ? scope : null}

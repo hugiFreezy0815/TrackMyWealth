@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { IntlProvider } from 'react-intl';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import {
@@ -761,7 +761,7 @@ describe('Overview S1 (#489)', () => {
     expect(screen.queryByText('−0.2%')).toBeNull();
   });
 
-  it('has the eye in the net-worth card, and in the header only when that card cannot load', async () => {
+  it('has the eye in the net-worth card, and in the header only while that card is missing', async () => {
     await renderOverview();
     const eye = { name: 'Hide amounts' };
     expect(screen.getAllByRole('switch', eye)).toHaveLength(1);
@@ -775,6 +775,39 @@ describe('Overview S1 (#489)', () => {
       );
     await renderOverview();
     expect(within(screen.getByTestId('screen-header')).getByRole('switch', eye)).toBeTruthy();
+
+    // Without a workspace the net-worth query never starts, but the portfolio totals still show.
+    await screen.unmount();
+    jest
+      .mocked(useWorkspace)
+      .mockReturnValue(
+        failure(new ApiError('server error', 503)) as unknown as ReturnType<typeof useWorkspace>,
+      );
+    jest.mocked(useNetWorth).mockReturnValue({
+      ...success(undefined),
+      isPending: true,
+      isSuccess: false,
+    } as unknown as ReturnType<typeof useNetWorth>);
+    await renderOverview();
+    expect(within(screen.getByTestId('screen-header')).getByRole('switch', eye)).toBeTruthy();
+  });
+
+  it.each([
+    [1440, false],
+    [900, false],
+    [390, true],
+  ])('in a %i px browser window, scrolls the tabs: %s', async (width, scrolls) => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'web');
+    mockWindow.width = width;
+    try {
+      await renderOverview();
+      const strip = screen.getByTestId('overview-tabs');
+      expect(Boolean(strip.props.horizontal)).toBe(scrolls);
+      // Mouse users reach the last tabs with the scrollbar.
+      if (scrolls) expect(strip.props.showsHorizontalScrollIndicator).toBe(true);
+    } finally {
+      platform.restore();
+    }
   });
 
   it('draws no cash-flow bar for a month that spent more than it earned', async () => {
@@ -792,6 +825,14 @@ describe('Overview S1 (#489)', () => {
     );
     await renderOverview();
     expect(bar()).toBeNull();
+  });
+
+  it('draws no cash-flow bar while amounts are hidden, as it would show the savings rate', async () => {
+    jest.mocked(useAmountsHidden).mockReturnValue(true);
+    await renderOverview();
+    expect(
+      screen.queryByTestId('overview-cash-flow-bar', { includeHiddenElements: true }),
+    ).toBeNull();
   });
 
   it('keeps the tablist accessible, with the selected first tab, portfolio and add tab', async () => {

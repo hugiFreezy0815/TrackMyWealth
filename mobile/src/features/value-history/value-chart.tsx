@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { useIntl } from 'react-intl';
-import { Text, View } from 'react-native';
+import { Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import type { components } from '@/api/schema';
@@ -20,6 +20,8 @@ const padding = 5;
 const COMPACT_HEIGHT = 130;
 const AXES_HEIGHT = 240;
 const AXIS_WIDTH = 48;
+/** Average width of a character in an axis label, as a share of the font size. */
+const AXIS_CHARACTER_WIDTH = 0.65;
 
 function yFor(value: number, { min, max }: { min: number; max: number }) {
   return max === min
@@ -115,6 +117,7 @@ export function ValueLine({
       ) : null}
       {coordinates.slice(1).map((end, index) => {
         const start = coordinates[index];
+        const estimated = start.point.estimated || end.point.estimated;
         return (
           <Line
             // The index keeps keys unique even if the server repeats a date.
@@ -125,9 +128,10 @@ export function ValueLine({
             y2={end.y}
             stroke={color}
             strokeWidth={2}
-            strokeLinecap="round"
+            // Round caps would fill the gaps between the dashes.
+            strokeLinecap={estimated ? 'butt' : 'round'}
             vectorEffect="non-scaling-stroke"
-            strokeDasharray={start.point.estimated || end.point.estimated ? '4 3' : undefined}
+            strokeDasharray={estimated ? '4 3' : undefined}
           />
         );
       })}
@@ -148,6 +152,7 @@ export function ValueChart({
 }) {
   const intl = useIntl();
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const coordinates = chartPoints(data.points, axes ? valueAxis : undefined);
   if (!coordinates.length) return <InfoText>{msg(intl, 'history.empty')}</InfoText>;
 
@@ -156,6 +161,16 @@ export function ValueChart({
   const axis =
     axes && !hidden ? valueAxis(coordinates.map(({ point }) => Number(point.value))) : null;
   const axisText = { ...TypeScale.caption, color: theme.textSecondary };
+  // A large value that barely changes needs long labels ("1.07934M").
+  const longestLabel = Math.max(
+    0,
+    ...(axis?.ticks.map((tick) => axisLabel(tick, axis).length) ?? []),
+  );
+  const axisWidth = Math.max(
+    AXIS_WIDTH,
+    Math.ceil(longestLabel * AXIS_CHARACTER_WIDTH * axisText.fontSize * (fontScale || 1)) +
+      Spacing.two,
+  );
   const date = (point: typeof first.point) => formatDate(point.date, intl.locale);
   const start = date(first.point);
   const end = date(last.point);
@@ -188,10 +203,11 @@ export function ValueChart({
         >
           <View style={{ flexDirection: 'row' }}>
             {axis ? (
-              <View style={{ width: AXIS_WIDTH }}>
+              <View testID="chart-value-axis" style={{ width: axisWidth }}>
                 {axis.ticks.map((tick) => (
                   <Text
                     key={tick}
+                    numberOfLines={1}
                     style={{
                       ...axisText,
                       position: 'absolute',
@@ -217,7 +233,7 @@ export function ValueChart({
               style={{
                 flexDirection: 'row',
                 justifyContent: 'space-between',
-                marginLeft: AXIS_WIDTH,
+                marginLeft: axisWidth,
                 marginTop: Spacing.two,
               }}
             >

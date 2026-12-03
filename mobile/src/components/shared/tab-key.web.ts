@@ -12,7 +12,12 @@ const MOVES: Record<string, (index: number, count: number) => number> = {
  */
 export function tabKeyProps(): object {
   return {
-    onKeyDown: (event: Pick<KeyboardEvent, 'key' | 'preventDefault' | 'currentTarget'>) => {
+    onKeyDown: (
+      event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'> &
+        Pick<KeyboardEvent, 'preventDefault' | 'currentTarget'>,
+    ) => {
+      // Browser shortcuts such as Alt+Left (Back) keep working.
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const move = MOVES[event.key];
       const current = event.currentTarget as HTMLElement;
       const list = current.closest('[role="tablist"]');

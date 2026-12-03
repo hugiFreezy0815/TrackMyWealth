@@ -34,7 +34,8 @@ portfolios, and each one opens the [Portfolio View](portfolio-view.md).
 | Last tab | "+ Add portfolio" / "+ Portfolio hinzufügen" (`overview.tab.addPortfolio`) → [Add portfolio (S5)](add-portfolio.md) | - |
 
 - Phone: the strip scrolls horizontally, and the selected tab scrolls into view.
-- Web: the strip wraps to a second line instead of scrolling.
+- Web: the strip wraps to a second line instead of scrolling. Below 600 px it scrolls as on the phone, with a
+  visible scrollbar.
 - The word "workspace" never appears.
 - Selecting a tab never reloads the first tab's data. Each tab keeps its own cache for the session.
 - Accessibility: the strip has `role=tablist`, each tab has `role=tab` with `aria-selected`, and
@@ -121,7 +122,7 @@ workspace currency (`GET /api/v1/workspace` → `currency`).
 | 25 | Pending review | `overview.cashFlow.pendingReview` "{amount} still to review" | | `pendingReview[]` entry for *Cur*; hidden when zero or missing |
 | 26 | Cash flow incomplete | `total.incomplete` | | `complete=false` |
 | 27 | Details link | "Details" (design only) | | → Cash flow tab (M10). Hidden if not built in sprint 7 |
-| 28 | Eye icon (hide amounts) | `privacy.hideAmounts` and `privacy.showAmounts` | toggle in the net-worth card; in the header only when that card cannot load | device setting (FR-CLI-005) |
+| 28 | Eye icon (hide amounts) | `privacy.hideAmounts` and `privacy.showAmounts` | toggle in the net-worth card; in the header only while that card is missing | device setting (FR-CLI-005) |
 
 ## Requests and loading order
 

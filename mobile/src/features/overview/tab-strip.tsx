@@ -18,7 +18,7 @@ type Portfolio = components['schemas']['PortfolioListItemResponse'];
 
 /**
  * Tabs are navigation: the selected portfolio renders S2; the first tab renders S1. One scrolling
- * row (M03); on a desktop browser, where there is no swipe, the tabs wrap instead.
+ * row (M03); in a browser wider than a phone, where there may be no swipe, the tabs wrap instead.
  */
 export function TabStrip({
   name,
@@ -42,7 +42,8 @@ export function TabStrip({
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const desktopWeb = Platform.OS === 'web' && layoutFor(width) === 'desktop';
+  const web = Platform.OS === 'web';
+  const wraps = web && layoutFor(width) !== 'phone';
 
   const tab = (key: string, text: string, onPress?: () => void, logo?: ReactNode) => {
     const selected = key === (selectedId ?? 'all');
@@ -125,7 +126,7 @@ export function TabStrip({
           opacity: offline ? 0.5 : 1,
         }}
       >
-        {desktopWeb ? (
+        {wraps ? (
           <>
             <Icon name="plus" size={16} color={theme.brandLink} />
             <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>{addLabel}</Text>
@@ -145,7 +146,7 @@ export function TabStrip({
     </>
   );
 
-  if (desktopWeb) {
+  if (wraps) {
     return (
       <View
         testID="overview-tabs"
@@ -161,7 +162,8 @@ export function TabStrip({
       ref={scroll}
       testID="overview-tabs"
       horizontal
-      showsHorizontalScrollIndicator={false}
+      // A narrow browser window may be used with a mouse, which needs the scrollbar.
+      showsHorizontalScrollIndicator={web}
       accessibilityRole="tablist"
       style={{ flexGrow: 0 }}
       contentContainerStyle={{ flexDirection: 'row', gap: TAB_GAP }}
