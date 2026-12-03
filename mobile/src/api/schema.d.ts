@@ -2366,6 +2366,13 @@ export interface components {
       counterpartyAmount?: DecimalString;
       reason?: string;
       counterpartyName?: string;
+      /**
+       * Format: date-time
+       * @description The trade's execution time. Omitted keeps the original's only while the type, security and day (tradeDate, else bookingDate) stay the same: a correction that changes any of them drops it unless it sends one for the new day. See clearExecutedAt to remove it on the same day.
+       */
+      executedAt?: string;
+      /** @description true removes the original's execution time (a wrong one from the source). Not together with executedAt (422). */
+      clearExecutedAt?: boolean;
     };
     CreateAccountRequest: {
       /** Format: uuid */
@@ -2519,6 +2526,8 @@ export interface components {
        */
       counterpartyAmount?: DecimalString;
       counterpartyName?: string;
+      /** Format: date-time */
+      executedAt?: string;
     };
     CreateUserRequest: {
       /** Format: email */
@@ -4145,6 +4154,11 @@ export interface components {
       tradeDate: string | null;
       /** Format: date */
       settlementDate: string | null;
+      /**
+       * Format: date-time
+       * @description When the broker executed the trade (#717), as an instant normalised to UTC (ends in Z): the offset the source or client sent is not kept. Convert it to the viewer's or the venue's zone before showing a time of day.
+       */
+      executedAt: string | null;
       /**
        * Format: decimal
        * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.

@@ -24509,6 +24509,17 @@ components:
           type: string
           maxLength: 255
           minLength: 0
+        executedAt:
+          type: string
+          format: date-time
+          description: "The trade's execution time. Omitted keeps the original's only\
+            \ while the type, security and day (tradeDate, else bookingDate) stay\
+            \ the same: a correction that changes any of them drops it unless it sends\
+            \ one for the new day. See clearExecutedAt to remove it on the same day."
+        clearExecutedAt:
+          type: boolean
+          description: true removes the original's execution time (a wrong one from
+            the source). Not together with executedAt (422).
       required:
       - amount
       - bookingDate
@@ -24810,6 +24821,9 @@ components:
           type: string
           maxLength: 255
           minLength: 0
+        executedAt:
+          type: string
+          format: date-time
       required:
       - amount
       - bookingDate
@@ -28876,6 +28890,15 @@ components:
           - string
           - "null"
           format: date
+        executedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "When the broker executed the trade (#717), as an instant normalised\
+            \ to UTC (ends in Z): the offset the source or client sent is not kept.\
+            \ Convert it to the viewer's or the venue's zone before showing a time\
+            \ of day."
         grossAmount:
           type:
           - string
@@ -28990,6 +29013,7 @@ components:
       - createdAt
       - currency
       - deletedAt
+      - executedAt
       - externalId
       - feeAmount
       - fxRateEstimated

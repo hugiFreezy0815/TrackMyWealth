@@ -560,6 +560,7 @@ public class TransactionRemovalService {
     copy.setFeeAmount(original.getFeeAmount());
     copy.setTradeDate(original.getTradeDate());
     copy.setSettlementDate(original.getSettlementDate());
+    copy.setExecutedAt(original.getExecutedAt());
     copy.setGrossAmount(original.getGrossAmount());
     copy.setTaxWithheldAmount(original.getTaxWithheldAmount());
     copy.setNetAmount(original.getNetAmount());
@@ -812,6 +813,12 @@ public class TransactionRemovalService {
     reversal.setFeeAmount(original.getFeeAmount());
     reversal.setTradeDate(original.getTradeDate());
     reversal.setSettlementDate(original.getSettlementDate());
+    // The execution time stays only where it still falls on the reversal's day: its trade date,
+    // else its booking date - which moves to the void for an undated trade (#743 review).
+    boolean sameDay =
+        original.getTradeDate() != null
+            || reversal.getBookingDate().equals(original.getBookingDate());
+    reversal.setExecutedAt(sameDay ? original.getExecutedAt() : null);
     reversal.setGrossAmount(negate(original.getGrossAmount()));
     reversal.setTaxWithheldAmount(negate(original.getTaxWithheldAmount()));
     reversal.setNetAmount(negate(original.getNetAmount()));

@@ -261,7 +261,9 @@ class TransactionCorrectionStateTest {
             null,
             null,
             null,
-            null));
+            null,
+            null,
+            false));
   }
 
   private Edit asRead() {
@@ -332,6 +334,7 @@ class TransactionCorrectionStateTest {
           taxWithheldAmount,
           counterparty,
           counterpartyAmount,
+          null,
           null);
     }
   }

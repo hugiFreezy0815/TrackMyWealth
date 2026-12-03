@@ -10,6 +10,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -117,6 +118,31 @@ class TransactionAppendOnlyTriggerTest {
     assertAppendOnlyRejects(
         "UPDATE transaction SET fx_rate_date = ? WHERE id = ?",
         stmt -> stmt.setDate(1, Date.valueOf("2020-01-01")));
+  }
+
+  // #717 (V128): a verified execution time is frozen like the trade date, set or not.
+  @Test
+  void executedAtCannotBeUpdatedInPlace() {
+    assertAppendOnlyRejects(
+        "UPDATE transaction SET executed_at = ? WHERE id = ?",
+        stmt -> stmt.setObject(1, OffsetDateTime.parse("2026-03-02T09:15:42+01:00")));
+  }
+
+  // #717 (V128): only a BUY or SELL is executed.
+  @Test
+  void onlyATradeCarriesAnExecutionTime() throws Exception {
+    try (PreparedStatement stmt =
+        connection.prepareStatement(
+            "INSERT INTO transaction(workspace_id, account_id, transaction_type, booking_date,"
+                + " amount, currency, executed_at) SELECT workspace_id, account_id, 'DEPOSIT',"
+                + " CURRENT_DATE, 10.00, 'CHF', now() FROM transaction WHERE id = ?")) {
+      stmt.setObject(1, transactionId);
+      stmt.executeUpdate();
+      fail("expected transaction_executed_at_trade_only to reject this row");
+    } catch (SQLException e) {
+      assertThat(e.getSQLState()).isEqualTo("23514");
+      assertThat(e.getMessage()).contains("transaction_executed_at_trade_only");
+    }
   }
 
   @Test

@@ -26,6 +26,8 @@ import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -194,6 +196,7 @@ class TransactionServiceTest {
               null,
               null,
               null,
+              null,
               null);
 
       rejects(zeroSale, "A zero amount implies no rate");
@@ -340,10 +343,10 @@ class TransactionServiceTest {
     void aDividendHasNoTradeDatesNorATradesFee() {
       rejects(
           withDates(dividend("65.00", SECURITY, null, null, null, null), BOOKED, null),
-          "tradeDate and settlementDate are only valid for a BUY or SELL");
+          "tradeDate, settlementDate and executedAt are only valid for a BUY or SELL");
       rejects(
           withDates(dividend("65.00", SECURITY, null, null, null, null), null, BOOKED),
-          "tradeDate and settlementDate are only valid for a BUY or SELL");
+          "tradeDate, settlementDate and executedAt are only valid for a BUY or SELL");
       rejects(
           request("DIVIDEND", "65.00", "CHF", SECURITY, null, null, "1"),
           "feeAmount is only valid on a BUY or SELL");
@@ -364,6 +367,9 @@ class TransactionServiceTest {
     rejects(
         withDates(request(type, amount, "CHF", null, null, null, null), BOOKED, null),
         "are only valid for BUY, DIVIDEND, SELL");
+    rejects(
+        withExecutedAt(request(type, amount, "CHF", null, null, null, null)),
+        "executedAt, grossAmount and taxWithheldAmount are only valid for BUY, DIVIDEND, SELL");
   }
 
   @Test
@@ -461,6 +467,7 @@ class TransactionServiceTest {
         null,
         null,
         null,
+        null,
         null);
   }
 
@@ -487,7 +494,35 @@ class TransactionServiceTest {
         r.taxWithheldAmount(),
         null,
         null,
+        null,
         null);
+  }
+
+  // #717: an execution time on BOOKED, as a broker in Zurich would state it.
+  private static CreateTransactionRequest withExecutedAt(CreateTransactionRequest r) {
+    return new CreateTransactionRequest(
+        r.transactionType(),
+        r.bookingDate(),
+        r.amount(),
+        r.currency(),
+        r.merchantDescription(),
+        r.mcc(),
+        r.notes(),
+        r.externalId(),
+        r.fxRateToAccountCurrency(),
+        r.billedAmount(),
+        r.feeAmount(),
+        r.securityId(),
+        r.quantity(),
+        r.unitPrice(),
+        r.tradeDate(),
+        r.settlementDate(),
+        r.grossAmount(),
+        r.taxWithheldAmount(),
+        null,
+        null,
+        null,
+        OffsetDateTime.of(BOOKED.atTime(9, 15), ZoneOffset.ofHours(2)));
   }
 
   private static CreateTransactionRequest withWithholding(
@@ -511,6 +546,7 @@ class TransactionServiceTest {
         r.settlementDate(),
         decimal(grossAmount),
         decimal(taxWithheldAmount),
+        null,
         null,
         null,
         null);

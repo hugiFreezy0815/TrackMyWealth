@@ -1,5 +1,6 @@
 package com.trackmywealth.backend.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -86,6 +87,12 @@ public record TransactionResponse(
     @Nullable BigDecimal feeAmount,
     @Nullable LocalDate tradeDate,
     @Nullable LocalDate settlementDate,
+    @Schema(
+            description =
+                "When the broker executed the trade (#717), as an instant normalised to UTC"
+                    + " (ends in Z): the offset the source or client sent is not kept. Convert it"
+                    + " to the viewer's or the venue's zone before showing a time of day.")
+        @Nullable OffsetDateTime executedAt,
     @Nullable BigDecimal grossAmount,
     @Nullable BigDecimal taxWithheldAmount,
     @Nullable BigDecimal netAmount,

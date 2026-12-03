@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.dto;
 
 import com.trackmywealth.backend.validation.ValidCurrencyCode;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -8,7 +9,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Desired state for correcting a transaction (US-07-06 / FR-LIF-004).
@@ -25,6 +30,13 @@ import java.util.UUID;
  * is source data; a different MCC is corrected like a financial field (a replacement carries it).
  * And {@code counterpartyName} (US-07-35): omitted keeps the original's, so a client that predates
  * the field does not erase an imported counterparty; an empty or blank one removes it.
+ *
+ * <p>{@code executedAt} (#717): omitted keeps the original's execution time while the trade's
+ * timing stays as it was - the same type, security and day (its {@code tradeDate}, else its {@code
+ * bookingDate}) - so a client that predates the field, or corrects only a price, does not drop it.
+ * A trade moved to another day loses it unless the request sends one again. {@code clearExecutedAt}
+ * removes it on the same day (a wrong time from the source): JSON null cannot say that, as it reads
+ * like an omitted field. Sending both is a 422.
  *
  * <p>An FX rate equal to the server's estimate counts as omitted: a client sending back the row it
  * read echoes that estimate, which is no disclosed rate. So a correction cannot confirm an estimate
@@ -56,7 +68,19 @@ public record CorrectTransactionRequest(
     UUID counterpartyAccountId,
     @Digits(integer = 16, fraction = 4) BigDecimal counterpartyAmount,
     @Size(max = 500) String reason,
-    @Size(max = CreateTransactionRequest.COUNTERPARTY_NAME_MAX_LENGTH) String counterpartyName) {
+    @Size(max = CreateTransactionRequest.COUNTERPARTY_NAME_MAX_LENGTH) String counterpartyName,
+    @Schema(
+            description =
+                "The trade's execution time. Omitted keeps the original's only while the type,"
+                    + " security and day (tradeDate, else bookingDate) stay the same: a correction"
+                    + " that changes any of them drops it unless it sends one for the new day. See"
+                    + " clearExecutedAt to remove it on the same day.")
+        OffsetDateTime executedAt,
+    @Schema(
+            description =
+                "true removes the original's execution time (a wrong one from the source). Not"
+                    + " together with executedAt (422).")
+        boolean clearExecutedAt) {
 
   public CorrectTransactionRequest {
     transactionType = RequestStrings.blankToNull(transactionType);
@@ -68,6 +92,11 @@ public record CorrectTransactionRequest(
     // Not blankToNull: null is "keep the original's", blank is "remove it" (see the class doc).
     counterpartyName =
         counterpartyName == null || !counterpartyName.isBlank() ? counterpartyName : "";
+    // TIMESTAMPTZ keeps microseconds: cut finer digits here, so a retry or an unchanged
+    // correction compares equal to the stored instant (#743 review).
+    if (executedAt != null) {
+      executedAt = executedAt.truncatedTo(ChronoUnit.MICROS);
+    }
   }
 
   /**
@@ -79,6 +108,56 @@ public record CorrectTransactionRequest(
       return withCounterpartyName(current);
     }
     return counterpartyName.isEmpty() ? withCounterpartyName(null) : this;
+  }
+
+  /**
+   * This request with {@code executedAt} resolved against the original's {@code current} one (see
+   * the class doc): omitted keeps it while the trade's type and day are unchanged, unless {@code
+   * clearExecutedAt} removes it. The other arguments are the original's.
+   */
+  public CorrectTransactionRequest withExecutedAtResolved(
+      OffsetDateTime current,
+      String originalType,
+      @Nullable UUID originalSecurityId,
+      LocalDate originalTradeDate,
+      LocalDate originalBookingDate) {
+    // The day the trade counts on: its trade date, else its booking date. Adding a trade date
+    // equal to the booking date keeps the day, so it keeps the time.
+    LocalDate originalDay = originalTradeDate != null ? originalTradeDate : originalBookingDate;
+    LocalDate day = tradeDate != null ? tradeDate : bookingDate;
+    // A time the source stated for one security never carries over to another.
+    boolean timingUnchanged =
+        originalType.equals(transactionType)
+            && Objects.equals(originalSecurityId, securityId)
+            && originalDay.equals(day);
+    if (executedAt != null || clearExecutedAt || current == null || !timingUnchanged) {
+      return this;
+    }
+    return new CorrectTransactionRequest(
+        targetAccountId,
+        transactionType,
+        bookingDate,
+        amount,
+        currency,
+        merchantDescription,
+        mcc,
+        notes,
+        fxRateToAccountCurrency,
+        billedAmount,
+        feeAmount,
+        securityId,
+        quantity,
+        unitPrice,
+        tradeDate,
+        settlementDate,
+        grossAmount,
+        taxWithheldAmount,
+        counterpartyAccountId,
+        counterpartyAmount,
+        reason,
+        counterpartyName,
+        current,
+        false);
   }
 
   /** The replacement goes through exactly the same request validation as a new transaction. */
@@ -104,7 +183,8 @@ public record CorrectTransactionRequest(
         taxWithheldAmount,
         counterpartyAccountId,
         counterpartyAmount,
-        counterpartyName);
+        counterpartyName,
+        executedAt);
   }
 
   private CorrectTransactionRequest withCounterpartyName(String name) {
@@ -130,7 +210,9 @@ public record CorrectTransactionRequest(
         counterpartyAccountId,
         counterpartyAmount,
         reason,
-        name);
+        name,
+        executedAt,
+        clearExecutedAt);
   }
 
   /** The same desired state with no FX rate: "let the server derive it". */
@@ -157,6 +239,8 @@ public record CorrectTransactionRequest(
         counterpartyAccountId,
         counterpartyAmount,
         reason,
-        counterpartyName);
+        counterpartyName,
+        executedAt,
+        clearExecutedAt);
   }
 }

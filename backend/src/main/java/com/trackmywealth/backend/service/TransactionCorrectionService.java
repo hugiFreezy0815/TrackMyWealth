@@ -86,13 +86,29 @@ public class TransactionCorrectionService {
     versionPreconditionService.requireCurrent(
         expectedVersion, original.getVersion(), TransactionService.VERSIONED_RESOURCE);
 
+    if (request.clearExecutedAt() && request.executedAt() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "Send executedAt or clearExecutedAt, not both: one sets the execution time, the other"
+              + " removes it.");
+    }
+
     // A client that sends back the row it read echoes a server-estimated rate as if it were an
     // explicit one. Unchanged, it is not a disclosed rate: left out, it counts as "derive it", so
     // a description edit stays in place and a replacement estimates its own rate again.
     // An omitted counterparty name keeps the original's (a client that predates the field must not
     // erase an imported one); from here on the request says exactly what the row should carry.
+    // An omitted execution time likewise stays while the trade keeps its type, security and day
+    // (#717).
     CorrectTransactionRequest resolved =
-        request.withCounterpartyNameResolved(original.getCounterpartyName());
+        request
+            .withCounterpartyNameResolved(original.getCounterpartyName())
+            .withExecutedAtResolved(
+                original.getExecutedAt(),
+                original.getTransactionType(),
+                original.getSecurityId(),
+                original.getTradeDate(),
+                original.getBookingDate());
     CorrectTransactionRequest desired =
         echoesEstimatedRate(original, resolved) ? resolved.withoutFxRate() : resolved;
 
@@ -165,6 +181,12 @@ public class TransactionCorrectionService {
       UUID targetAccountId,
       CreateTransactionRequest replacementRequest,
       CorrectTransactionRequest desired) {
+    // A loan payment's rows are never trades, so an execution time is invalid here as on any other
+    // non-trade (#743 review), not dropped by the text-only edit below.
+    if (replacementRequest.executedAt() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.UNPROCESSABLE_CONTENT, "executedAt is only valid for a BUY or SELL.");
+    }
     boolean sameFinancialState =
         original.getAccount().getId().equals(targetAccountId)
             && original.getTransactionType().equals(replacementRequest.transactionType())

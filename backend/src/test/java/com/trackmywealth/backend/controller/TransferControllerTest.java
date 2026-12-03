@@ -910,6 +910,7 @@ class TransferControllerTest {
         null,
         counterparty,
         counterpartyAmount == null ? null : new BigDecimal(counterpartyAmount),
+        null,
         null);
   }
 
@@ -934,6 +935,7 @@ class TransferControllerTest {
         null,
         null,
         counterparty,
+        null,
         null,
         null);
   }

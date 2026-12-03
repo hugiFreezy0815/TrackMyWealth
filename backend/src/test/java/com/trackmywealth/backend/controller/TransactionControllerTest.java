@@ -32,8 +32,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -1946,6 +1948,286 @@ class TransactionControllerTest {
     assertThat(countTransactions(depot.id())).isEqualTo(1);
   }
 
+  // --- #717: a trade's verified execution time ----------------------------------------------
+
+  // Two trades on one day keep their execution times, at the second, through the contract; an
+  // instant is compared as such, whatever offset it was sent or is read back in.
+  @Test
+  void twoSameDayTradesKeepTheirExecutionTimesEndToEnd() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createDepot(token, "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(2);
+    ZoneId zurich = ZoneId.of("Europe/Zurich");
+    OffsetDateTime morning = tradeDate.atTime(9, 15, 42).atZone(zurich).toOffsetDateTime();
+    OffsetDateTime afternoon = tradeDate.atTime(15, 31, 7).atZone(zurich).toOffsetDateTime();
+
+    postTransaction(
+            token,
+            depot.id(),
+            executedAt(
+                investment(
+                    "BUY",
+                    "-1005.00",
+                    "CHF",
+                    security,
+                    "10",
+                    "100",
+                    "5",
+                    tradeDate,
+                    null,
+                    null,
+                    null),
+                morning))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED);
+    postTransaction(
+            token,
+            depot.id(),
+            executedAt(
+                investment(
+                    "SELL", "495.00", "CHF", security, "-5", "100", "5", tradeDate, null, null,
+                    null),
+                afternoon.withOffsetSameInstant(ZoneOffset.UTC)))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED);
+    // A trade from a date-only source has none; its trade date means what it did.
+    postTransaction(
+            token,
+            depot.id(),
+            investment(
+                "BUY", "-1005.00", "CHF", security, "10", "100", "5", tradeDate, null, null, null))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED);
+
+    List<TransactionResponse> stored = listTransactions(token, depot.id(), "").content();
+    assertThat(stored)
+        .filteredOn(row -> row.executedAt() != null)
+        .extracting(TransactionResponse::transactionType)
+        .containsExactlyInAnyOrder("BUY", "SELL");
+    assertThat(stored)
+        .allSatisfy(row -> assertThat(row.tradeDate()).isEqualTo(tradeDate))
+        .anySatisfy(row -> assertThat(row.executedAt()).isAtSameInstantAs(morning))
+        .anySatisfy(row -> assertThat(row.executedAt()).isAtSameInstantAs(afternoon))
+        .anySatisfy(row -> assertThat(row.executedAt()).isNull());
+  }
+
+  @Test
+  void anExecutionTimeWithoutAnOffsetIsABadRequest() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createDepot(token, "CHF");
+    UUID security = createSecurity(token);
+    String body =
+        "{\"transactionType\":\"BUY\",\"bookingDate\":\"%s\",\"amount\":-1005.00,"
+                .formatted(today())
+            + "\"currency\":\"CHF\",\"securityId\":\"%s\",\"quantity\":10,".formatted(security)
+            + "\"unitPrice\":100,\"feeAmount\":5,\"tradeDate\":\"%s\",".formatted(today())
+            + "\"executedAt\":\"%sT09:15:42\"}".formatted(today());
+
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + depot.id() + "/transactions")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .exchange()
+        .expectStatus()
+        .isBadRequest();
+    assertThat(countTransactions(depot.id())).isZero();
+  }
+
+  @Test
+  void anExecutionTimeIsOnlyForATradeAndOnItsDay() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createDepot(token, "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(3);
+    OffsetDateTime onTheDay = tradeDate.atTime(10, 0).atOffset(ZoneOffset.ofHours(1));
+
+    expectUnprocessable(
+        token,
+        depot.id(),
+        executedAt(dividend("65.00", security, null, null, null, null), onTheDay),
+        "tradeDate, settlementDate and executedAt are only valid for a BUY or SELL.");
+    // A day before the trade date even at UTC+14, or a day after it even at UTC-12.
+    for (OffsetDateTime offTheDay :
+        List.of(
+            tradeDate.minusDays(1).atTime(9, 59).atOffset(ZoneOffset.UTC),
+            tradeDate.plusDays(1).atTime(12, 1).atOffset(ZoneOffset.UTC))) {
+      expectUnprocessable(
+          token,
+          depot.id(),
+          executedAt(
+              investment(
+                  "BUY",
+                  "-1005.00",
+                  "CHF",
+                  security,
+                  "10",
+                  "100",
+                  "5",
+                  tradeDate,
+                  null,
+                  null,
+                  null),
+              offTheDay),
+          "executedAt must fall on tradeDate in the trading venue's time zone.");
+    }
+    // Without a trade date, on the booking day (today): not after it, nor weeks before it - the
+    // cost basis counts such a trade on its booking day.
+    for (OffsetDateTime offTheBookingDay :
+        List.of(
+            today().plusDays(1).atTime(12, 1).atOffset(ZoneOffset.UTC),
+            today().minusDays(1).atTime(9, 59).atOffset(ZoneOffset.UTC),
+            today().minusWeeks(4).atTime(9, 0).atOffset(ZoneOffset.ofHours(1)))) {
+      expectUnprocessable(
+          token,
+          depot.id(),
+          executedAt(
+              investment(
+                  "BUY", "-1005.00", "CHF", security, "10", "100", "5", null, null, null, null),
+              offTheBookingDay),
+          "executedAt must fall on bookingDate in the trading venue's time zone; send tradeDate"
+              + " when the trade was executed on another day.");
+    }
+
+    // The edge of the window is still the trade's day somewhere: UTC+14 and UTC-12.
+    for (OffsetDateTime edge :
+        List.of(
+            tradeDate.minusDays(1).atTime(10, 0).atOffset(ZoneOffset.UTC),
+            tradeDate.plusDays(1).atTime(11, 59).atOffset(ZoneOffset.UTC))) {
+      postTransaction(
+              token,
+              depot.id(),
+              executedAt(
+                  investment(
+                      "BUY",
+                      "-1005.00",
+                      "CHF",
+                      security,
+                      "10",
+                      "100",
+                      "5",
+                      tradeDate,
+                      null,
+                      null,
+                      null),
+                  edge))
+          .expectStatus()
+          .isEqualTo(HttpStatus.CREATED);
+    }
+  }
+
+  // The execution time is frozen and part of what an idempotency key identifies: the same instant
+  // in another offset is a replay, another instant a conflict.
+  @Test
+  void aReplayComparesTheExecutionInstant() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createDepot(token, "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(1);
+    OffsetDateTime at = tradeDate.atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    CreateTransactionRequest trade =
+        investment(
+            "BUY", "-1005.00", "CHF", security, "10", "100", "5", tradeDate, null, null, null);
+
+    postTransaction(token, depot.id(), keyed(executedAt(trade, at), "trade-717"))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED);
+    postTransaction(
+            token,
+            depot.id(),
+            keyed(executedAt(trade, at.withOffsetSameInstant(ZoneOffset.UTC)), "trade-717"))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED);
+    postTransaction(token, depot.id(), keyed(executedAt(trade, at.plusSeconds(1)), "trade-717"))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CONFLICT);
+    postTransaction(token, depot.id(), keyed(trade, "trade-717"))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(countTransactions(depot.id())).isEqualTo(1);
+  }
+
+  // #743 review: TIMESTAMPTZ keeps microseconds. A time sent with nanoseconds is stored cut to
+  // microseconds, so retrying the identical body is a replay, not a conflict, and the answer
+  // already shows what a later read returns.
+  @Test
+  void aRetryOfAnExecutionTimeFinerThanMicrosecondsIsAReplay() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createDepot(token, "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(1);
+    String body =
+        "{\"transactionType\":\"BUY\",\"bookingDate\":\"%s\",\"amount\":-1005.00,"
+                .formatted(today())
+            + "\"currency\":\"CHF\",\"securityId\":\"%s\",\"quantity\":10,".formatted(security)
+            + "\"unitPrice\":100,\"feeAmount\":5,\"tradeDate\":\"%s\",".formatted(tradeDate)
+            + "\"externalId\":\"trade-743\","
+            + "\"executedAt\":\"%sT09:15:42.123456789+01:00\"}".formatted(tradeDate);
+    OffsetDateTime stored = tradeDate.atTime(8, 15, 42, 123_456_000).atOffset(ZoneOffset.UTC);
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      TransactionResponse response =
+          client(token)
+              .post()
+              .uri("/api/v1/accounts/" + depot.id() + "/transactions")
+              .contentType(MediaType.APPLICATION_JSON)
+              .body(body)
+              .exchange()
+              .expectStatus()
+              .isEqualTo(HttpStatus.CREATED)
+              .expectBody(TransactionResponse.class)
+              .returnResult()
+              .getResponseBody();
+      assertThat(response.executedAt()).isAtSameInstantAs(stored);
+    }
+    assertThat(countTransactions(depot.id())).isEqualTo(1);
+  }
+
+  // #743 review: the API answers an execution time in UTC, on create as on a later read, whatever
+  // offset the client sent - the exact string, not only the instant.
+  @Test
+  void anExecutionTimeIsAnsweredInUtc() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createDepot(token, "CHF");
+    UUID security = createSecurity(token);
+    LocalDate tradeDate = today().minusDays(1);
+    OffsetDateTime zurich = tradeDate.atTime(9, 15, 42).atOffset(ZoneOffset.ofHours(1));
+    String utc = tradeDate + "T08:15:42Z";
+
+    postTransaction(
+            token,
+            depot.id(),
+            executedAt(
+                investment(
+                    "BUY",
+                    "-1005.00",
+                    "CHF",
+                    security,
+                    "10",
+                    "100",
+                    "5",
+                    tradeDate,
+                    null,
+                    null,
+                    null),
+                zurich))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED)
+        .expectBody()
+        .jsonPath("$.executedAt")
+        .isEqualTo(utc);
+    client(token)
+        .get()
+        .uri("/api/v1/accounts/" + depot.id() + "/transactions")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.content[0].executedAt")
+        .isEqualTo(utc);
+  }
+
   @Test
   void aSaleCarriesANegativeQuantityAndItsProceedsNetOfCosts() {
     String token = bootstrapStandardUser();
@@ -2250,13 +2532,13 @@ class TransactionControllerTest {
         depot.id(),
         investment(
             "DIVIDEND", "65.00", "CHF", security, null, null, null, today(), null, null, null),
-        "tradeDate and settlementDate are only valid for a BUY or SELL.");
+        "tradeDate, settlementDate and executedAt are only valid for a BUY or SELL.");
     expectUnprocessable(
         token,
         depot.id(),
         investment(
             "DIVIDEND", "65.00", "CHF", security, null, null, null, null, today(), null, null),
-        "tradeDate and settlementDate are only valid for a BUY or SELL.");
+        "tradeDate, settlementDate and executedAt are only valid for a BUY or SELL.");
     expectUnprocessable(
         token,
         depot.id(),
@@ -2275,18 +2557,18 @@ class TransactionControllerTest {
         token,
         depot.id(),
         investment("DEPOSIT", "100.00", "CHF", security, null, null, null, null, null, null, null),
-        "securityId, quantity, unitPrice, tradeDate, settlementDate, grossAmount and taxWithheldAmount are only valid for BUY, DIVIDEND, SELL.");
+        "securityId, quantity, unitPrice, tradeDate, settlementDate, executedAt, grossAmount and taxWithheldAmount are only valid for BUY, DIVIDEND, SELL.");
     expectUnprocessable(
         token,
         depot.id(),
         investment("FEE", "-5.00", "CHF", null, "10", null, null, null, null, null, null),
-        "securityId, quantity, unitPrice, tradeDate, settlementDate, grossAmount and taxWithheldAmount are only valid for BUY, DIVIDEND, SELL.");
+        "securityId, quantity, unitPrice, tradeDate, settlementDate, executedAt, grossAmount and taxWithheldAmount are only valid for BUY, DIVIDEND, SELL.");
     expectUnprocessable(
         token,
         depot.id(),
         investment(
             "INTEREST", "65.00", "CHF", null, null, null, null, null, null, "100.00", "35.00"),
-        "securityId, quantity, unitPrice, tradeDate, settlementDate, grossAmount and taxWithheldAmount are only valid for BUY, DIVIDEND, SELL.");
+        "securityId, quantity, unitPrice, tradeDate, settlementDate, executedAt, grossAmount and taxWithheldAmount are only valid for BUY, DIVIDEND, SELL.");
     // A trade's fee travels on the trade; a standalone fee is its own FEE row, without feeAmount.
     expectUnprocessable(
         token,
@@ -2735,6 +3017,7 @@ class TransactionControllerTest {
         null,
         null,
         null,
+        null,
         null);
   }
 
@@ -2769,6 +3052,7 @@ class TransactionControllerTest {
         settlementDate,
         decimal(grossAmount),
         decimal(taxWithheldAmount),
+        null,
         null,
         null,
         null);
@@ -2827,6 +3111,7 @@ class TransactionControllerTest {
         null,
         null,
         null,
+        null,
         null);
   }
 
@@ -2853,7 +3138,36 @@ class TransactionControllerTest {
         request.taxWithheldAmount(),
         null,
         null,
-        null);
+        null,
+        request.executedAt());
+  }
+
+  // The same request with the broker's execution time (#717).
+  private static CreateTransactionRequest executedAt(
+      CreateTransactionRequest request, OffsetDateTime executedAt) {
+    return new CreateTransactionRequest(
+        request.transactionType(),
+        request.bookingDate(),
+        request.amount(),
+        request.currency(),
+        request.merchantDescription(),
+        request.mcc(),
+        request.notes(),
+        request.externalId(),
+        request.fxRateToAccountCurrency(),
+        request.billedAmount(),
+        request.feeAmount(),
+        request.securityId(),
+        request.quantity(),
+        request.unitPrice(),
+        request.tradeDate(),
+        request.settlementDate(),
+        request.grossAmount(),
+        request.taxWithheldAmount(),
+        request.counterpartyAccountId(),
+        request.counterpartyAmount(),
+        request.counterpartyName(),
+        executedAt);
   }
 
   // A 422 and nothing recorded, rejected by the rule whose message the body's detail carries

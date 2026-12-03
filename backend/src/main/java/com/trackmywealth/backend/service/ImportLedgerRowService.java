@@ -107,7 +107,8 @@ public class ImportLedgerRowService {
         null,
         null,
         null,
-        ledgerCounterpartyName(row));
+        ledgerCounterpartyName(row),
+        null);
   }
 
   /** The ledger amount and currency, shared with duplicate matching for foreign card purchases. */

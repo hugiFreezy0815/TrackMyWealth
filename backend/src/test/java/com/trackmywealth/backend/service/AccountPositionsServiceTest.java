@@ -448,7 +448,13 @@ class AccountPositionsServiceTest {
         .thenReturn(
             List.of(
                 new TradeLeg(
-                    accountId, security, BigDecimal.TEN, new BigDecimal("52"), "CHF", AS_OF)));
+                    accountId,
+                    security,
+                    BigDecimal.TEN,
+                    new BigDecimal("52"),
+                    "CHF",
+                    AS_OF,
+                    null)));
 
     ReportedAccountHoldings summary = summary();
 
@@ -512,7 +518,8 @@ class AccountPositionsServiceTest {
                     BigDecimal.TEN,
                     new BigDecimal("52"),
                     "CHF",
-                    AS_OF)));
+                    AS_OF,
+                    null)));
 
     AccountPositionResponse position = read().positions().get(0);
 

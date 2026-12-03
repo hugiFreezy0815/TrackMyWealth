@@ -6,6 +6,7 @@ import com.trackmywealth.backend.dto.CostFromOrders;
 import com.trackmywealth.backend.dto.TradeLeg;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -144,6 +145,94 @@ class OrderCostBasisServiceTest {
         .isEmpty();
   }
 
+  // #717: a verified execution time orders a same-day buy and sell. 10 held at 100, then a sale of
+  // 10 and a buy of 10 at 50 on one day: 500 when the sale was executed first, 750 when the buy
+  // was.
+  @Test
+  void aSameDaySaleExecutedBeforeABuyGivesTheCostItsSequenceImplies() {
+    LocalDate day = DATE.minusDays(5);
+    TradeLeg held = trade("10", "100", day.minusDays(1));
+
+    // Compared as instants: 09:10+01:00 is 08:10 UTC, before the buy's 08:30 UTC.
+    TradeLeg saleFirst = executed("-10", "70", day, "2031-12-26T09:10:00+01:00");
+    TradeLeg buyAfter = executed("10", "50", day, "2031-12-26T08:30:00Z");
+    assertThat(cost(List.of(held, buyAfter, saleFirst), "10", "CHF"))
+        .contains(new CostFromOrders(new BigDecimal("500.0000"), "CHF"));
+
+    TradeLeg buyFirst = executed("10", "50", day, "2031-12-26T09:10:00+01:00");
+    TradeLeg saleAfter = executed("-10", "70", day, "2031-12-26T14:45:30+01:00");
+    assertThat(cost(List.of(held, saleAfter, buyFirst), "10", "CHF"))
+        .contains(new CostFromOrders(new BigDecimal("750.0000"), "CHF"));
+
+    // Two buys at different prices around a sale, now in a known order: 5 x 20 and 5 x 50
+    // (partial fills of one order, tying at the second), then 5 of the 10 sold at the average 35.
+    String fill = "2031-12-26T10:00:00+01:00";
+    assertThat(
+            cost(
+                List.of(
+                    executed("-5", "60", day, "2031-12-26T11:00:00+01:00"),
+                    executed("5", "20", day, fill),
+                    executed("5", "50", day, fill)),
+                "5",
+                "CHF"))
+        .contains(new CostFromOrders(new BigDecimal("175.0000"), "CHF"));
+  }
+
+  // #717: the sequence stays unknown while a trade of the day has no execution time, or a buy and a
+  // sale share one instant; the buys-before-sells rule decides, which leaves this day open.
+  @Test
+  void aSameDayBuyAndSellWithoutAKnownSequenceKeepTheBuysBeforeSellsRule() {
+    LocalDate day = DATE.minusDays(5);
+    TradeLeg held = trade("10", "100", day.minusDays(1));
+    String at = "2031-12-26T09:10:00+01:00";
+
+    assertThat(
+            cost(
+                List.of(held, executed("-10", "70", day, at), trade("10", "50", day)), "10", "CHF"))
+        .isEmpty();
+    assertThat(
+            cost(
+                List.of(held, executed("-10", "70", day, at), executed("10", "50", day, at)),
+                "10",
+                "CHF"))
+        .isEmpty();
+
+    // Where the rule settles the day, a missing time on one trade still gives a cost basis.
+    assertThat(
+            cost(
+                List.of(executed("-10", "70", day, at), trade("10", "50", day), trade("5", "100")),
+                "5",
+                "CHF"))
+        .contains(new CostFromOrders(new BigDecimal("500.0000"), "CHF"));
+  }
+
+  // #743 review: execution times that would sell more than is held (a source time off by a
+  // second) are not the sequence; the buys-before-sells rule decides the day, as without times.
+  @Test
+  void anExecutionOrderThatOversellsFallsBackToTheBuysBeforeSellsRule() {
+    LocalDate day = DATE.minusDays(5);
+    assertThat(
+            cost(
+                List.of(
+                    executed("10", "100", day, "2031-12-26T15:30:00Z"),
+                    executed("-5", "120", day, "2031-12-26T15:29:59Z")),
+                "5",
+                "CHF"))
+        .contains(new CostFromOrders(new BigDecimal("500.0000"), "CHF"));
+
+    // 5 held at 100, a sale of 10 timed before a buy of 10 at 50: it cannot fit into the 5, so
+    // the buy came first - 15 units at 1000, 5 left at the average.
+    assertThat(
+            cost(
+                List.of(
+                    trade("5", "100", day.minusDays(1)),
+                    executed("10", "50", day, "2031-12-26T10:00:00+01:00"),
+                    executed("-10", "70", day, "2031-12-26T09:00:00+01:00")),
+                "5",
+                "CHF"))
+        .contains(new CostFromOrders(new BigDecimal("333.3333"), "CHF"));
+  }
+
   @Test
   void anAverageThatDoesNotDivideEvenlyIsRoundedOnlyAtTheEnd() {
     // 3 units cost 100.00; selling 1 leaves two thirds of it: 66.6666... -> 66.6667.
@@ -191,9 +280,10 @@ class OrderCostBasisServiceTest {
     List<TradeLeg> trades =
         List.of(
             trade("10", "50"),
-            new TradeLeg(account, UUID.randomUUID(), BigDecimal.TEN, BigDecimal.ONE, "CHF", DATE),
             new TradeLeg(
-                account, security, BigDecimal.TEN, BigDecimal.ONE, "CHF", DATE.plusDays(1)));
+                account, UUID.randomUUID(), BigDecimal.TEN, BigDecimal.ONE, "CHF", DATE, null),
+            new TradeLeg(
+                account, security, BigDecimal.TEN, BigDecimal.ONE, "CHF", DATE.plusDays(1), null));
 
     assertThat(cost(trades, "10", "CHF"))
         .contains(new CostFromOrders(new BigDecimal("500.0000"), "CHF"));
@@ -209,11 +299,22 @@ class OrderCostBasisServiceTest {
 
   private TradeLeg trade(String quantity, String price, String currency) {
     return new TradeLeg(
-        account, security, new BigDecimal(quantity), new BigDecimal(price), currency, DATE);
+        account, security, new BigDecimal(quantity), new BigDecimal(price), currency, DATE, null);
   }
 
   private TradeLeg trade(String quantity, String price, LocalDate date) {
     return new TradeLeg(
-        account, security, new BigDecimal(quantity), new BigDecimal(price), "CHF", date);
+        account, security, new BigDecimal(quantity), new BigDecimal(price), "CHF", date, null);
+  }
+
+  private TradeLeg executed(String quantity, String price, LocalDate date, String executedAt) {
+    return new TradeLeg(
+        account,
+        security,
+        new BigDecimal(quantity),
+        new BigDecimal(price),
+        "CHF",
+        date,
+        OffsetDateTime.parse(executedAt));
   }
 }

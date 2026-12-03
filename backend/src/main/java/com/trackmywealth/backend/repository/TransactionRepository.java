@@ -1091,7 +1091,7 @@ public interface TransactionRepository
    */
   @Query(
       "select new com.trackmywealth.backend.dto.TradeLeg(t.account.id, t.securityId, t.quantity,"
-          + " t.unitPrice, t.currency, coalesce(t.tradeDate, t.bookingDate))"
+          + " t.unitPrice, t.currency, coalesce(t.tradeDate, t.bookingDate), t.executedAt)"
           + " from Transaction t"
           + " where t.account.id in :accountIds and t.securityId in :securityIds"
           + " and t.transactionType in ('BUY', 'SELL')"

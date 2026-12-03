@@ -27,6 +27,8 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -144,6 +146,9 @@ public class TransactionService {
   private static final Set<String> LOAN_STATEMENT_CASH_TYPES = Set.of(EXPENSE, FEE);
   private static final String BUY = "BUY";
   private static final String SELL = "SELL";
+  // #717: the earliest and the latest time zone a trading venue can be in.
+  private static final ZoneOffset EARLIEST_OFFSET = ZoneOffset.ofHours(-12);
+  private static final ZoneOffset LATEST_OFFSET = ZoneOffset.ofHours(14);
   private static final String DIVIDEND = "DIVIDEND";
   // US-07-01: need a security and an account that holds positions. BUY and SELL move the position.
   private static final Set<String> TRADE_TYPES = Set.of(BUY, SELL);
@@ -537,6 +542,7 @@ public class TransactionService {
         null,
         counterpartyAccountId,
         null,
+        null,
         null);
   }
 
@@ -663,6 +669,7 @@ public class TransactionService {
     transaction.setUnitPrice(request.unitPrice());
     transaction.setTradeDate(request.tradeDate());
     transaction.setSettlementDate(request.settlementDate());
+    transaction.setExecutedAt(request.executedAt());
     transaction.setGrossAmount(request.grossAmount());
     transaction.setTaxWithheldAmount(request.taxWithheldAmount());
     // Only a dividend with its withholding disclosed has a known net that differs from "amount
@@ -992,8 +999,21 @@ public class TransactionService {
         && sameDecimal(row.getUnitPrice(), request.unitPrice())
         && Objects.equals(row.getTradeDate(), request.tradeDate())
         && Objects.equals(row.getSettlementDate(), request.settlementDate())
+        && sameInstant(row.getExecutedAt(), request.executedAt())
         && sameDecimal(row.getGrossAmount(), request.grossAmount())
         && sameDecimal(row.getTaxWithheldAmount(), request.taxWithheldAmount());
+  }
+
+  // The API answers execution times in UTC (#743 review): a new row holds the request's offset, a
+  // stored one the session's, and neither may decide what the client reads.
+  private static @Nullable OffsetDateTime inUtc(@Nullable OffsetDateTime instant) {
+    return instant == null ? null : instant.withOffsetSameInstant(ZoneOffset.UTC);
+  }
+
+  // isEqual, not equals: the stored instant comes back in the session's offset, the request in
+  // whatever offset the client sent.
+  private static boolean sameInstant(OffsetDateTime stored, OffsetDateTime requested) {
+    return stored == null ? requested == null : requested != null && stored.isEqual(requested);
   }
 
   // compareTo, not equals: the stored NUMERIC comes back at the column's scale (10.0000000000),
@@ -1223,13 +1243,14 @@ public class TransactionService {
                   request.unitPrice(),
                   request.tradeDate(),
                   request.settlementDate(),
+                  request.executedAt(),
                   request.grossAmount(),
                   request.taxWithheldAmount())
               .anyMatch(Objects::nonNull);
       if (anyInvestmentField) {
         throw unprocessable(
-            "securityId, quantity, unitPrice, tradeDate, settlementDate, grossAmount and"
-                + " taxWithheldAmount are only valid for "
+            "securityId, quantity, unitPrice, tradeDate, settlementDate, executedAt, grossAmount"
+                + " and taxWithheldAmount are only valid for "
                 + String.join(", ", new TreeSet<>(INVESTMENT_TYPES))
                 + ".");
       }
@@ -1278,12 +1299,44 @@ public class TransactionService {
           "tradeDate cannot be after bookingDate: a trade's cash is booked on or after its trade"
               + " date.");
     }
+    validateExecutedAt(request);
+  }
+
+  /**
+   * #717: the execution instant must fall on the trade's day - its trade date, else its booking
+   * date - in some time zone. The venue's zone is not known here, so the day may be off by one from
+   * UTC's, but no further: the earliest zone (UTC-12) and the latest (UTC+14) bound it. A trade
+   * without a trade date is counted on its booking date (the cost basis from orders), so its
+   * execution must fall on that day too: one booked later than it executed sends its trade date.
+   */
+  private static void validateExecutedAt(CreateTransactionRequest request) {
+    OffsetDateTime executedAt = request.executedAt();
+    if (executedAt == null) {
+      return;
+    }
+    LocalDate earliestDay = executedAt.withOffsetSameInstant(EARLIEST_OFFSET).toLocalDate();
+    LocalDate latestDay = executedAt.withOffsetSameInstant(LATEST_OFFSET).toLocalDate();
+    LocalDate tradeDate = request.tradeDate();
+    LocalDate day = tradeDate != null ? tradeDate : request.bookingDate();
+    if (day.isBefore(earliestDay) || day.isAfter(latestDay)) {
+      throw unprocessable(
+          tradeDate != null
+              ? "executedAt must fall on tradeDate in the trading venue's time zone."
+              : "executedAt must fall on bookingDate in the trading venue's time zone; send"
+                  + " tradeDate when the trade was executed on another day.");
+    }
   }
 
   private static void validateDividend(CreateTransactionRequest request) {
-    if (request.tradeDate() != null || request.settlementDate() != null) {
+    if (request.tradeDate() != null
+        || request.settlementDate() != null
+        || request.executedAt() != null) {
       throw unprocessable(
-          "tradeDate and settlementDate are only valid for a " + BUY + " or " + SELL + ".");
+          "tradeDate, settlementDate and executedAt are only valid for a "
+              + BUY
+              + " or "
+              + SELL
+              + ".");
     }
     // A dividend never moves the position, so its quantity is only the shares entitled.
     if (request.quantity() != null && request.quantity().signum() <= 0) {
@@ -1458,6 +1511,7 @@ public class TransactionService {
         transaction.getFeeAmount(),
         transaction.getTradeDate(),
         transaction.getSettlementDate(),
+        inUtc(transaction.getExecutedAt()),
         transaction.getGrossAmount(),
         transaction.getTaxWithheldAmount(),
         transaction.getNetAmount(),

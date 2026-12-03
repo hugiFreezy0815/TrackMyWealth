@@ -47,6 +47,7 @@ public final class TransactionRequests {
         null,
         null,
         null,
+        null,
         null);
   }
 
@@ -74,6 +75,7 @@ public final class TransactionRequests {
         request.taxWithheldAmount(),
         request.counterpartyAccountId(),
         request.counterpartyAmount(),
-        name);
+        name,
+        null);
   }
 }

@@ -35,6 +35,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
@@ -844,12 +845,78 @@ class AccountPositionsControllerTest {
     assertThat(position.costBasisSource()).isEqualTo(CostBasisSource.ENTERED);
   }
 
+  // #717: a verified execution time orders a same-day sale and buy. 10 held at 100, then on one
+  // day a sale of 10 (09:10) and a buy of 10 at 50 (14:30): 500, the cost of the units bought
+  // after the sale. Without the times the order is unknown and the orders give no cost basis.
+  @Test
+  void aSameDaySaleExecutedBeforeABuyGivesTheCostItsSequenceImplies() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    UUID security = createSecurity(token, "CH0038863350", "Nestle").id();
+    LocalDate date = today().minusDays(1);
+    ZoneId zurich = ZoneId.of("Europe/Zurich");
+    buy(token, depot.id(), security, "10", "100", date.minusDays(3));
+    trade(
+        token,
+        depot.id(),
+        security,
+        "10",
+        "50",
+        date,
+        date.atTime(14, 30).atZone(zurich).toOffsetDateTime());
+    TransactionResponse sale =
+        trade(
+            token,
+            depot.id(),
+            security,
+            "-10",
+            "70",
+            date,
+            date.atTime(9, 10).atZone(zurich).toOffsetDateTime());
+    recordOk(token, depot.id(), heldWithoutCostBasis(date, security, "10", "600"));
+
+    AccountPositionResponse position = positions(token, depot.id()).positions().get(0);
+
+    assertThat(sale.executedAt())
+        .isAtSameInstantAs(date.atTime(9, 10).atZone(zurich).toOffsetDateTime());
+    assertThat(position.costBasis()).isEqualByComparingTo("500");
+    assertThat(position.costBasisSource()).isEqualTo(CostBasisSource.ORDERS);
+  }
+
+  @Test
+  void aSameDaySaleAndBuyWithoutExecutionTimesLeaveTheCostBasisOpen() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    UUID security = createSecurity(token, "CH0038863350", "Nestle").id();
+    LocalDate date = today().minusDays(1);
+    buy(token, depot.id(), security, "10", "100", date.minusDays(3));
+    trade(token, depot.id(), security, "10", "50", date, null);
+    trade(token, depot.id(), security, "-10", "70", date, null);
+    recordOk(token, depot.id(), heldWithoutCostBasis(date, security, "10", "600"));
+
+    AccountPositionResponse position = positions(token, depot.id()).positions().get(0);
+
+    assertThat(position.costBasis()).isNull();
+    assertThat(position.costBasisSource()).isNull();
+  }
+
   private TransactionResponse buy(
       String token, UUID accountId, UUID security, String quantity, String price, LocalDate on) {
+    return trade(token, accountId, security, quantity, price, on, null);
+  }
+
+  private TransactionResponse trade(
+      String token,
+      UUID accountId,
+      UUID security,
+      String quantity,
+      String price,
+      LocalDate on,
+      OffsetDateTime executedAt) {
     BigDecimal amount = new BigDecimal(quantity).multiply(new BigDecimal(price)).negate();
     CreateTransactionRequest request =
         new CreateTransactionRequest(
-            "BUY",
+            new BigDecimal(quantity).signum() > 0 ? "BUY" : "SELL",
             on,
             amount,
             "CHF",
@@ -869,7 +936,8 @@ class AccountPositionsControllerTest {
             null,
             null,
             null,
-            null);
+            null,
+            executedAt);
     return client(token)
         .post()
         .uri("/api/v1/accounts/" + accountId + "/transactions")

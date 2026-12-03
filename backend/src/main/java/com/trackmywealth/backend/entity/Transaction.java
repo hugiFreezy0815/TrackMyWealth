@@ -198,6 +198,10 @@ public class Transaction {
   @Column(name = "settlement_date")
   private LocalDate settlementDate;
 
+  /** #717: when the broker executed a trade, if the source states it with its time zone (V128). */
+  @Column(name = "executed_at")
+  private OffsetDateTime executedAt;
+
   @Column(name = "gross_amount", precision = 20, scale = 4)
   private BigDecimal grossAmount;
 
@@ -472,6 +476,14 @@ public class Transaction {
 
   public void setSettlementDate(LocalDate settlementDate) {
     this.settlementDate = settlementDate;
+  }
+
+  public OffsetDateTime getExecutedAt() {
+    return executedAt;
+  }
+
+  public void setExecutedAt(OffsetDateTime executedAt) {
+    this.executedAt = executedAt;
   }
 
   public BigDecimal getGrossAmount() {
