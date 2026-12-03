@@ -189,7 +189,7 @@ Errors on these actions:
 | M10 is workspace-wide "Cash flow" with an Account line on every row | S3 is one account; no account line | The workspace-wide list (`GET /api/v1/transactions`) is the Cash flow tab, not in these four specs |
 | M10 chips Transfers / Cards | Only All / Uncategorised | Only `uncategorized` is a filter of the account list |
 | M06 "Invested", "Dividends YTD", "Cash in depot" | Hidden | No source; EPIC 15/16 |
-| M25r header shows only ⋯ | The "Hide amounts" eye is there too | Open PO point, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
+| M25r header shows only ⋯ | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
 | W06 bulk checkboxes, "Always categorise …", "Apply to 6 earlier" | Hidden | Bulk and rules are not in sprint 7 |
 
 ## Acceptance checks for the UI story

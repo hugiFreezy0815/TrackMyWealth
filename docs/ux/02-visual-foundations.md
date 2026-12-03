@@ -317,8 +317,8 @@ unless a path is given.
 
 | Figma | App | Why | PO |
 | --- | --- | --- | --- |
-| Detail headers show only ⋯ | The "Hide amounts" eye is there too | Amounts must be hideable on every screen ([UX-01](01-information-architecture.md)) | Open |
-| The sidebar shows the member's name and e-mail | Not shown | `GET /users/me` does not send them | Open |
+| Detail headers show only ⋯ | The "Hide amounts" eye is there too | Amounts must be hideable on every screen ([UX-01](01-information-architecture.md)) | Accepted 2026-12-03 |
+| The sidebar shows the member's name and e-mail | Not shown | `GET /users/me` does not send them | Until #760 |
 | Lighter strokes on buttons and chips | `border/interactive` | 3:1 contrast, see the accessibility overrides above | Accepted |
 
 ### Planned components for S9–S15 (design round 2026-11-22)
