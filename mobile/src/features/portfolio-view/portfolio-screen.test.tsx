@@ -284,6 +284,7 @@ beforeEach(() => {
   selectHistoryPeriod('1M');
   jest.mocked(useAmountsHidden).mockReturnValue(false);
   mockWindow.width = 390;
+  mockWindow.fontScale = 1;
   setPositions([]);
   jest
     .mocked(usePortfolioHistory)
@@ -337,7 +338,12 @@ describe('S2 Portfolio View acceptance (#493)', () => {
       screen.getByRole('image', { name: 'Value history. Amounts and dates are hidden.' }),
     ).toBeTruthy();
     expect(screen.queryByText(/9\.24%|1.?122\.33|998.?877\.66|8 Nov 2026/)).toBeNull();
+    // One line on the card; every reason is in the explanation sheet (#752).
+    expect(screen.queryByText('Some historical exchange rates are unavailable.')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Some past values are incomplete' }));
     expect(screen.getByText('Some historical exchange rates are unavailable.')).toBeTruthy();
+    // Every reason at large text is taller than the screen: Close must stay reachable.
+    expect(screen.getByTestId('shared-dialog-scroll')).toBeTruthy();
     expect(
       screen.getByText('A historical value is unavailable for at least one account.'),
     ).toBeTruthy();
@@ -410,7 +416,7 @@ describe('S2 Portfolio View acceptance (#493)', () => {
     );
     await mount();
     const headings = screen.getAllByRole('header').map((node) => node.props.children);
-    expect(headings).toEqual(['Home', 'Cash & savings', 'Credit card', 'Data source']);
+    expect(headings).toEqual(['Overview', 'Home', 'Cash & savings', 'Credit card']);
     expect(screen.getByText('Girokonto')).toBeTruthy();
     expect(screen.getByText('Visa')).toBeTruthy();
   });
@@ -700,6 +706,7 @@ describe('S2 rows per section type', () => {
     expect(screen.getByText(/3[,’']200[.]00/)).toBeTruthy();
     // One decimal, like the position rows below it.
     expect(screen.getByText('+14.7%')).toBeTruthy();
+    expect(screen.getByLabelText('plus 14.7 percent')).toBeTruthy();
   });
 
   it('masks both unrealised gain figures when amounts are hidden', async () => {
@@ -709,8 +716,8 @@ describe('S2 rows per section type', () => {
 
     const depot = within(screen.getByTestId('account-row-depot'));
     expect(depot.getByText('Unrealised gain')).toBeTruthy();
-    expect(depot.getAllByLabelText('hidden').length).toBeGreaterThanOrEqual(3);
-    expect(renderedText()).not.toMatch(/3[,’']200|14[.]68/);
+    expect(depot.getAllByLabelText('hidden').length).toBeGreaterThanOrEqual(1);
+    expect(renderedText()).not.toMatch(/3[,’']200|14[.][67]/);
   });
 
   it('shows the reason and affected position count when the gain is unavailable', async () => {
@@ -800,12 +807,12 @@ describe('S2 depot positions (#478)', () => {
     expect(screen.getAllByText('Cost basis from orders')).toHaveLength(1);
     expect(
       screen.getByRole('button', {
-        name: /^Fund 1, 100.00 euros, 1250.5 units, Price: .*unrealised gain plus 11.2 percent$/,
+        name: 'Fund 1, 100.00 euros, 1250.5 units, unrealised gain plus 11.2 percent',
       }),
     ).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Show all 7 positions' }));
     await fireEvent.press(screen.getByRole('button', { name: /^Fund 2,/ }));
-    await fireEvent.press(screen.getByRole('button', { name: /^DKB Depot,/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Open depot, DKB Depot' }));
     expect(onAccount.mock.calls).toEqual([
       ['depot', 'positions'],
       ['depot', 'positions'],
@@ -884,12 +891,12 @@ describe('S2 depot positions (#478)', () => {
     expect(screen.queryByText('No cost basis yet')).toBeNull();
     expect(
       screen.getByRole('button', {
-        name: /^Fund 1, Value unknown, 10 units, Price: .*unrealised gain Value unknown$/,
+        name: 'Fund 1, Value unknown, 10 units, unrealised gain Value unknown',
       }),
     ).toBeTruthy();
   });
 
-  it('keeps the depot row visible when its positions fail and retries only them', async () => {
+  it('keeps the depot visible when its positions fail and retries only them', async () => {
     setData(view([depotSection()]));
     const refetch = jest.fn();
     setPositions({
@@ -900,7 +907,7 @@ describe('S2 depot positions (#478)', () => {
       refetch,
     } as PositionsState);
     await mount();
-    expect(screen.getByText('DKB Depot')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open depot, DKB Depot' })).toBeTruthy();
     expect(screen.getByText('3 positions · As of 30 Sep 2026')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(refetch).toHaveBeenCalledTimes(1);
@@ -923,13 +930,19 @@ describe('S2 header, explanation and data source', () => {
       }),
     );
     await mount();
-    expect(screen.queryByText('0.9362')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'FX details' }));
     const rate = screen.getByTestId('portfolio-fx-rate');
     expect(within(rate).getByText('1 EUR =')).toBeTruthy();
     expect(within(rate).getByText('0.9362')).toBeTruthy();
-    expect(within(rate).getByText('CHF · 20 Oct 2026')).toBeTruthy();
+    expect(within(rate).getByText('CHF · 20 Oct')).toBeTruthy();
     expect(within(rate).getByText('Carried-forward rate')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'FX details' }));
+    expect(screen.getByText('Portfolio total')).toBeTruthy();
+  });
+
+  it('names the year of a rate from an earlier year', async () => {
+    setData(view([], { conversionRate: '0.9362', conversionRateDate: '2025-12-30' }));
+    await mount();
+    expect(screen.getByText('CHF · 30 Dec 2025')).toBeTruthy();
   });
 
   it('marks a stale FX rate in the warning colour', async () => {
@@ -942,7 +955,6 @@ describe('S2 header, explanation and data source', () => {
       }),
     );
     await mount();
-    await fireEvent.press(screen.getByRole('button', { name: 'FX details' }));
     expect(color(screen.getByText('Outdated rate'))).toBe('#8F5200');
   });
 
@@ -1052,12 +1064,12 @@ describe('S2 header, explanation and data source', () => {
     [
       'en',
       'Institution DKB · Germany · portfolio currency EUR',
-      'CSV: last import 17 Oct 2026 · 41 transactions',
+      'Last import 17 Oct 2026 · 41 transactions',
     ],
     [
       'de',
       'Institut DKB · Deutschland · Portfoliowährung EUR',
-      'CSV: letzter Import 17.10.2026 · 41 Buchungen',
+      'Letzter Import 17.10.2026 · 41 Buchungen',
     ],
   ] as const)(
     'localizes the country and uses the local commit day across UTC midnight in %s',
@@ -1118,25 +1130,34 @@ describe('S2 header, explanation and data source', () => {
     setData(view([], { personalAssetsDefault: true, portfolioType: 'PERSONAL_ASSETS' }));
     await mount();
     expect(screen.getByText('Personal assets')).toBeTruthy();
-    expect(screen.queryByText('Data source')).toBeNull();
+    expect(screen.queryByTestId('portfolio-source')).toBeNull();
   });
 
-  it('puts details and data source in a 320 px right column from 1024 px', async () => {
+  it('puts details and data source in a 340 px right column from 1280 px (W02)', async () => {
     mockWindow.width = 1280;
-    setData(view([], { institutionName: 'DKB' }));
+    setData(view([], { institutionName: 'DKB' }), undefined, [{ ...listItem, country: 'DE' }]);
     await mount();
     const side = screen.getByTestId('portfolio-side-column');
-    expect(StyleSheet.flatten(side.props.style).width).toBe(320);
+    expect(StyleSheet.flatten(side.props.style).width).toBe(340);
     expect(within(side).getByText('Mixed (suggested)')).toBeTruthy();
-    expect(within(side).getByText('DKB')).toBeTruthy();
+    expect(within(side).getByText('DKB · Germany')).toBeTruthy();
     expect(within(side).getByText('Data source')).toBeTruthy();
+    // The header has the Import button there.
+    expect(within(side).queryByRole('button', { name: 'Import statement' })).toBeNull();
   });
 
-  it('keeps the phone layout single-column below 1024 px', async () => {
+  it.each([
+    ['a phone', 390, 1, false],
+    ['a narrow desktop', 1100, 1, true],
+    ['a wide desktop with large text', 1440, 1.3, true],
+  ])('is single-column on %s', async (_name, width, fontScale, details) => {
+    mockWindow.width = width;
+    mockWindow.fontScale = fontScale;
     setData(view([]));
     await mount();
     expect(screen.queryByTestId('portfolio-side-column')).toBeNull();
-    expect(screen.getByText('Data source')).toBeTruthy();
+    expect(screen.getByTestId('portfolio-source')).toBeTruthy();
+    expect(screen.queryByText('Portfolio details') !== null).toBe(details);
   });
 });
 
@@ -1165,7 +1186,6 @@ describe('S2 privacy ("Hide amounts", FR-CLI-005)', () => {
     expect(accountButton.props.accessibilityLabel).toBe(
       'DKB Depot, hidden, 3 positions · As of 30 Sep 2026',
     );
-    await fireEvent.press(screen.getByRole('button', { name: 'FX details' }));
     const total = screen.getByTestId('portfolio-total');
     expect(total.props.children).toBe('••••');
     expect(total.props.accessibilityLabel).toBe('hidden');
@@ -1176,7 +1196,70 @@ describe('S2 privacy ("Hide amounts", FR-CLI-005)', () => {
   });
 });
 
+describe('S2 sections with one depot or card (#752, M05)', () => {
+  const card = (overrides: Partial<PortfolioAccount> = {}) =>
+    makeAccount('Visa', {
+      accountType: 'CREDIT_CARD',
+      balance: '-12.00',
+      statementDate: '2026-10-28',
+      maskedIdentifier: '•••• 1234',
+      ...overrides,
+    });
+
+  it('shows a card as one line without repeating the amount', async () => {
+    setData(view([makeSection('CARDS', [card()], { subtotal: '-12.00' })]));
+    const { onAccount } = await mount();
+    expect(screen.getAllByText('−EUR 12.00')).toHaveLength(1);
+    await fireEvent.press(screen.getByText('Visa · •••• 1234 · statement 28 Oct'));
+    expect(onAccount).toHaveBeenCalledWith('Visa');
+  });
+
+  it('shows the depot amount once, with a link to its investments', async () => {
+    setData(view([depotSection({ reconciliationStatus: 'RECONCILED' })]));
+    setPositions([position('1', { valueInAccountCurrency: '55.00' })]);
+    await mount();
+    expect(screen.getAllByText('EUR 100.00')).toHaveLength(1);
+    expect(screen.getByText('Reconciled')).toBeTruthy();
+  });
+
+  it.each([
+    ['another account is in the section', [card(), card({ accountId: 'b', name: 'Amex' })]],
+    ['it is in another currency', [card({ currency: 'CHF' })]],
+    ['its status differs from the section', [card({ valueStatus: 'STALE' })]],
+  ])('keeps the account row when %s', async (_reason, accounts) => {
+    setData(view([makeSection('CARDS', accounts)]));
+    await mount();
+    const row = within(screen.getByTestId('account-row-Visa'));
+    expect(row.getByText(/^−(EUR|CHF)\s12\.00$/)).toBeTruthy();
+  });
+
+  it.each([
+    [1, 1],
+    [2, undefined],
+  ])('shows position names in full at text size %s', async (fontScale, lines) => {
+    mockWindow.fontScale = fontScale;
+    setData(view([depotSection()]));
+    setPositions([position('1', { valueInAccountCurrency: '55.00' })]);
+    await mount();
+    expect(screen.getByText('Fund 1').props.numberOfLines).toBe(lines);
+  });
+
+  it('keeps the row of a depot without positions', async () => {
+    setData(view([depotSection({ positionsCount: 0 })]));
+    await mount();
+    expect(screen.getByRole('button', { name: /^DKB Depot,/ })).toBeTruthy();
+  });
+});
+
 describe('S2 states and navigation', () => {
+  it('adds an account to this portfolio from the header menu', async () => {
+    setData(view([makeSection('CASH_AND_SAVINGS', [makeAccount('Girokonto')])]));
+    const { onAddAccount } = await mount();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add account' }));
+    expect(onAddAccount).toHaveBeenCalledWith('p-1');
+  });
+
   it('shows an empty portfolio with Add account and no invented balance', async () => {
     setData(view([], { total: '0.00', totalInWorkspaceCurrency: '0.00' }));
     const { onAddAccount } = await mount('de');

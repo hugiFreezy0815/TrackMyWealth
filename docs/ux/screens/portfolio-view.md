@@ -29,9 +29,10 @@ Overview
 … [ Yuh ][ DKB ][ VIAC 3a ] …            ← PortfolioTabs, DKB selected
 ┌ [DKB] DKB                                  [Mixed] ┐
 │ Institution DKB · Germany · portfolio currency EUR │
-│ EUR 76'856.45                      [Estimated]     │
+│ EUR 76'856.45                                      │
 │ ≈ CHF 71'953.01   ⓘ 1 EUR = 0.9362 CHF · 20 Oct    │
-│ (↗ +EUR 1'412.60 · +1.9%) past month               │  ← HISTORY API (#477)
+│ (↗ +EUR 1'412.60 · Return +1.9%) past month        │  ← HISTORY API (#477)
+│ [Estimated]  ⚠ Not all values are included ⓘ       │  ← only when it applies
 │ [ value chart ]   (1M)(YTD)(1Y)(Max)               │  ← HISTORY API (#477)
 └────────────────────────────────────────────────────┘
 ┌ [▣] Cash & savings                  EUR 19'210.55 ┐
@@ -48,15 +49,22 @@ Overview
 │ 3 positions · as of 30 Sep 2026        Open depot >│
 └────────────────────────────────────────────────────┘
 ┌ [▭] Credit card                    −EUR 1'284.30 ┐
-│ Visa · statement 28 Oct          (🕓 Due in 8 days)│
+│ Visa · statement 28 Oct        (🕓 Due in 8 days) >│
 └────────────────────────────────────────────────────┘
 ┌ [✓] File import · last import 18 Oct · 41 transactions ┐  ← `lastImport` (#482)
 │ [ ⤒ Import statement ]                             │
 └────────────────────────────────────────────────────┘
 ```
 
+The header has the "+" menu with "Import statement" and "Add account", and the eye. There is no
+refresh button on the phone: pull to refresh.
+
 ### Web (W02)
 
+From 1280 px there are two columns, the right one 340 px wide. From 1024 px the right column's cards
+stand below the sections. Narrower windows use the phone layout. All widths are divided by the text size.
+
+- Header: refresh, Import, "Add account" (opens [S6](add-account.md) for this portfolio) and the eye.
 - Main column (as on phone): header card, then the section cards. The depot section shows
   positions as a table: Position (name + ISIN) | Units | Value | Unrealised gain (amount + %).
 - Right column, top: "Portfolio details" with Name, Type ("Mixed (suggested)" when
@@ -85,7 +93,7 @@ That way the name, logo and total never flash empty.
 | 3 | Type badge | `portfolioType.{BANK,PORTFOLIO,PILLAR_3A,PENSION_FUND,CRYPTO,PERSONAL_ASSETS,MIXED}` "Bank", "Portfolio", "Pillar 3a", "Pension fund", "Crypto", "Personal assets", "Mixed" | neutral badge | `portfolioType`; unknown value ⇒ no badge |
 | 4 | Subtitle | `portfolio.subtitle` "Institution {institution} · {country} · portfolio currency {currency}"; without an institution: "Portfolio currency {currency}" | | institution and country from the `/portfolios` list item (`institutionType`, `country`, catalogue name); `portfolioCurrency`. `institutionName` is available on the view and list item; without it show only "Portfolio currency {currency}" |
 | 5 | Total | | `Amount`, large; may be **negative** | `total`, `portfolioCurrency` |
-| 6 | Status | `ValueStatusBadge`; `total.incomplete` | | `valueStatus`, `complete`, `warnings[]` |
+| 6 | Status | `DataNotice`: the status badge and one warning line, `total.incomplete` or, when only past values are affected, `history.notice` | the line opens the explanation sheet with every reason (PO 2026-12-03) | `valueStatus`, `complete`, `warnings[]`, history `warningCodes[]` |
 | 7 | Converted total | `Amount` with `approximate` (spoken key `amount.a11y` with `approx`, `sign`, `amount`, `currency`) | | `totalInWorkspaceCurrency`, `workspaceCurrency`; only if the currencies differ |
 | 8 | FX hint `[advanced]` | `portfolio.fx.rateFrom` (`from`), the rate figure, then `portfolio.fx.rateTo` (`to`, `date`) | ⓘ opens explanation | `conversionRate`, `conversionRateDate` (#482). `{date}` is `conversionRateDate`, the valuation date. When `conversionRateCarriedForward` is true, mark the hint like a carried-forward value (PR-011); when `conversionRateStale` is true, use the stale marking. The rate is the one accounts in the portfolio currency are converted with; an account in a third currency is converted with its own rate |
 | 9 | Change chip, chart, period switch | as S1 #8–#11 | | **HISTORY API (#477)** (portfolio scope) |
@@ -104,6 +112,16 @@ Every section is a `SectionCard`:
 | Icon + title | `section.{CASH_AND_SAVINGS,PILLAR_3A,PENSION,DEPOT,CRYPTO,CARDS,PROPERTY_AND_MORTGAGE,OTHER}` "Cash & savings", "Pillar 3a", "Pension", "Depot", "Crypto", "Credit card(s)", "Property & mortgage", "Other" | `section`; unknown value ⇒ title "Other", rows still shown |
 | Subtotal | | `subtotal` (portfolio currency); `subtotalInWorkspaceCurrency` in the explanation sheet only |
 | Status | `ValueStatusBadge`, `total.incomplete` | `valueStatus`, `complete` |
+
+### A section with one depot or card (M05, PO 2026-12-03)
+
+The section header already shows the amount, so there is no account row that repeats it:
+
+- **Card:** one line with name, identifier, statement date and due chip. It opens the card's S3.
+- **Depot, crypto:** gain and positions, then "Open depot" ("Open account" for crypto), which opens S3.
+
+The account keeps its row when the section has several accounts, when its currency or value status
+differs from the section's, or when a depot has no positions.
 
 ### Row display per section
 
@@ -158,11 +176,12 @@ The depot row counts the positions without a cost in the depot currency as
 
 ## Footer: data source (delivered #482)
 
-"{fileFormat}: last import {date} · {count, plural, one {# transaction} other {# transactions}}"
+"File import · {fileFormat}", then "Last import {date} · {count, plural, one {# transaction} other {# transactions}}",
 from `lastImport`: `{date}` is `committedAt` (when the import was committed; the newest commit
 is the one shown), `{count}` is `transactionCount`, `{fileFormat}` is one of `CSV`,
 `SPREADSHEET`, `PDF`, `CAMT` (the codes the catalogue's `importFormats` uses, see [Add portfolio](add-portfolio.md)). `uploadedAt` is not shown. The "Import
-statement" button opens [Import statement (S7)](import-statement.md) with the account picker.
+statement" button opens [Import statement (S7)](import-statement.md) with the account picker. It is hidden on
+the desktop web, where the header has Import.
 No last import: "No import yet" + the button.
 
 ## States
@@ -181,9 +200,10 @@ No last import: "No import yet" + the button.
 
 | Action | Result | Request |
 |---|---|---|
-| Tap an account row | S3 for that account | - |
+| Tap an account row, a single card's line or "Open depot" | S3 for that account | - |
+| "Add account" in the header | [S6](add-account.md) for this portfolio | - |
 | "Show all positions" / tap a position | S3 for the depot (position detail M07 is not in sprint 7) | - |
-| Tap the total or a subtotal | Explanation sheet: currency, `asOf`, `complete`, the warnings, "≈" conversion basis | loaded data |
+| Tap the total, a subtotal or a warning line | Explanation sheet: currency, `asOf`, `complete`, the warnings, "≈" conversion basis | loaded data |
 | Period switch | as S1 | `/api/v1/portfolios/{portfolioId}/history?period=…` |
 | Pull to refresh | Reloads 1–3 | |
 
@@ -196,6 +216,17 @@ No last import: "No import yet" + the button.
 | "+7.8% YTD (TWR)" | "Total return {percent}" once `totalReturn` is sent; hidden in sprint 7 | `totalReturn` is `null` until EPIC 15/16; TWR is EPIC 16 |
 | W02 "Cash flow · October" per portfolio | Hidden | `/cash-flow` is workspace-wide only |
 | W02 "Edit" portfolio details | Hidden | Edit portfolio is not a sprint-7 screen |
+| "+1.9%" in the change chip | "Return +1.9%" | Same chip as the Overview (#607) |
+| Change split below the chip | In the explanation sheet | M05 and W02 have no room for it |
+| W02 subtitle "… · file import" | Not in the subtitle | The data source card shows it |
+| "IE00B4L5Y983 · XETRA" | ISIN only | The API has no exchange |
+| Gain without a currency | With its currency | It may differ from the depot's (#527) |
+| Gain amount in green or red | Only the percentage is coloured | Same as Investments |
+| No link to Investments | "View investments" stays | Planned update U1 |
+| No chevrons on the web rows | Chevrons | Rows look the same on every platform |
+| Icons for three sections only | One for every section | Same icon set (`14:5`) |
+| Bell and Search (W02) | Hidden | No stories yet (PO 2026-12-02) |
+| W03 is a page of its own | Table style only; the depot opens S3 | Depot page: see [Investments](investments.md) |
 | "1 EUR = 0.9362 CHF · 20 Oct" | Rate and valuation date shown when resolvable, marked when carried forward or stale (#482) | Accounts in a third currency use their own rate |
 
 ## Acceptance checks for the UI story

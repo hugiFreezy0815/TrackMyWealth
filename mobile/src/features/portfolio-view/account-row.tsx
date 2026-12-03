@@ -4,13 +4,12 @@ import { Platform, Pressable, Text, View } from 'react-native';
 
 import {
   Amount,
-  Figure,
+  Badge,
+  Icon,
   ValueStatusBadge,
   amountTexts,
   isValueKnown,
-  IconText,
 } from '@/components/shared';
-import { linkKeyProps } from '@/components/shared/link-key';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { isNegativeAmount } from '@/features/overview/overview-model';
 import { msg } from '@/features/overview/overview-text';
@@ -18,21 +17,19 @@ import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 
+import { HoldingsReturn, InvestmentsLink, ReconciledBadge, dueText } from './account-parts';
 import { DepotPositions } from './depot-positions';
 import {
   accountTypeMessageKey,
-  daysUntil,
   hasPositions,
-  isInvestmentDepot,
-  needsHoldsPositions,
   type PortfolioAccount,
   type PortfolioSection,
 } from './model';
-import { usePositionAccounts } from './use-position-accounts';
+import { useRowLayout } from './row-layout';
 
 const date = (intl: IntlShape, value: string) => formatDate(value, intl.locale);
 /** Test hook only, never shown or announced. */
-const rowTestId = (accountId: string) => `account-row-${accountId}`;
+export const accountTestId = (accountId: string) => `account-row-${accountId}`;
 
 /** Row line 2 per section type (spec S2, "Row display per section"). */
 export function rowDetail(
@@ -67,84 +64,6 @@ export function rowDetail(
   return parts.join(' · ');
 }
 
-function DueChip({ dueDate }: { dueDate: string }) {
-  const intl = useIntl();
-  const theme = useTheme();
-  // Calendar days from today: date arithmetic for the chip, never a money figure.
-  const days = daysUntil(dueDate, new Date());
-  if (days === null) return null;
-  return (
-    <Text
-      style={{
-        ...TypeScale.caption,
-        color: days < 0 ? theme.statusWarning : theme.textSecondary,
-      }}
-    >
-      {days < 0
-        ? msg(intl, 'portfolio.card.overdue', { date: date(intl, dueDate) })
-        : msg(intl, 'portfolio.card.due', { count: days })}
-    </Text>
-  );
-}
-
-function HoldingsReturn({ account }: { account: PortfolioAccount }) {
-  const intl = useIntl();
-  const theme = useTheme();
-  if (account.totalReturn != null) {
-    return (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one }}>
-        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-          {msg(intl, 'portfolio.unrealisedGain')}
-        </Text>
-        <Amount
-          value={account.totalReturn}
-          currency={account.currency}
-          signRole="change"
-          style={TypeScale.caption}
-        />
-        {account.totalReturnPercent != null ? (
-          <Figure
-            value={account.totalReturnPercent}
-            kind="percent"
-            signRole="change"
-            tone="gainLoss"
-            style={TypeScale.caption}
-          />
-        ) : null}
-      </View>
-    );
-  }
-
-  const reasons: string[] = [];
-  if (account.balance == null) {
-    reasons.push(
-      msg(
-        intl,
-        account.positionsAsOf == null ? 'portfolio.gain.noHoldings' : 'portfolio.gain.missingValue',
-      ),
-    );
-  }
-  if (account.missingCostBasisCount != null) {
-    reasons.push(
-      msg(intl, 'portfolio.gain.missingBasis', { count: account.missingCostBasisCount }),
-    );
-  }
-  if (account.foreignCurrencyCostBasisCount != null) {
-    reasons.push(
-      msg(intl, 'portfolio.gain.foreignBasis', {
-        count: account.foreignCurrencyCostBasisCount,
-        currency: account.currency,
-      }),
-    );
-  }
-  if (reasons.length === 0) return null;
-  return (
-    <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-      {msg(intl, 'portfolio.gain.unavailable', { reason: reasons.join(' · ') })}
-    </Text>
-  );
-}
-
 export function PortfolioAccountRow({
   account,
   section,
@@ -165,10 +84,7 @@ export function PortfolioAccountRow({
   const theme = useTheme();
   const hidden = useAmountsHidden();
   const descriptionId = useId();
-  // Only a depot without a snapshot needs its account summary to decide on the Investments link.
-  const positionAccounts = usePositionAccounts(
-    onInvestments && needsHoldsPositions(account, section) ? [account.accountId] : [],
-  );
+  const { stacked, wide } = useRowLayout();
   const web = Platform.OS === 'web';
   const known = account.valueKnown && isValueKnown(account.valueStatus);
   const detail = rowDetail(intl, account, section);
@@ -192,46 +108,70 @@ export function PortfolioAccountRow({
   const spokenAmounts = [balanceText.label, hidden ? null : conversionText?.label]
     .filter(Boolean)
     .join(', ');
+  const reconciled = account.reconciliationStatus === 'RECONCILED';
+  const due = section.section === 'CARDS' ? dueText(intl, account.dueDate) : null;
+  const holdings = section.section === 'DEPOT' || section.section === 'CRYPTO';
   return (
     <View
-      testID={rowTestId(account.accountId)}
+      testID={accountTestId(account.accountId)}
       style={{
         paddingStart: nested ? Spacing.three : 0,
-        gap: Spacing.two,
-        borderBottomWidth: 1,
-        borderBottomColor: theme.borderDefault,
+        borderTopWidth: 1,
+        borderTopColor: theme.borderDefault,
       }}
     >
       <Pressable
         accessibilityRole="button"
         // On web, the button name comes from the visible row content in reading order (WCAG 2.5.3)
         // and the spoken amounts become its description.
-        accessibilityLabel={web ? undefined : [account.name, spokenAmounts, detail].join(', ')}
+        accessibilityLabel={
+          web
+            ? undefined
+            : [account.name, spokenAmounts, detail, reconciled && msg(intl, 'portfolio.reconciled')]
+                .filter(Boolean)
+                .join(', ')
+        }
         aria-describedby={web ? descriptionId : undefined}
         onPress={() => onAccount(account.accountId)}
-        style={{ minHeight: 56, paddingVertical: Spacing.two, gap: Spacing.one }}
+        style={{
+          minHeight: 56,
+          paddingVertical: Spacing.compact,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: Spacing.compact,
+        }}
       >
         <View
           style={{
-            flexDirection: 'row',
-            gap: Spacing.two,
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
+            flex: 1,
+            minWidth: 0,
+            flexDirection: stacked ? 'column' : 'row',
+            alignItems: stacked ? 'flex-start' : 'center',
+            gap: stacked ? Spacing.one : Spacing.compact,
           }}
         >
-          <View style={{ flex: 1, minWidth: 120, gap: Spacing.one }}>
+          <View style={{ flex: stacked ? undefined : 1, minWidth: 0 }}>
             <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
               {account.name}
             </Text>
             <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{detail}</Text>
+            {reconciled && !wide ? (
+              <View style={{ marginTop: Spacing.one }}>
+                <ReconciledBadge />
+              </View>
+            ) : null}
           </View>
-          <View style={{ alignItems: 'flex-end', gap: Spacing.one }}>
+          {reconciled && wide ? (
+            <View style={{ alignSelf: 'center' }}>
+              <ReconciledBadge />
+            </View>
+          ) : null}
+          <View style={{ alignItems: stacked ? 'flex-start' : 'flex-end' }}>
             <Amount
               {...balance}
               aria-label={web ? balanceText.display : undefined}
               style={{
-                ...TypeScale.numberLarge,
+                ...TypeScale.numberMedium,
                 // With "Hide amounts" a red figure would reveal the sign (as ChangeChip).
                 color:
                   known && !hidden && isNegativeAmount(account.balance)
@@ -243,46 +183,38 @@ export function PortfolioAccountRow({
               <Amount
                 {...conversion}
                 aria-label={web ? conversionText?.display : undefined}
-                style={TypeScale.caption}
+                style={{ ...TypeScale.caption, color: theme.textSecondary }}
               />
             ) : null}
           </View>
         </View>
+        <Icon name="chevron-right" size={16} color={theme.textTertiary} />
       </Pressable>
       {web ? (
         <Text nativeID={descriptionId} style={{ display: 'none' }}>
           {spokenAmounts}
         </Text>
       ) : null}
-      <View
-        style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two }}
-      >
-        <ValueStatusBadge status={account.valueStatus} valueSourceDate={account.valueSourceDate} />
-        {account.reconciliationStatus === 'RECONCILED' ? (
-          <IconText icon="check" size={14} color={theme.statusGain} style={TypeScale.caption}>
-            {msg(intl, 'portfolio.reconciled')}
-          </IconText>
-        ) : null}
-        {section.section === 'CARDS' && account.dueDate ? (
-          <DueChip dueDate={account.dueDate} />
-        ) : null}
-        {section.section === 'DEPOT' || section.section === 'CRYPTO' ? (
-          <HoldingsReturn account={account} />
-        ) : null}
-      </View>
-      {onInvestments && isInvestmentDepot(account, section, positionAccounts.ids) ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={msg(intl, 'investments.openDepot', { depot: account.name })}
-          onPress={() => onInvestments(account.accountId)}
-          {...linkKeyProps(() => onInvestments(account.accountId))}
-          style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
+      {account.valueStatus !== 'CURRENT' || due || holdings ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: Spacing.two,
+            marginTop: -Spacing.two,
+            paddingBottom: Spacing.compact,
+          }}
         >
-          <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
-            {msg(intl, 'investments.open')}
-          </Text>
-        </Pressable>
+          <ValueStatusBadge
+            status={account.valueStatus}
+            valueSourceDate={account.valueSourceDate}
+          />
+          {due ? <Badge tone="warning" icon="clock" label={due} /> : null}
+          {holdings ? <HoldingsReturn account={account} /> : null}
+        </View>
       ) : null}
+      <InvestmentsLink account={account} section={section} onInvestments={onInvestments} />
       {hasPositions(account, section) ? (
         <DepotPositions account={account} onAccount={onAccount} />
       ) : null}

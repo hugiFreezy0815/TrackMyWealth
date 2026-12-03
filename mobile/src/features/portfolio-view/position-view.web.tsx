@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
-import { Amount, Figure, ValueStatusBadge, Icon } from '@/components/shared';
+import { Amount, Figure, Icon, InstitutionLogo, ValueStatusBadge } from '@/components/shared';
 import { linkKeyProps } from '@/components/shared/link-key';
 import { isValueKnown } from '@/components/shared/value-status';
 import { Spacing, TypeScale } from '@/constants/theme';
@@ -44,12 +44,12 @@ function PositionCell({
 }) {
   const theme = useTheme();
   const intl = useIntl();
-  const label = usePositionLabel(position, currency, asOf, depotName);
+  // The Portfolio View's table links to the account and has no price (W02).
+  const summary = onOpen != null;
+  const label = usePositionLabel(position, currency, asOf, depotName, !summary);
   const content = (
     <>
-      <Text
-        style={{ ...TypeScale.labelMedium, color: onOpen ? theme.brandLink : theme.textPrimary }}
-      >
+      <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
         {position.displayName}
       </Text>
       {position.isin ? (
@@ -60,7 +60,7 @@ function PositionCell({
       ) : null}
       {/* Shown on Investments too, unlike the phone row: W16 puts "price {price}" in this cell
           because the table has no Price column (PO 2026-11-22). */}
-      {position.price != null && position.priceCurrency ? (
+      {!summary && position.price != null && position.priceCurrency ? (
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.one }}
         >
@@ -84,9 +84,12 @@ function PositionCell({
       accessibilityHint={msg(intl, 'portfolio.position.openHint')}
       onPress={onOpen}
       {...linkKeyProps(onOpen)}
-      style={style}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 }}
     >
-      {content}
+      <View aria-hidden>
+        <InstitutionLogo name={position.displayName} size={32} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>{content}</View>
     </Pressable>
   ) : (
     <View accessible accessibilityLabel={label} style={style}>
@@ -106,10 +109,13 @@ export function PositionView(props: PositionViewProps) {
   const intl = useIntl();
   const { width } = useWindowDimensions();
   if (width < POSITION_TABLE_MIN_WIDTH) return <PositionList {...props} />;
+  const summary = onOpen != null;
+  const line = `1px solid ${theme.borderDefault}`;
   const cell: CSSProperties = {
     padding: `${Spacing.two}px ${Spacing.compact}px`,
-    borderBottom: `1px solid ${theme.borderDefault}`,
-    verticalAlign: 'top',
+    // W02 draws a frame around the table, so its lines only separate the rows.
+    ...(summary ? { borderTop: line } : { borderBottom: line }),
+    verticalAlign: summary ? 'middle' : 'top',
   };
   // Long security names may break anywhere; amounts and units must never break mid-number.
   const nameCell: CSSProperties = { ...cell, overflowWrap: 'anywhere' };
@@ -128,7 +134,11 @@ export function PositionView(props: PositionViewProps) {
         key={key}
         scope="col"
         aria-sort={direction}
-        style={{ ...cell, textAlign: key === 'name' ? 'start' : 'end' }}
+        style={{
+          ...cell,
+          ...(summary ? { borderTop: 0, backgroundColor: theme.bgSubtle } : null),
+          textAlign: key === 'name' ? 'start' : 'end',
+        }}
       >
         {onSort ? (
           <button
@@ -163,7 +173,7 @@ export function PositionView(props: PositionViewProps) {
       </th>
     );
   }
-  return (
+  const table = (
     <table
       data-testid="positions-table"
       style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'auto' }}
@@ -236,6 +246,20 @@ export function PositionView(props: PositionViewProps) {
         ))}
       </tbody>
     </table>
+  );
+  return summary ? (
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: theme.borderDefault,
+        borderRadius: 12,
+        overflow: 'hidden',
+      }}
+    >
+      {table}
+    </View>
+  ) : (
+    table
   );
 }
 

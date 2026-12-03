@@ -47,3 +47,16 @@ export function SectionHeading({ children }: { children: ReactNode }) {
     </Text>
   );
 }
+
+const GREETINGS = {
+  morning: 'overview.greeting.morning',
+  afternoon: 'overview.greeting.afternoon',
+  evening: 'overview.greeting.evening',
+} as const;
+
+/** "Good evening" above the Overview title, also on its portfolio tabs (M03, M05). */
+export function greeting(intl: IntlShape): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return msg(intl, GREETINGS.morning);
+  return msg(intl, hour < 18 ? GREETINGS.afternoon : GREETINGS.evening);
+}

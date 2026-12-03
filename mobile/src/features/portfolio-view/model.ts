@@ -1,5 +1,6 @@
 import { labelFor } from '@/api/enum-label';
 import type { components } from '@/api/schema';
+import type { IconName } from '@/components/shared';
 
 /** All financial values are generated DecimalString API data; never derive a total here. */
 export type PortfolioView = components['schemas']['PortfolioViewResponse'];
@@ -23,6 +24,18 @@ export const SECTION_LABELS = {
   PROPERTY_AND_MORTGAGE: 'portfolio.section.property',
   OTHER: 'portfolio.section.other',
 } as const;
+
+/** Section icons from the Figma icon set (M05); the ones M05 does not draw follow the same set. */
+const SECTION_ICONS: Record<keyof typeof SECTION_LABELS, IconName> = {
+  CASH_AND_SAVINGS: 'wallet',
+  PILLAR_3A: 'piggy-bank',
+  PENSION: 'shield',
+  DEPOT: 'trending-up',
+  CRYPTO: 'pie-chart',
+  CARDS: 'credit-card',
+  PROPERTY_AND_MORTGAGE: 'building',
+  OTHER: 'layers',
+};
 
 export const PORTFOLIO_TYPE_LABELS = {
   BANK: 'portfolio.type.bank',
@@ -52,6 +65,10 @@ const NO_TYPE_BADGE = '';
 
 export function sectionMessageKey(section: string): string {
   return labelFor(SECTION_LABELS, section, SECTION_LABELS.OTHER);
+}
+
+export function sectionIcon(section: string): IconName {
+  return labelFor<string>(SECTION_ICONS, section, SECTION_ICONS.OTHER) as IconName;
 }
 
 /** Spec header #3: an unknown portfolio type shows no badge (null). */
@@ -111,6 +128,27 @@ export function hasPositions(account: PortfolioAccount, section: PortfolioSectio
     account.positionsCount != null &&
     account.positionsCount > 0
   );
+}
+
+/**
+ * M05: the only depot or card of a section has no row of its own, because the row would repeat the
+ * subtotal (PO 2026-12-03). It keeps the row when that says more than the section header does:
+ * another currency, another value status, or a depot without positions to show.
+ */
+export function soleAccount(
+  section: PortfolioSection,
+  portfolioCurrency: string,
+): PortfolioAccount | null {
+  const [account, ...others] = section.accounts;
+  if (
+    !account ||
+    others.length > 0 ||
+    account.currency !== portfolioCurrency ||
+    account.valueStatus !== section.valueStatus
+  ) {
+    return null;
+  }
+  return section.section === 'CARDS' || hasPositions(account, section) ? account : null;
 }
 
 /** Accounts whose value is unknown: named in the explanation sheet (NFR-UX-003). */
