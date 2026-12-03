@@ -56,9 +56,11 @@ transaction by hand, removed transactions and restore, import history and rollba
 holdings import (#367), notifications, search, the Cash flow and Investments tabs.
 
 Figma file: <https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth>. The mockups
-show the intended look. Where a mockup and a spec disagree, **the spec wins**: the mockups
-were drawn before the API existed, and some details (for example "2.25% p.a.") have no
-data source. Every such difference is listed under "Differences from Figma" in the spec.
+are **binding** for layout and look (PO). The specs are binding for data and behaviour: some
+drawn details (for example "2.25% p.a.") have no data source. Every difference is listed under
+"Differences from Figma" in the spec with a reason the PO accepted; an unlisted difference is a
+defect. Native apps follow Apple's and Google's guidelines where possible, without differing much
+from the web UI; where that changes a design, Figma is updated first (PO 2026-12-03, #749).
 
 ## Inputs and assumptions
 
