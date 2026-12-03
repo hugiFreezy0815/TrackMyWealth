@@ -61,6 +61,7 @@ drawn details (for example "2.25% p.a.") have no data source. Every difference i
 "Differences from Figma" in the spec with a reason the PO accepted; an unlisted difference is a
 defect. Native apps follow Apple's and Google's guidelines where possible, without differing much
 from the web UI; where that changes a design, Figma is updated first (PO 2026-12-03, #749).
+Patterns and checklist: [platform guidelines](../04-platform-guidelines.md).
 
 ## Inputs and assumptions
 
@@ -141,8 +142,8 @@ from the web UI; where that changes a design, Figma is updated first (PO 2026-12
 
 9. **Authorization.** Every workspace member has full access (#389). There is no read-only
    state and no owner field. Admin screens are not part of these specs.
-10. **Accessibility (WCAG 2.2 AA).** Touch targets are at least 44×44 pt. Focus moves top to
-    bottom, left to right. Every amount has an accessible label that reads the sign and the
+10. **Accessibility (WCAG 2.2 AA).** Touch targets are at least 44×44 pt (48×48 dp on
+    Android). Focus moves top to bottom, left to right. Every amount has an accessible label that reads the sign and the
     currency in words ("minus 1,284.30 euros"). A badge's colour always has a text or icon next to
     it. Charts have a text alternative (start value, end value, change). Dynamic Type and
     browser zoom to 200 % must not cut off amounts: long amounts wrap below the label.
