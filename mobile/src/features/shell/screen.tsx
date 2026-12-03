@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import type { ComponentRef, ReactElement, ReactNode, Ref } from 'react';
 import {
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -12,18 +11,20 @@ import {
 } from 'react-native';
 import { useIntl } from 'react-intl';
 
+import { ActionButton } from '@/components/shared';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
-import { AmountVisibilityToggle } from '@/features/privacy/amount-visibility-toggle';
 
 import { layoutFor } from './navigation';
+import { ScreenHeader } from './screen-header';
 import { ShellScrollProvider, useShellScrollEvents } from './scroll-events';
 
 /** W01/W06: the nominal width of the desktop detail panel. */
 export const DETAIL_PANEL_WIDTH = 360;
 
 type Props = {
-  title: string;
+  /** Leave out when the content renders its own `ScreenHeader` (detail screens). */
+  title?: string;
   titleRef?: Ref<ComponentRef<typeof Text>>;
   children: ReactNode;
   /** Contextual detail (W01 right panel): beside the content on desktop, below it otherwise. */
@@ -67,23 +68,14 @@ export function ShellScreen({
       ]}
     >
       <View style={styles.content}>
-        <View style={styles.header}>
-          <ThemedText
-            ref={titleRef}
-            tabIndex={titleRef ? -1 : undefined}
-            type="subtitle"
-            role="heading"
-            style={styles.heading}
-          >
-            {title}
-          </ThemedText>
-          {actions != null || privacyToggle ? (
-            <View style={styles.actions}>
-              {actions}
-              {privacyToggle && <AmountVisibilityToggle />}
-            </View>
-          ) : null}
-        </View>
+        {title != null ? (
+          <ScreenHeader
+            title={title}
+            titleRef={titleRef}
+            actions={actions}
+            privacyToggle={privacyToggle}
+          />
+        ) : null}
         <ShellScrollProvider events={scroll.events}>{children}</ShellScrollProvider>
       </View>
       {aside != null && (
@@ -103,6 +95,7 @@ export function ShellScreen({
         style={[
           styles.scroll,
           layout === 'phone' && styles.scrollPhone,
+          layout === 'desktop' && styles.scrollDesktop,
           { flex: 1, backgroundColor: theme.background },
         ]}
       >
@@ -116,7 +109,11 @@ export function ShellScreen({
       refreshControl={refreshControl}
       onScroll={scroll.notify}
       scrollEventThrottle={100}
-      contentContainerStyle={[styles.scroll, layout === 'phone' && styles.scrollPhone]}
+      contentContainerStyle={[
+        styles.scroll,
+        layout === 'phone' && styles.scrollPhone,
+        layout === 'desktop' && styles.scrollDesktop,
+      ]}
     >
       {frame}
     </ScrollView>
@@ -127,51 +124,32 @@ export function ShellScreen({
 export function UnavailableScreen() {
   const router = useRouter();
   const intl = useIntl();
-  const theme = useTheme();
   return (
     <ShellScreen
       title={intl.formatMessage({ id: 'route.unavailable.title' })}
       privacyToggle={false}
     >
       <ThemedText>{intl.formatMessage({ id: 'route.unavailable.description' })}</ThemedText>
-      <Pressable
-        accessibilityRole="button"
-        style={[styles.button, { backgroundColor: theme.primary }]}
-        onPress={() => router.replace('/overview')}
-      >
-        <ThemedText themeColor="onPrimary" style={styles.buttonLabel}>
-          {intl.formatMessage({ id: 'nav.overview' })}
-        </ThemedText>
-      </Pressable>
+      <View style={styles.button}>
+        <ActionButton
+          label={intl.formatMessage({ id: 'nav.overview' })}
+          onPress={() => router.replace('/overview')}
+        />
+      </View>
     </ShellScreen>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { flexGrow: 1, alignItems: 'center', padding: 24 },
+  // W01/W16: the content starts next to the sidebar.
+  scrollDesktop: { alignItems: 'flex-start', padding: 40 },
   // UX-02 / Figma M-screens: 16 px side padding on a phone.
   scrollPhone: { padding: 16 },
   frame: { width: '100%', maxWidth: 960, gap: 24 },
   frameWithPanel: { flexDirection: 'row', alignItems: 'flex-start', maxWidth: 960 + 24 + 360 },
   content: { flex: 1, minWidth: 0, gap: 20 },
-  header: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  heading: { fontSize: 28, lineHeight: 36, flexShrink: 1 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   panelBeside: { width: DETAIL_PANEL_WIDTH, flexShrink: 0 },
   panelBelow: { width: '100%' },
-  button: {
-    minHeight: 48,
-    padding: 12,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-  },
-  buttonLabel: { fontWeight: '700' },
+  button: { alignSelf: 'flex-start' },
 });

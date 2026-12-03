@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Button, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { ActionButton } from '@/components/shared';
 import { ApiError } from '@/api/client';
 import { problemReaction } from '@/api/problems';
 import { ThemedText } from '@/components/themed-text';
@@ -101,7 +102,11 @@ export function ReferenceDataScreen({ identity }: Props) {
             <ThemedText accessibilityRole="alert">
               Could not load reference data. Check your connection and try again.
             </ThemedText>
-            <Button title="Retry" onPress={() => setRetry((value) => value + 1)} />
+            <ActionButton
+              variant="secondary"
+              label="Retry"
+              onPress={() => setRetry((value) => value + 1)}
+            />
           </ThemedView>
         )}
 

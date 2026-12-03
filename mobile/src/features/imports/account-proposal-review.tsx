@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Button, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { ActionButton } from '@/components/shared';
 import { labelFor, UNKNOWN_ENUM_LABELS } from '@/api/enum-label';
 import { ThemedText } from '@/components/themed-text';
 
@@ -103,8 +104,8 @@ export function AccountProposalReview({ proposal, portfolio, onConfirm, onCancel
         style={styles.input}
       />
       {error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
-      <Button title="Confirm new account details" onPress={confirm} />
-      <Button title="Cancel" onPress={onCancel} />
+      <ActionButton label="Confirm new account details" onPress={confirm} />
+      <ActionButton variant="secondary" label="Cancel" onPress={onCancel} />
     </View>
   );
 }

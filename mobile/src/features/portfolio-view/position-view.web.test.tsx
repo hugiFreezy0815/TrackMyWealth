@@ -220,7 +220,7 @@ it('makes each Investments column sortable and announces the active sort directi
     'Position',
     'Units',
     'Cost basis',
-    'Value ↓',
+    'Value',
     'Unrealised gain',
   ]);
   await fireEvent(screen.getByText('Cost basis'), 'click');

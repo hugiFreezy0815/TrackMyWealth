@@ -18,7 +18,7 @@ import {
   usePortfolios,
   useWorkspace,
 } from '@/api/queries/resources';
-import { ErrorBanner, LoadingSkeleton, OfflineBanner } from '@/components/shared';
+import { ErrorBanner, LoadingSkeleton, OfflineBanner, Banner } from '@/components/shared';
 import { Spacing } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
@@ -77,7 +77,6 @@ export function OverviewScreen({
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const desktop = width >= DESKTOP_BREAKPOINT;
-  const compact = width < COMPACT_BREAKPOINT;
   const online = useOnline();
   const [selectedCurrency, selectCurrency] = useState<string | null>(null);
   const [dismissMissing, setDismissMissing] = useState(false);
@@ -134,13 +133,7 @@ export function OverviewScreen({
       ) : null}
       {netWorth.data ? (
         <>
-          <NetWorthCard
-            data={netWorth.data}
-            hidden={hidden}
-            explain={setExplanation}
-            intl={intl}
-            compact={compact}
-          >
+          <NetWorthCard data={netWorth.data} hidden={hidden} explain={setExplanation} intl={intl}>
             {showHistory ? (
               <HistoryPanel
                 query={history}
@@ -216,16 +209,7 @@ export function OverviewScreen({
       {/* The shell (#487) renders the page heading "Overview"; the screen adds the greeting. */}
       <InfoText>{msg(intl, greetingId(new Date().getHours()))}</InfoText>
       {missingPortfolioNotice && !dismissMissing ? (
-        <View
-          accessibilityRole="alert"
-          style={{
-            padding: Spacing.two,
-            borderLeftWidth: 4,
-            borderLeftColor: theme.statusWarning,
-            backgroundColor: theme.statusWarningSubtle,
-            gap: Spacing.one,
-          }}
-        >
+        <Banner tone="warning" accessibilityRole="alert">
           <Text style={{ color: theme.textPrimary }}>{msg(intl, 'portfolio.missing')}</Text>
           <Pressable
             accessibilityRole="button"
@@ -234,7 +218,7 @@ export function OverviewScreen({
           >
             <Text style={{ color: theme.brandLink }}>{msg(intl, 'ui.close')}</Text>
           </Pressable>
-        </View>
+        </Banner>
       ) : null}
       {Platform.OS === 'web' ? (
         <Pressable

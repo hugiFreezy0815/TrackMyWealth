@@ -797,7 +797,7 @@ it('reverses the order when the selected phone sort chip is tapped again', async
       .map(({ props }) => String(props.accessibilityLabel).split(',')[0]);
   await fireEvent.press(screen.getByRole('radio', { name: 'Name' }));
   expect(screen.getByRole('radio', { name: 'Name, ascending' })).toBeChecked();
-  expect(screen.getByText('Name ↑ ✓')).toBeOnTheScreen();
+  expect(screen.getByTestId('icon-chevron-up', { includeHiddenElements: true })).toBeTruthy();
   expect(order()).toEqual(['Example Fund', 'Fund Without Basis']);
   await fireEvent.press(screen.getByRole('radio', { name: 'Name, ascending' }));
   expect(screen.getByRole('radio', { name: 'Name, descending' })).toBeChecked();

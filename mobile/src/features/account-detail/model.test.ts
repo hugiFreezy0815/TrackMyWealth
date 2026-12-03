@@ -212,7 +212,7 @@ describe('S3 account detail view model', () => {
       ).toEqual({
         messageId: 'account.difference',
         tone: 'warning',
-        icon: '⚠',
+        icon: 'alert',
         date: '2026-09-30',
         difference: { value: '12.50', currency: 'EUR' },
       });
@@ -234,7 +234,7 @@ describe('S3 account detail view model', () => {
 
     it('marks a reconciled account with an icon and never carries an amount', () => {
       expect(reconciliationLine({ ...base, status: 'RECONCILED' })).toMatchObject({
-        icon: '✓',
+        icon: 'check',
         tone: 'success',
         difference: null,
       });

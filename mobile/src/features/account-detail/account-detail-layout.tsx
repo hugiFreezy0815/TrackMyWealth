@@ -1,6 +1,5 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { useRouter } from 'expo-router';
-import { useIntl } from 'react-intl';
 import { Platform, RefreshControl, useWindowDimensions, View, type Text } from 'react-native';
 
 import { useAccount } from '@/api/queries/resources';
@@ -42,7 +41,6 @@ export function AccountDetailLayout({
   onRelatedLinkedTransaction?: (transactionId: string, transactionAccountId?: string) => void;
 }) {
   const router = useRouter();
-  const intl = useIntl();
   const { refreshing, refresh } = useAccountRefresh();
   const desktopAccount = useAccount(desktop ? accountId : '');
   const accountUnavailable = isAccessFailure(desktopAccount.error);
@@ -105,8 +103,6 @@ export function AccountDetailLayout({
 
   return (
     <ShellScreen
-      title={intl.formatMessage({ id: 'account.heading' })}
-      titleRef={desktop ? titleRef : undefined}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       detailWidth={400}
       virtualizedNative
@@ -118,6 +114,7 @@ export function AccountDetailLayout({
                 key={JSON.stringify([selected.accountId, selected.transactionId])}
                 accountId={selected.accountId}
                 transactionId={selected.transactionId}
+                inPanel
                 onBack={closeTransaction}
                 onRelatedTransaction={(transactionId) => {
                   if (selection) setSelection({ ...selection, transactionId });
@@ -138,6 +135,7 @@ export function AccountDetailLayout({
       <AccountDetail
         accountId={accountId}
         initialTab={initialTab}
+        titleRef={titleRef}
         refreshing={refreshing}
         onRefresh={() => void refresh()}
         onBack={() => router.replace('/overview')}

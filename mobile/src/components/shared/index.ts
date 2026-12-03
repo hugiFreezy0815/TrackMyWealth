@@ -27,10 +27,12 @@ export {
   Dialog,
   BottomSheet,
   ConflictDialog,
-  ActionButton,
   problemMessageKey,
   RefreshingIndicator,
 } from './feedback';
+export { ActionButton, IconButton, type ButtonVariant } from './button';
+export { Banner, type BannerTone } from './banner';
+export { Icon, IconText, type IconName } from './icon';
 export {
   SectionCard,
   AccountRow,

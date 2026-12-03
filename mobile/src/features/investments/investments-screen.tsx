@@ -21,6 +21,7 @@ import { ShellScreen } from '@/features/shell/screen';
 import { GlobalImportAction } from '@/features/statement-import/import-action';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
+import { useMainValueStyle } from '@/hooks/use-main-value-style';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
@@ -56,6 +57,7 @@ export function InvestmentsScreen({
 }) {
   const intl = useIntl();
   const theme = useTheme();
+  const mainValue = useMainValueStyle();
   const online = useOnline();
   const { width } = useWindowDimensions();
   const desktop = Platform.OS === 'web' && width >= 1024;
@@ -138,7 +140,11 @@ export function InvestmentsScreen({
         desktop ? (
           breakdown ? (
             <SectionCard title={performanceTitle}>
-              <ActionButton label={msg(intl, 'ui.close')} onPress={closePerformance} />
+              <ActionButton
+                variant="secondary"
+                label={msg(intl, 'ui.close')}
+                onPress={closePerformance}
+              />
               {breakdown}
             </SectionCard>
           ) : (
@@ -198,6 +204,7 @@ export function InvestmentsScreen({
                 disabled={!online}
               />
               <ActionButton
+                variant="secondary"
                 label={msg(intl, 'investments.addCancel')}
                 onPress={() => setShowPortfolioPicker(false)}
               />
@@ -230,12 +237,12 @@ export function InvestmentsScreen({
         <LoadingSkeleton count={2} />
       ) : null}
       {value && !value.pending && !noDepots ? (
-        <SectionCard title={marketValueTitle}>
+        <SectionCard overline title={marketValueTitle}>
           <Amount
             value={value.amount}
             currency={value.currency}
             valueKnown={value.known && isValueKnown(value.status)}
-            style={TypeScale.headingLarge}
+            style={mainValue}
           />
           <ValueStatusBadge
             status={value.status}
@@ -310,7 +317,8 @@ export function InvestmentsScreen({
             // Tapping the selected chip again reverses the order, as the web table headers do.
             return {
               value,
-              label: `${label} ${sort.direction === 'ascending' ? '↑' : '↓'}`,
+              label,
+              icon: sort.direction === 'ascending' ? 'chevron-up' : 'chevron-down',
               accessibilityLabel: msg(intl, 'investments.sort.' + sort.direction, { label }),
             };
           })}

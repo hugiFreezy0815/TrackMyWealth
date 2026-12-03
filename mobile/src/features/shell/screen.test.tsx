@@ -63,7 +63,7 @@ describe('ShellScreen', () => {
     viewport(390);
     await renderScreen();
     expect(screen.getByRole('switch', { name: 'Hide amounts' })).toBeTruthy();
-    expect(screen.getByRole('heading')).toHaveTextContent('Overview');
+    expect(screen.getByRole('header')).toHaveTextContent('Overview');
 
     await renderScreen({ privacyToggle: false });
     expect(screen.queryByRole('switch', { name: 'Hide amounts' })).toBeNull();

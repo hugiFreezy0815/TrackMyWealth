@@ -1,0 +1,115 @@
+import { Pressable, Text } from 'react-native';
+
+import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+import { Icon, type IconName } from './icon';
+
+/**
+ * Figma `14:249`. One `primary` per area: the action the screen is for. Cancel, refresh and "load
+ * more" are `secondary` or `text`; anything that deletes is `destructive`.
+ */
+export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'destructive';
+
+export function ActionButton({
+  label,
+  onPress,
+  variant = 'primary',
+  icon,
+  disabled = false,
+  accessibilityHint,
+  minHeight = TouchTarget,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: ButtonVariant;
+  icon?: IconName;
+  disabled?: boolean;
+  accessibilityHint?: string;
+  minHeight?: number;
+}) {
+  const theme = useTheme();
+  const { background, color } = {
+    primary: { background: theme.brandPrimary, color: theme.textOnBrand },
+    secondary: { background: theme.bgSurface, color: theme.textPrimary },
+    text: { background: 'transparent', color: theme.brandLink },
+    destructive: { background: theme.statusLossSubtle, color: theme.statusLoss },
+  }[variant];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint={accessibilityHint}
+      aria-disabled={disabled}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight,
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: Spacing.two,
+        borderRadius: Radii.control,
+        borderWidth: 1,
+        borderColor: variant === 'secondary' ? theme.borderInteractive : 'transparent',
+        paddingHorizontal: Spacing.three,
+        backgroundColor: background,
+        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
+      })}
+    >
+      {icon ? <Icon name={icon} size={18} color={color} /> : null}
+      <Text
+        style={{
+          ...TypeScale.labelMedium,
+          fontWeight: '600',
+          color,
+          flexShrink: 1,
+          textAlign: 'center',
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A square button with only an icon (M25r header). `label` is its accessible name. */
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  outlined = true,
+  role = 'button',
+  checked,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  outlined?: boolean;
+  role?: 'button' | 'switch';
+  /** The state of a `switch`. */
+  checked?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityLabel={label}
+      aria-checked={checked}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: TouchTarget,
+        height: TouchTarget,
+        flexShrink: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 12,
+        borderWidth: outlined ? 1 : 0,
+        borderColor: theme.borderInteractive,
+        backgroundColor: outlined ? theme.bgSurface : 'transparent',
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Icon name={icon} size={outlined ? 20 : 24} />
+    </Pressable>
+  );
+}

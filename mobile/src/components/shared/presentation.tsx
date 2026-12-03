@@ -5,13 +5,14 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, Text, View } from 'react-native';
 
 import type { DecimalString } from '@/api/decimal';
-import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 
 import { Amount, amountTexts } from './amount';
 import { choiceKeyProps } from './choice-key';
+import { Icon, type IconName } from './icon';
 import {
   isValueKnown,
   type ValueStatus,
@@ -26,8 +27,11 @@ export function SectionCard({
   title,
   children,
   description,
+  overline = false,
 }: {
   title: string;
+  /** Small capitals above a main value (M25r, W16) instead of a heading line. */
+  overline?: boolean;
   description?: string;
   children: ReactNode;
 }) {
@@ -45,7 +49,11 @@ export function SectionCard({
     >
       <Text
         accessibilityRole="header"
-        style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}
+        style={
+          overline
+            ? { ...TypeScale.overline, color: theme.textSecondary, textTransform: 'uppercase' }
+            : { ...TypeScale.headingSmall, color: theme.textPrimary }
+        }
       >
         {title}
       </Text>
@@ -120,13 +128,17 @@ export function ChangeChip({
       }}
     >
       {/* The arrow repeats the sign it follows; screen readers read the figures instead. */}
-      <Text
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={{ ...TypeScale.labelMedium, fontWeight: '600', color }}
-      >
-        {direction === 'down' ? '↘' : direction === 'up' ? '↗' : '→'}
-      </Text>
+      <Icon
+        name={
+          direction === 'down'
+            ? 'arrow-down-right'
+            : direction === 'up'
+              ? 'arrow-up-right'
+              : 'arrow-right'
+        }
+        size={16}
+        color={color}
+      />
       <Amount
         value={amount}
         currency={currency}
@@ -387,7 +399,13 @@ export function PortfolioTabs({
   );
 }
 
-export type ChipOption = { value: string; label: string; accessibilityLabel?: string };
+export type ChipOption = {
+  value: string;
+  label: string;
+  accessibilityLabel?: string;
+  /** Follows the label, e.g. the sort direction. */
+  icon?: IconName;
+};
 export function ChipGroup({
   options,
   selected,
@@ -433,21 +451,36 @@ export function ChipGroup({
             onPress={() => onSelect(option.value)}
             {...choiceKeyProps(() => onSelect(option.value), disabled)}
             style={{
-              minHeight: 44,
-              minWidth: 44,
+              minHeight: TouchTarget,
+              minWidth: TouchTarget,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: Spacing.one,
               opacity: disabled ? 0.5 : 1,
               borderRadius: Radii.pill,
               paddingHorizontal: Spacing.compact,
               justifyContent: 'center',
               borderWidth: 1,
-              borderColor: theme.borderInteractive,
-              backgroundColor: active ? theme.brandSubtle : theme.bgSurface,
+              borderColor: active ? theme.bgInverse : theme.borderInteractive,
+              backgroundColor: active ? theme.bgInverse : theme.bgSurface,
             }}
           >
-            <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
+            <Text
+              style={{
+                ...TypeScale.labelMedium,
+                color: active ? theme.bgSurface : theme.textSecondary,
+                flexShrink: 1,
+              }}
+            >
               {option.label}
-              {active ? ' ✓' : ''}
             </Text>
+            {option.icon ? (
+              <Icon
+                name={option.icon}
+                size={16}
+                color={active ? theme.bgSurface : theme.textSecondary}
+              />
+            ) : null}
           </Pressable>
         );
       })}

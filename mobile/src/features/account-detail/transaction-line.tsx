@@ -1,7 +1,7 @@
 import { useIntl } from 'react-intl';
 import { Platform, Pressable, Text, View } from 'react-native';
 
-import { Amount, amountTexts } from '@/components/shared';
+import { Amount, amountTexts, Icon, IconText } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { formatBookingDay, formatDate } from '@/format/date';
@@ -36,6 +36,8 @@ export function TransactionLine({
   const intl = useIntl();
   const hidden = useAmountsHidden();
   const view = presentTransaction(row, context, intl);
+  // Internal transfers use the teal brand link colour (spec S3 row 4).
+  const categoryColor = view.uncategorized ? theme.statusWarning : theme.brandLink;
   const day = formatBookingDay(row.bookingDate, intl, byDate);
   const direction = hidden ? null : transactionDirection(row.amount);
   const nativeActions = Platform.OS !== 'web' && onActions ? () => onActions(row) : undefined;
@@ -112,11 +114,7 @@ export function TransactionLine({
           }}
         >
           <Text style={{ ...muted, flexShrink: 1 }}>{day}</Text>
-          {direction ? (
-            <Text style={muted} aria-hidden>
-              {direction.icon}
-            </Text>
-          ) : null}
+          {direction ? <Icon name={direction.icon} size={16} color={theme.textSecondary} /> : null}
         </View>
         <View style={{ flex: 1, gap: Spacing.one }}>
           <Text
@@ -143,9 +141,9 @@ export function TransactionLine({
             </Text>
           ))}
           {view.warnings.map((warning) => (
-            <Text key={warning} style={{ ...muted, color: theme.statusWarning }}>
-              ⚠ {warning}
-            </Text>
+            <IconText key={warning} icon="alert" color={theme.statusWarning} style={muted}>
+              {warning}
+            </IconText>
           ))}
         </View>
         <View style={{ alignItems: 'flex-end', gap: Spacing.one }}>
@@ -187,9 +185,7 @@ export function TransactionLine({
             alignItems: 'center',
           }}
         >
-          <Text style={{ color: theme.brandLink }} aria-hidden>
-            ⋯
-          </Text>
+          <Icon name="more" color={theme.textSecondary} />
         </Pressable>
       ) : null}
       {view.categoryLabel ? (
@@ -205,21 +201,17 @@ export function TransactionLine({
           style={{
             minHeight: 44,
             alignSelf: 'flex-start',
-            justifyContent: 'center',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: Spacing.one,
             opacity: view.canCategorize ? 1 : 0.75,
           }}
         >
-          <Text
-            style={{
-              ...TypeScale.labelMedium,
-              // Internal transfers use the teal brand link colour (spec S3 row 4).
-              color: view.uncategorized ? theme.statusWarning : theme.brandLink,
-            }}
-          >
-            {view.uncategorized ? '⚠ ' : ''}
+          {view.uncategorized ? <Icon name="alert" size={16} color={categoryColor} /> : null}
+          <Text style={{ ...TypeScale.labelMedium, color: categoryColor, flexShrink: 1 }}>
             {view.categoryLabel}
-            {view.canCategorize ? ' ⌄' : ''}
           </Text>
+          {view.canCategorize ? <Icon name="chevron-down" size={16} color={categoryColor} /> : null}
         </Pressable>
       ) : null}
     </View>

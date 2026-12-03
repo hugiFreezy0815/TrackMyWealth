@@ -10,6 +10,7 @@ jest.mock('react-native-svg', () => ({
   default: 'Svg',
   Line: 'Line',
   Circle: 'Circle',
+  Path: 'Path',
 }));
 
 const point = (date: string, value: string, estimated = false) => ({ date, value, estimated });

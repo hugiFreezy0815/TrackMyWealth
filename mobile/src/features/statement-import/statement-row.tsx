@@ -2,7 +2,7 @@ import { useIntl } from 'react-intl';
 import { Switch, Text, View } from 'react-native';
 
 import type { components } from '@/api/schema';
-import { Amount, amountTexts } from '@/components/shared';
+import { Amount, amountTexts, IconText } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { LinkPocket } from '@/features/savings-pocket/link-pocket';
 import { formatDate } from '@/format/date';
@@ -61,25 +61,22 @@ export function StatementRow({ row, disabled, onSwitch, account }: Props) {
         </Text>
       ) : null}
       {row.recheck ? (
-        <Text style={{ color: theme.statusWarning }}>
-          {'⚠ '}
+        <IconText icon="alert" color={theme.statusWarning}>
           {t(`statement.row.recheck.${row.recheck}`)}
-        </Text>
+        </IconText>
       ) : null}
       {row.warnings.map((warning, index) => (
-        <Text key={`${warning.code}-${index}`} style={{ color: theme.statusWarning }}>
-          {'⚠ '}
+        <IconText key={`${warning.code}-${index}`} icon="alert" color={theme.statusWarning}>
           {warning.message}
-        </Text>
+        </IconText>
       ))}
       {row.warnings.some(({ code }) => code === 'IMPORT_ROW_SAVINGS_POCKET_UNAVAILABLE') ? (
         <LinkPocket account={account} disabled={disabled} />
       ) : null}
       {row.error ? (
-        <Text style={{ color: theme.statusLoss }}>
-          {'⛔ '}
+        <IconText icon="alert" color={theme.statusLoss}>
           {row.error.message}
-        </Text>
+        </IconText>
       ) : null}
       {canToggleRow(row) ? (
         <View

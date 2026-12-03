@@ -57,7 +57,11 @@ export function FileStep({ flow }: { flow: StatementImport }) {
                   {t('statement.file.slow')}
                 </Text>
               ) : null}
-              <ActionButton label={t('statement.file.cancelUpload')} onPress={flow.cancelUpload} />
+              <ActionButton
+                variant="secondary"
+                label={t('statement.file.cancelUpload')}
+                onPress={flow.cancelUpload}
+              />
             </View>
           ) : (
             <ActionButton

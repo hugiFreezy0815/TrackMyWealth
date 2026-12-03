@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { IntlShape } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
 
-import { ChipGroup } from '@/components/shared';
+import { ChipGroup, Icon } from '@/components/shared';
 import { Radii, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { msg } from './overview-text';
@@ -45,15 +45,11 @@ export function CurrencyScope({
         <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
           {msg(intl, 'overview.scope', { currency })}
         </Text>
-        {/* Decorative chevron: the button's label and expanded state carry the meaning. */}
-        <Text
-          aria-hidden
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}
-        >
-          {expanded ? '⌃' : '⌄'}
-        </Text>
+        <Icon
+          name={expanded ? 'chevron-up' : 'chevron-down'}
+          size={16}
+          color={theme.textSecondary}
+        />
       </Pressable>
       {expanded ? (
         <ChipGroup

@@ -10,7 +10,7 @@ import { queryKeys } from '@/api/queries/keys';
 import { readAllPages } from '@/api/pages';
 import type { components } from '@/api/schema';
 import { typedApi } from '@/api/typed-api';
-import { ActionButton, Dialog, ErrorBanner, LoadingSkeleton } from '@/components/shared';
+import { ActionButton, Dialog, ErrorBanner, LoadingSkeleton, IconText } from '@/components/shared';
 import { useTheme } from '@/hooks/use-theme';
 
 type Account = components['schemas']['AccountSummaryResponse'];
@@ -203,6 +203,7 @@ export function useSavingsPocketLink({
     if (directory.isLoading && !open) return <LoadingSkeleton count={1} />;
     return offered ? (
       <ActionButton
+        variant="secondary"
         label={label}
         disabled={disabled}
         onPress={() => {
@@ -247,6 +248,7 @@ export function useSavingsPocketLink({
             <ScrollView style={{ maxHeight: height * 0.45 }}>
               {choices.map((candidate) => (
                 <ActionButton
+                  variant="secondary"
                   key={candidate.id}
                   label={t('savingsPocket.choose', { name: candidate.name })}
                   disabled={disabled || write.isPending}
@@ -289,13 +291,12 @@ export function LinkPocket({ account, disabled }: { account?: Account; disabled:
   return (
     <>
       {pocket.usablePocketName ? (
-        <Text accessibilityRole="alert" style={{ color: theme.statusGain }}>
-          {'✓ '}
+        <IconText accessibilityRole="alert" icon="check" color={theme.statusGain}>
           {intl.formatMessage(
             { id: 'savingsPocket.thisImportBooks' },
             { name: pocket.usablePocketName },
           )}
-        </Text>
+        </IconText>
       ) : null}
       {pocket.trigger()}
       {pocket.dialog}

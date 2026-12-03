@@ -1,8 +1,8 @@
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 import { useIntl } from 'react-intl';
 
+import { ActionButton } from '@/components/shared';
 import { ThemedText } from '@/components/themed-text';
-import { useTheme } from '@/hooks/use-theme';
 import { OverviewNameSettings } from '@/features/overview-name/settings-row';
 import { setAmountsHidden, useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { ShellScreen } from '@/features/shell/screen';
@@ -10,7 +10,6 @@ import { useSignOut } from '@/features/shell/use-sign-out';
 
 export default function SettingsRoute() {
   const intl = useIntl();
-  const theme = useTheme();
   const hidden = useAmountsHidden();
   const signOut = useSignOut();
   return (
@@ -32,15 +31,13 @@ export default function SettingsRoute() {
           onValueChange={(value) => void setAmountsHidden(value)}
         />
       </View>
-      <Pressable
-        accessibilityRole="button"
-        style={[styles.signOut, { backgroundColor: theme.primary }]}
-        onPress={() => void signOut()}
-      >
-        <ThemedText themeColor="onPrimary" style={styles.signOutLabel}>
-          {intl.formatMessage({ id: 'auth.signOut' })}
-        </ThemedText>
-      </Pressable>
+      <View style={styles.signOut}>
+        <ActionButton
+          variant="secondary"
+          label={intl.formatMessage({ id: 'auth.signOut' })}
+          onPress={() => void signOut()}
+        />
+      </View>
     </ShellScreen>
   );
 }
@@ -48,12 +45,5 @@ export default function SettingsRoute() {
 const styles = StyleSheet.create({
   preference: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 56 },
   label: { flex: 1, gap: 4 },
-  signOut: {
-    minHeight: 48,
-    padding: 12,
-    borderRadius: 10,
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-  },
-  signOutLabel: { fontWeight: '700' },
+  signOut: { alignSelf: 'flex-start' },
 });

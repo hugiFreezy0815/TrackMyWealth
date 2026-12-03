@@ -11,6 +11,7 @@ jest.mock('@/components/shared', () => {
   const React = require('react');
   const { Text, View } = require('react-native');
   return {
+    ...jest.requireActual('@/components/shared/button'),
     BottomSheet: ({ visible, title, children }: Record<string, unknown>) =>
       visible
         ? React.createElement(View, {}, React.createElement(Text, {}, title), children)

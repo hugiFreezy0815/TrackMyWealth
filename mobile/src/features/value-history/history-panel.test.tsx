@@ -9,6 +9,13 @@ import { HISTORY_PERIOD_KEY, historyPeriodWrites, resetHistoryPeriodForTests } f
 import type { ValueHistory } from './value-chart';
 
 jest.mock('@/global.css', () => ({}));
+jest.mock('react-native-svg', () => ({
+  __esModule: true,
+  default: 'Svg',
+  Line: 'Line',
+  Circle: 'Circle',
+  Path: 'Path',
+}));
 let mockHidden = false;
 jest.mock('@/features/privacy/amount-visibility', () => ({
   useAmountsHidden: () => mockHidden,
@@ -110,6 +117,12 @@ beforeEach(() => {
   idle.refetch.mockReset();
 });
 
+/** The stroke colour of a visible icon (decorative, so hidden from screen readers). */
+function iconColor(name: string) {
+  const icon = screen.getByTestId(`icon-${name}`, { includeHiddenElements: true });
+  return (icon.children[0] as typeof icon).props.stroke;
+}
+
 describe('HistoryPanel', () => {
   it('follows the M03 order: change chip with its period, split, chart, period switch', async () => {
     await renderPanel();
@@ -142,9 +155,7 @@ describe('HistoryPanel', () => {
     expect(screen.queryByText(/Return/)).toBeNull();
     expect(screen.getByText(/This change may be off/)).toBeTruthy();
     // The arrow still follows the amount; only the colour turns neutral.
-    expect(screen.getByText('↗', { includeHiddenElements: true }).props.style.color).toBe(
-      '#53627A',
-    );
+    expect(iconColor('arrow-up-right')).toBe('#53627A');
     expect(
       screen.getByText('A historical value is unavailable for at least one account.'),
     ).toBeTruthy();
@@ -163,9 +174,7 @@ describe('HistoryPanel', () => {
     expect(screen.getByLabelText('Return minus 1.3 percent')).toBeTruthy();
     // The amount still reads +1,000, but the arrow and colour follow the return.
     expect(screen.getByLabelText('plus 1000.00 Swiss francs')).toBeTruthy();
-    expect(screen.getByText('↘', { includeHiddenElements: true }).props.style.color).toBe(
-      '#C42F37',
-    );
+    expect(iconColor('arrow-down-right')).toBe('#C42F37');
     expect(screen.getByText(/The return covers tracked history only/)).toBeTruthy();
     expect(screen.getByText(/may be missing that account's earlier balance/)).toBeTruthy();
   });
@@ -194,9 +203,7 @@ describe('HistoryPanel', () => {
     expect(screen.getByText('past year · return since 17 Oct 2026')).toBeTruthy();
     expect(screen.queryByText('past year')).toBeNull();
     expect(screen.getByText('Return 0.0%')).toBeTruthy();
-    expect(screen.getByText('→', { includeHiddenElements: true }).props.style.color).toBe(
-      '#53627A',
-    );
+    expect(iconColor('arrow-right')).toBe('#53627A');
 
     await renderPanel({ data: later, period: '1Y', locale: 'de' });
     expect(screen.getByText(/^letztes Jahr · Rendite seit 17/)).toBeTruthy();

@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
-import { Amount, Figure, ValueStatusBadge } from '@/components/shared';
+import { Amount, Figure, ValueStatusBadge, Icon } from '@/components/shared';
 import { linkKeyProps } from '@/components/shared/link-key';
 import { isValueKnown } from '@/components/shared/value-status';
 import { Spacing, TypeScale } from '@/constants/theme';
@@ -146,9 +146,13 @@ export function PositionView(props: PositionViewProps) {
           >
             <Text style={{ color: theme.brandLink }}>{label}</Text>
             {direction ? (
-              <Text aria-hidden style={{ color: theme.brandLink }}>
-                {direction === 'ascending' ? ' ↑' : ' ↓'}
-              </Text>
+              <span style={{ display: 'inline-flex', verticalAlign: 'text-bottom' }}>
+                <Icon
+                  name={direction === 'ascending' ? 'chevron-up' : 'chevron-down'}
+                  size={16}
+                  color={theme.brandLink}
+                />
+              </span>
             ) : null}
           </button>
         ) : (

@@ -48,7 +48,11 @@ export function InvestmentActivity({
           <Amount value={row.amount} currency={row.currency} signRole="change" />
         </View>
       ))}
-      <ActionButton label={msg(intl, 'investments.activity.open')} onPress={onOpen} />
+      <ActionButton
+        variant="secondary"
+        label={msg(intl, 'investments.activity.open')}
+        onPress={onOpen}
+      />
     </SectionCard>
   );
 }

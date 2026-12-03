@@ -230,7 +230,11 @@ export function PortfolioScreen({
         onAddPortfolio={onAddPortfolio}
       />
       {Platform.OS === 'web' ? (
-        <ActionButton label={msg(intl, 'portfolio.refresh')} onPress={refresh} />
+        <ActionButton
+          variant="secondary"
+          label={msg(intl, 'portfolio.refresh')}
+          onPress={refresh}
+        />
       ) : null}
       {!online ? (
         <OfflineBanner

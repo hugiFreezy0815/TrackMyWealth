@@ -561,7 +561,7 @@ describe('S2 rows per section type', () => {
     );
     await mount();
     expect(screen.getByText('Current account · DE12 •••• 4471')).toBeTruthy();
-    expect(screen.getByText('✓ Reconciled')).toBeTruthy();
+    expect(screen.getByText('Reconciled')).toBeTruthy();
     expect(screen.getByText('≈EUR 46.00')).toBeTruthy();
     expect(
       screen.getByRole('button', {

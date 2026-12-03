@@ -15,6 +15,7 @@ import {
 } from './presentation';
 
 jest.mock('@/global.css', () => ({}));
+jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Path: 'Path' }));
 jest.mock('@/features/privacy/amount-visibility', () => ({
   useAmountsHidden: jest.fn(() => false),
 }));
@@ -58,6 +59,12 @@ function findHost(node: unknown, type: string): Node | undefined {
   return host.type === type ? host : findHost(host.children, type);
 }
 
+/** The stroke colour of a visible icon (decorative, so hidden from screen readers). */
+function iconColor(name: string) {
+  const icon = screen.getByTestId(`icon-${name}`, { includeHiddenElements: true });
+  return (icon.children[0] as typeof icon).props.stroke;
+}
+
 describe('shared navigation and financial rows', () => {
   it('tracks selected portfolio tabs and exposes accessible states', async () => {
     const onSelect = jest.fn();
@@ -91,6 +98,10 @@ describe('shared navigation and financial rows', () => {
     );
     expect(screen.getByLabelText('Type').props.accessibilityRole).toBe('radiogroup');
     expect(screen.getByRole('radio', { name: 'Depot' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Depot' })).toHaveStyle({
+      backgroundColor: '#0B1C3F',
+    });
+    expect(screen.getByRole('radio', { name: 'Cash' })).toHaveStyle({ backgroundColor: '#FFFFFF' });
     await fireEvent.press(screen.getByRole('radio', { name: 'Cash' }));
     expect(onSelect).toHaveBeenCalledWith('cash');
   });
@@ -206,15 +217,15 @@ describe('shared navigation and financial rows', () => {
   });
 
   it.each([
-    ['-312.4', '↘', '#C42F37'],
-    ['6842.1', '↗', '#0F7A3A'],
-    ['-0.001', '→', '#53627A'],
-    ['0', '→', '#53627A'],
+    ['-312.4', 'arrow-down-right', '#C42F37'],
+    ['6842.1', 'arrow-up-right', '#0F7A3A'],
+    ['-0.001', 'arrow-right', '#53627A'],
+    ['0', 'arrow-right', '#53627A'],
   ])('shows change %s with arrow %s in the matching colour', async (amount, arrow, color) => {
     await renderWithIntl(<ChangeChip amount={amount} currency="CHF" />, 'de-CH');
-    const glyph = screen.getByText(arrow, { includeHiddenElements: true });
-    expect(glyph.props.style.color).toBe(color);
-    expect(glyph.props.accessibilityElementsHidden).toBe(true);
+    expect(iconColor(arrow)).toBe(color);
+    const icon = screen.getByTestId(`icon-${arrow}`, { includeHiddenElements: true });
+    expect(icon.props.accessibilityElementsHidden).toBe(true);
   });
 
   it('follows its figure, not the amount, for the arrow and colour', async () => {
@@ -227,8 +238,7 @@ describe('shared navigation and financial rows', () => {
       />,
     );
     expect(screen.getByLabelText('Return minus 1.2 percent')).toBeTruthy();
-    const glyph = screen.getByText('↘', { includeHiddenElements: true });
-    expect(glyph.props.style.color).toBe('#C42F37');
+    expect(iconColor('arrow-down-right')).toBe('#C42F37');
   });
 
   it('never grows wider than its row, so the figure wraps inside the pill (#669)', async () => {
@@ -239,7 +249,7 @@ describe('shared navigation and financial rows', () => {
         figure={{ text: 'Return −12.3%', label: 'Return minus 12.3 percent', direction: 'down' }}
       />,
     );
-    const glyph = screen.getByText('↘', { includeHiddenElements: true });
+    const glyph = screen.getByTestId('icon-arrow-down-right', { includeHiddenElements: true });
     expect(glyph.parent?.props.style).toMatchObject({
       maxWidth: '100%',
       flexShrink: 1,
@@ -258,7 +268,7 @@ describe('shared navigation and financial rows', () => {
     );
     const separator = screen.getByText('·', { includeHiddenElements: true });
     const figure = screen.getByLabelText('Return minus 12.3 percent');
-    const glyph = screen.getByText('↘', { includeHiddenElements: true });
+    const glyph = screen.getByTestId('icon-arrow-down-right', { includeHiddenElements: true });
     expect(separator.parent).toBe(figure.parent);
     expect(separator.parent).not.toBe(glyph.parent);
     expect(separator.parent?.props.style).toMatchObject({ flexDirection: 'row', flexShrink: 1 });
@@ -275,8 +285,7 @@ describe('shared navigation and financial rows', () => {
     );
     expect(screen.getByText('••••')).toBeTruthy();
     expect(screen.queryByText('Return −0.8%')).toBeNull();
-    const glyph = screen.getByText('→', { includeHiddenElements: true });
-    expect(glyph.props.style.color).toBe('#53627A');
+    expect(iconColor('arrow-right')).toBe('#53627A');
     jest.mocked(useAmountsHidden).mockReturnValue(false);
   });
 
