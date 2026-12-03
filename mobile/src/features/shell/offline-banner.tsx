@@ -1,7 +1,8 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useIntl } from 'react-intl';
 
-import { ThemedText } from '@/components/themed-text';
+import { Banner } from '@/components/shared';
+import { TypeScale } from '@/constants/theme';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -12,19 +13,16 @@ export function OfflineBanner() {
   const theme = useTheme();
   if (online) return null;
   return (
-    <View
-      accessible
-      accessibilityRole="alert"
-      style={[styles.banner, { backgroundColor: theme.warningBackground }]}
-    >
-      <ThemedText themeColor="onWarning" style={styles.label}>
-        {intl.formatMessage({ id: 'error.offline' })}
-      </ThemedText>
+    <View style={styles.frame}>
+      <Banner tone="warning" accessible accessibilityRole="alert">
+        <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>
+          {intl.formatMessage({ id: 'error.offline' })}
+        </Text>
+      </Banner>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { paddingVertical: 12, paddingHorizontal: 16 },
-  label: { fontSize: 14, lineHeight: 20 },
+  frame: { paddingHorizontal: 16, paddingTop: 8 },
 });

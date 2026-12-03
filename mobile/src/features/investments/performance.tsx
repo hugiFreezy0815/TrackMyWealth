@@ -68,7 +68,11 @@ export function PerformanceCard({
       <InfoText>{msg(intl, 'investments.performance.totalReturn')}</InfoText>
       <ReturnFigures data={data} currency={currency} />
       <CostBasisNotes data={data} />
-      <ActionButton label={msg(intl, 'investments.performance.open')} onPress={onOpen} />
+      <ActionButton
+        variant="secondary"
+        label={msg(intl, 'investments.performance.open')}
+        onPress={onOpen}
+      />
     </SectionCard>
   );
 }

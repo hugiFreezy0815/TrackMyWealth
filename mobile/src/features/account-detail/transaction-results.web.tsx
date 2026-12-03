@@ -2,7 +2,7 @@ import { useIntl } from 'react-intl';
 import { Fragment, memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useWindowDimensions } from 'react-native';
 
-import { Amount } from '@/components/shared';
+import { Amount, Icon, type IconName } from '@/components/shared';
 import { Fonts } from '@/constants/theme';
 import { layoutFor } from '@/features/shell/navigation';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
@@ -198,6 +198,7 @@ const TableRow = memo(function TableRow({
     borderBottom: `1px solid ${theme.borderDefault}`,
   };
   const view = presentTransaction(transaction, context, intl);
+  const categoryColor = view.uncategorized ? theme.statusWarning : theme.brandLink;
   const direction = hidden ? null : transactionDirection(transaction.amount);
   return (
     <tr className="account-transaction-row" onFocus={revealFocusedRow}>
@@ -206,7 +207,8 @@ const TableRow = memo(function TableRow({
         <span style={visuallyHidden}>{formatDate(transaction.bookingDate, intl.locale)}</span>
         {direction ? (
           <>
-            <span aria-hidden="true"> {direction.icon}</span>
+            {' '}
+            <InlineIcon name={direction.icon} color={theme.textSecondary} />
             <span style={visuallyHidden}> {intl.formatMessage({ id: direction.messageId })}</span>
           </>
         ) : null}
@@ -270,8 +272,7 @@ const TableRow = memo(function TableRow({
         ))}
         {view.warnings.map((warning) => (
           <div key={warning} style={{ color: theme.statusWarning }}>
-            <span aria-hidden="true">⚠ </span>
-            {warning}
+            <InlineIcon name="alert" color={theme.statusWarning} /> {warning}
           </div>
         ))}
       </td>
@@ -296,8 +297,8 @@ const TableRow = memo(function TableRow({
                 { category: view.categoryLabel },
               )}
             >
-              {view.uncategorized ? '⚠ ' : ''}
-              {view.categoryLabel} ⌄
+              {view.uncategorized ? <InlineIcon name="alert" color={categoryColor} /> : null}{' '}
+              {view.categoryLabel} <InlineIcon name="chevron-down" color={categoryColor} />
             </button>
           ) : (
             <span
@@ -305,7 +306,7 @@ const TableRow = memo(function TableRow({
                 color: view.uncategorized ? theme.statusWarning : theme.brandLink,
               }}
             >
-              {view.uncategorized ? '⚠ ' : ''}
+              {view.uncategorized ? <InlineIcon name="alert" color={categoryColor} /> : null}{' '}
               {view.categoryLabel}
             </span>
           )
@@ -348,13 +349,22 @@ const TableRow = memo(function TableRow({
               onActions(transaction);
             }}
           >
-            ⋯
+            <InlineIcon name="more" size={20} color={theme.textSecondary} />
           </button>
         ) : null}
       </td>
     </tr>
   );
 }, sameRow);
+
+/** An icon within a line of DOM text. */
+function InlineIcon({ name, color, size = 16 }: { name: IconName; color: string; size?: number }) {
+  return (
+    <span style={{ display: 'inline-flex', verticalAlign: 'text-bottom' }}>
+      <Icon name={name} size={size} color={color} />
+    </span>
+  );
+}
 
 const visuallyHidden = {
   position: 'absolute' as const,

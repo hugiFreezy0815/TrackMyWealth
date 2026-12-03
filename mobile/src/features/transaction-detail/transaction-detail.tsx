@@ -1,10 +1,10 @@
 import {
+  type ComponentRef,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentRef,
-  type ReactNode,
 } from 'react';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from 'react-intl';
@@ -37,6 +37,8 @@ import {
   KeyValueList,
   LoadingSkeleton,
   OfflineBanner,
+  IconText,
+  Icon,
 } from '@/components/shared';
 import { Fonts, Spacing, TypeScale, Radii } from '@/constants/theme';
 import { moveAccessibilityFocus } from '@/components/shared/accessibility-focus';
@@ -50,6 +52,7 @@ import {
 } from '@/features/account-detail/model';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { formatDate, formatDateTime } from '@/format/date';
+import { ScreenHeader } from '@/features/shell/screen-header';
 import { useTheme } from '@/hooks/use-theme';
 import {
   canChangeCategory,
@@ -64,6 +67,8 @@ export type TransactionDetailProps = {
   accountId: string;
   transactionId: string;
   onBack: () => void;
+  /** Beside the account (desktop): the screen's own header already has the eye control. */
+  inPanel?: boolean;
   onAccount?: (id: string) => void;
   onRelatedTransaction?: (id: string) => void;
 };
@@ -179,6 +184,7 @@ export function TransactionDetail({
   accountId,
   transactionId,
   onBack,
+  inPanel = false,
   onAccount,
   onRelatedTransaction,
 }: TransactionDetailProps) {
@@ -487,6 +493,32 @@ export function TransactionDetail({
     reloadCategoryReview();
   };
 
+  const header = (canGoBack = true) => (
+    <ScreenHeader
+      title={intl.formatMessage({ id: 'txn.heading' })}
+      back={
+        canGoBack ? { label: intl.formatMessage({ id: 'txn.back' }), onPress: onBack } : undefined
+      }
+      privacyToggle={!inPanel}
+    />
+  );
+  const notFound = (
+    <View style={{ gap: Spacing.three }}>
+      {header(false)}
+      <EmptyState
+        title={intl.formatMessage({ id: 'txn.notFound' })}
+        actionLabel={intl.formatMessage({ id: 'txn.back' })}
+        onAction={onBack}
+      />
+    </View>
+  );
+  const withHeader = (content: ReactNode) => (
+    <View style={{ gap: Spacing.three }}>
+      {header()}
+      {content}
+    </View>
+  );
+
   // Do not expose cached transaction amounts or merchant data after authorization fails.
   // Includes revalidation of both the transaction and its parent account.
   const accessFailure = [record.error, account.error].find(
@@ -495,46 +527,23 @@ export function TransactionDetail({
       (failure.status === 401 || failure.status === 403 || failure.status === 404),
   );
   if (accessFailure instanceof ApiError) {
-    return accessFailure.status === 404 ? (
-      <EmptyState
-        title={intl.formatMessage({ id: 'txn.notFound' })}
-        actionLabel={intl.formatMessage({ id: 'txn.back' })}
-        onAction={onBack}
-      />
-    ) : (
-      <ErrorBanner error={accessFailure} />
-    );
+    return accessFailure.status === 404
+      ? notFound
+      : withHeader(<ErrorBanner error={accessFailure} />);
   }
   if (record.isError && isTransactionMissing(record.error)) {
-    return (
-      <EmptyState
-        title={intl.formatMessage({ id: 'txn.notFound' })}
-        actionLabel={intl.formatMessage({ id: 'txn.back' })}
-        onAction={onBack}
-      />
-    );
+    return notFound;
   }
   if (error && isTransactionMissing(error)) {
-    return (
-      <EmptyState
-        title={intl.formatMessage({ id: 'txn.notFound' })}
-        actionLabel={intl.formatMessage({ id: 'txn.back' })}
-        onAction={onBack}
-      />
-    );
+    return notFound;
   }
-  if (!transaction && record.isPending) return <LoadingSkeleton count={6} height={24} />;
+  if (!transaction && record.isPending)
+    return withHeader(<LoadingSkeleton count={6} height={24} />);
   if (!transaction) {
-    const notFound = record.error instanceof ApiError && record.error.status === 404;
-    return notFound ? (
-      <EmptyState
-        title={intl.formatMessage({ id: 'txn.notFound' })}
-        actionLabel={intl.formatMessage({ id: 'txn.back' })}
-        onAction={onBack}
-      />
-    ) : (
-      <ErrorBanner error={record.error} onRetry={() => void record.refetch()} />
-    );
+    const missing = record.error instanceof ApiError && record.error.status === 404;
+    return missing
+      ? notFound
+      : withHeader(<ErrorBanner error={record.error} onRetry={() => void record.refetch()} />);
   }
   const accountCurrency = account.data?.nativeCurrency;
   const conversion =
@@ -559,6 +568,8 @@ export function TransactionDetail({
   const copyPurposeButton = purpose ? (
     <View style={{ alignSelf: 'flex-start' }}>
       <ActionButton
+        variant="secondary"
+        icon="copy"
         label={intl.formatMessage({ id: 'account.copyPurpose' })}
         onPress={() => void copyTransactionPurpose(purpose)}
       />
@@ -696,13 +707,7 @@ export function TransactionDetail({
 
   return (
     <View testID="transaction-detail" style={{ gap: Spacing.three }}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onBack}
-        style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' }}
-      >
-        <Text style={{ color: theme.brandLink }}>{intl.formatMessage({ id: 'txn.back' })}</Text>
-      </Pressable>
+      {header()}
       {!online ? (
         <OfflineBanner
           lastUpdated={
@@ -800,9 +805,9 @@ export function TransactionDetail({
           <DetailLabel>{intl.formatMessage({ id: 'txn.adjustment' })}</DetailLabel>
         ) : null}
         {transactionWarningTexts(transaction.warnings, intl).map((warning) => (
-          <Text key={warning} style={{ color: theme.statusWarning }}>
-            ⚠ {warning}
-          </Text>
+          <IconText key={warning} icon="alert" color={theme.statusWarning}>
+            {warning}
+          </IconText>
         ))}
       </View>
       <View
@@ -828,6 +833,7 @@ export function TransactionDetail({
         <KeyValueList items={rows} />
         {transaction.counterpartyAccountId && onAccount ? (
           <ActionButton
+            variant="secondary"
             label={intl.formatMessage({ id: 'txn.openAccount' })}
             onPress={() => onAccount(transaction.counterpartyAccountId!)}
           />
@@ -886,6 +892,7 @@ export function TransactionDetail({
                 ) : null}
                 {reviewVersion === null ? (
                   <ActionButton
+                    variant="secondary"
                     label={intl.formatMessage({ id: 'txn.picker.retryReview' })}
                     disabled={reviewLoading}
                     onPress={reloadCategoryReview}
@@ -910,6 +917,7 @@ export function TransactionDetail({
                   </Text>
                 ) : null}
                 <ActionButton
+                  variant="secondary"
                   label={intl.formatMessage({ id: 'txn.picker.discard' })}
                   onPress={() => {
                     setPendingReview(false);
@@ -923,6 +931,7 @@ export function TransactionDetail({
             ) : null}
             {changeable && transaction.categoryAssignedBy === 'USER' ? (
               <ActionButton
+                variant="secondary"
                 label={intl.formatMessage({ id: 'txn.resetCategory' })}
                 disabled={locked}
                 onPress={() => void resetCategory()}
@@ -934,11 +943,12 @@ export function TransactionDetail({
           accessibilityRole="button"
           aria-expanded={advanced}
           onPress={() => setAdvanced(!advanced)}
-          style={{ minHeight: 44, justifyContent: 'center' }}
+          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}
         >
           <Text style={{ color: theme.brandLink }}>
-            {intl.formatMessage({ id: 'txn.advanced' })} {advanced ? '▴' : '▾'}
+            {intl.formatMessage({ id: 'txn.advanced' })}
           </Text>
+          <Icon name={advanced ? 'chevron-up' : 'chevron-down'} size={16} color={theme.brandLink} />
         </Pressable>
         {advanced ? (
           <KeyValueList
@@ -1073,6 +1083,7 @@ export function TransactionDetail({
           })}
         {history.hasNextPage ? (
           <ActionButton
+            variant="secondary"
             label={intl.formatMessage({ id: 'txn.history.more' })}
             disabled={history.isFetchingNextPage}
             onPress={() => void history.fetchNextPage()}
@@ -1088,6 +1099,7 @@ export function TransactionDetail({
             {intl.formatMessage({ id: 'txn.correctionInfo' })}
           </Text>
           <ActionButton
+            variant="destructive"
             label={intl.formatMessage({ id: 'txn.delete' })}
             disabled={locked}
             onPress={() => setConfirmRemove(true)}
@@ -1141,6 +1153,7 @@ export function TransactionDetail({
           />
         ) : null}
         <ActionButton
+          variant="destructive"
           label={intl.formatMessage({ id: 'txn.confirmDelete' })}
           disabled={locked}
           onPress={() => void remove()}

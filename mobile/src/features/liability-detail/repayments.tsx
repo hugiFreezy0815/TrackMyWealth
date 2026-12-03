@@ -139,6 +139,7 @@ export function RepaymentsPanel({
       })}
       {showAll && !accessError && history.hasNextPage && !history.isFetchNextPageError ? (
         <ActionButton
+          variant="secondary"
           label={msg(intl, 'account.loadMore')}
           disabled={!online || history.isFetching || history.isPaused}
           onPress={() => void history.fetchNextPage({ cancelRefetch: false })}

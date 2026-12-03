@@ -6,6 +6,7 @@ import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { BottomSheet } from './feedback';
+import { Icon } from './icon';
 import { FieldMessages, TextField, type PickerOption } from './fields';
 
 /** Case- and accent-insensitive, so "zur" finds "Zürich" and "franken" finds "Franken". */
@@ -89,13 +90,7 @@ export function SelectField({
         >
           {shown}
         </Text>
-        <Text
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          style={{ ...TypeScale.bodyLarge, color: theme.textSecondary }}
-        >
-          ⌄
-        </Text>
+        <Icon name="chevron-down" color={theme.textSecondary} />
       </Pressable>
       <FieldMessages hint={hint} error={error} />
       <BottomSheet title={label} visible={open} onClose={close}>
@@ -132,16 +127,19 @@ export function SelectField({
                 }}
                 style={{
                   minHeight: 44,
-                  justifyContent: 'center',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: Spacing.two,
                   paddingHorizontal: Spacing.compact,
                   borderRadius: Radii.control,
                   backgroundColor: selected ? theme.brandSubtle : 'transparent',
                 }}
               >
-                <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>
+                <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary, flexShrink: 1 }}>
                   {item.label}
-                  {selected ? ' ✓' : ''}
                 </Text>
+                {selected ? <Icon name="check" size={18} color={theme.brandLink} /> : null}
               </Pressable>
             );
           }}

@@ -38,9 +38,12 @@ describe('member and administrator navigation', () => {
     expect(homeFor(true)).toBe('/reference-data');
   });
 
-  it('keeps portfolio detail in the Overview scope and Settings under More', () => {
+  it('keeps portfolio and account pages in the Overview scope and Settings under More', () => {
     expect(isCurrentRoute('/overview/a', '/overview')).toBe(true);
-    expect(isCurrentRoute('/accounts/a', '/overview')).toBe(false);
+    expect(isCurrentRoute('/accounts/a', '/overview')).toBe(true);
+    expect(isCurrentRoute('/accounts/a/transactions/b', '/overview')).toBe(true);
+    expect(isCurrentRoute('/portfolios/new', '/overview')).toBe(true);
+    expect(isCurrentRoute('/accounts/a', '/investments')).toBe(false);
     expect(isCurrentRoute('/settings', '/more')).toBe(true);
     expect(isCurrentRoute('/settings', '/settings')).toBe(true);
     expect(isCurrentRoute('/reference-data', '/overview')).toBe(false);

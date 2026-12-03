@@ -1,9 +1,9 @@
 import type { IntlShape } from 'react-intl';
 import { Text, View } from 'react-native';
 
-import { Amount, SectionCard } from '@/components/shared';
+import { Amount, SectionCard, Banner } from '@/components/shared';
 import { amountTexts } from '@/components/shared/amount';
-import { Spacing, TypeScale } from '@/constants/theme';
+import { TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { currencyAmount, hasNonZeroAmount, type CashFlow } from './overview-model';
 import { InfoText, msg } from './overview-text';
@@ -58,14 +58,14 @@ export function CashFlowCard({
         );
       })}
       {pending?.valueKnown && hasNonZeroAmount(pending.amount) ? (
-        <View style={{ padding: Spacing.compact, backgroundColor: theme.statusWarningSubtle }}>
+        <Banner tone="warning">
           <Text style={{ ...TypeScale.bodyMedium, color: theme.statusWarning }}>
             {msg(intl, 'overview.cashFlow.pendingReview', {
               amount: amountTexts(intl, { value: pending.amount, currency, masked: hidden })
                 .display,
             })}
           </Text>
-        </View>
+        </Banner>
       ) : null}
       {!data.complete ? <InfoText warning>{msg(intl, 'total.incomplete')}</InfoText> : null}
     </SectionCard>

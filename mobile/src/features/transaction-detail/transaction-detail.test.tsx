@@ -504,7 +504,7 @@ describe('S4 transaction detail', () => {
     expect(await screen.findByText(/Couldn't save the category/)).toBeTruthy();
     expect(setCategory).toHaveBeenCalledTimes(1);
     expect(refetch).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('✓ Food › Dining out')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Food › Dining out' })).toBeChecked();
   });
 
   it('does not retry a 428 with a placeholder response', async () => {
@@ -582,8 +582,8 @@ describe('S4 transaction detail', () => {
           </IntlProvider>
         </QueryClientProvider>,
       );
-      expect(screen.getByText(`⚠ ${known}`)).toBeTruthy();
-      expect(screen.getAllByText(`⚠ ${unknown}`)).toHaveLength(1);
+      expect(screen.getByText(`${known}`)).toBeTruthy();
+      expect(screen.getAllByText(`${unknown}`)).toHaveLength(1);
     },
   );
 
@@ -702,7 +702,7 @@ describe('S4 transaction detail', () => {
     await fireEvent.press(screen.getByRole('radio', { name: 'Food › Dining out' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save category' }));
     await waitFor(() => expect(screen.getByText(/Couldn't save the category/)).toBeTruthy());
-    expect(screen.getByText('✓ Food › Dining out')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Food › Dining out' })).toBeChecked();
     await fireEvent.press(screen.getByRole('button', { name: 'Save category' }));
     await waitFor(() => expect(setCategory).toHaveBeenCalledTimes(2));
   });
@@ -1080,7 +1080,7 @@ describe('S4 transaction detail', () => {
     expect(screen.getByRole('radio', { name: 'Food › Dining out' })).toBeTruthy();
     await act(async () => rejectSave?.(new Error('offline')));
     expect(await screen.findByText(/Couldn't save the category/)).toBeTruthy();
-    expect(screen.getByText('✓ Food › Dining out')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Food › Dining out' })).toBeChecked();
     await fireEvent.press(screen.getByRole('button', { name: 'Save category' }));
     await waitFor(() => expect(setCategory).toHaveBeenCalledTimes(2));
   });

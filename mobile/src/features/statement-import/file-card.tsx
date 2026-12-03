@@ -8,6 +8,9 @@ import {
   ErrorBanner,
   LoadingSkeleton,
   SectionCard,
+  Icon,
+  IconText,
+  type IconName,
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { AccountForm } from '@/features/add-flow/account-form';
@@ -28,13 +31,13 @@ import {
 import { useText } from './statement-text';
 import type { StatementImport } from './use-statement-import';
 
-const STATUS_MARK: Record<FileCardStatus, string> = {
-  READING: '…',
-  RECOGNISED: '✓',
-  HOLDINGS: '✓',
-  NEEDS_ACCOUNT: '⚠',
-  NEEDS_FORMAT: '⚠',
-  ERROR: '✕',
+const STATUS_ICON: Record<FileCardStatus, IconName | null> = {
+  READING: null,
+  RECOGNISED: 'check',
+  HOLDINGS: 'check',
+  NEEDS_ACCOUNT: 'alert',
+  NEEDS_FORMAT: 'alert',
+  ERROR: 'x',
 };
 
 function useStatusColor(status: FileCardStatus): string {
@@ -74,13 +77,7 @@ export function DropZone({ flow }: { flow: StatementImport }) {
         backgroundColor: hovering ? theme.brandSubtle : theme.bgSurface,
       }}
     >
-      <Text
-        importantForAccessibility="no"
-        accessibilityElementsHidden
-        style={{ ...TypeScale.headingMedium, color: theme.brandPrimary }}
-      >
-        ⇪
-      </Text>
+      <Icon name="upload" size={24} color={theme.brandPrimary} />
       <Text style={{ ...TypeScale.headingSmall, color: theme.textPrimary, textAlign: 'center' }}>
         {t('import.drop.title')}
       </Text>
@@ -147,10 +144,9 @@ export function PrivacyLine() {
   const t = useText();
   const theme = useTheme();
   return (
-    <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-      {'🔒 '}
+    <IconText icon="lock" color={theme.textSecondary} style={TypeScale.caption}>
       {t('import.privacy')}
-    </Text>
+    </IconText>
   );
 }
 
@@ -386,10 +382,17 @@ export function FileCard({ flow }: { flow: StatementImport }) {
           {subtitle ? (
             <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{subtitle}</Text>
           ) : null}
-          <Text
-            accessibilityLiveRegion="polite"
-            style={{ ...TypeScale.labelSmall, color }}
-          >{`${STATUS_MARK[status]} ${t(`import.card.status.${status}`)}`}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}>
+            {STATUS_ICON[status] ? (
+              <Icon name={STATUS_ICON[status]} size={14} color={color} />
+            ) : null}
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ ...TypeScale.labelSmall, color, flexShrink: 1 }}
+            >
+              {t(`import.card.status.${status}`)}
+            </Text>
+          </View>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           {status === 'READING' ? (

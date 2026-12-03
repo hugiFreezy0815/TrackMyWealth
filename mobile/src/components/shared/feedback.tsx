@@ -18,6 +18,9 @@ import { problemReaction, type ClientReaction, type ProblemReaction } from '@/ap
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { formatDate, formatDateTime } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
+
+import { Banner } from './banner';
+import { ActionButton } from './button';
 import { useEscapeKey } from './escape-key';
 
 export function EmptyState({
@@ -51,43 +54,6 @@ export function EmptyState({
   );
 }
 
-export function ActionButton({
-  label,
-  onPress,
-  disabled = false,
-  accessibilityHint,
-  minHeight = 44,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  accessibilityHint?: string;
-  minHeight?: number;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint={accessibilityHint}
-      aria-disabled={disabled}
-      disabled={disabled}
-      onPress={onPress}
-      style={{
-        minHeight,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderRadius: Radii.control,
-        paddingHorizontal: Spacing.three,
-        backgroundColor: theme.brandPrimary,
-        opacity: disabled ? 0.5 : 1,
-      }}
-    >
-      <Text style={{ ...TypeScale.labelMedium, fontWeight: '600', color: theme.textOnBrand }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
 /** Use the code's message when known, or its HTTP-status reaction for a newer code. */
 export function problemMessageKey(problem: Pick<ProblemReaction, 'code' | 'reaction'>): string {
   return problem.code ? `problem.${problem.code}` : `problem.reaction.${problem.reaction}`;
@@ -123,17 +89,7 @@ export function ErrorBanner({
   const showRetry =
     onRetry != null && (!reaction || !NO_RETRY_REACTIONS.includes(reaction.reaction));
   return (
-    <View
-      accessibilityRole="alert"
-      style={{
-        padding: Spacing.three,
-        borderRadius: Radii.control,
-        borderLeftWidth: 4,
-        borderLeftColor: theme.statusLoss,
-        backgroundColor: theme.statusLossSubtle,
-        gap: Spacing.two,
-      }}
-    >
+    <Banner tone="error" accessibilityRole="alert">
       <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>{text}</Text>
       {reaction?.correlationId ? (
         <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
@@ -141,9 +97,15 @@ export function ErrorBanner({
         </Text>
       ) : null}
       {showRetry ? (
-        <ActionButton onPress={onRetry} label={intl.formatMessage({ id: 'error.retry' })} />
+        <View style={{ alignSelf: 'flex-start' }}>
+          <ActionButton
+            variant="secondary"
+            onPress={onRetry}
+            label={intl.formatMessage({ id: 'error.retry' })}
+          />
+        </View>
       ) : null}
-    </View>
+    </Banner>
   );
 }
 export function OfflineBanner({
@@ -155,17 +117,7 @@ export function OfflineBanner({
   const theme = useTheme();
   const intl = useIntl();
   return (
-    <View
-      accessibilityRole="alert"
-      style={{
-        borderLeftColor: theme.statusWarning,
-        borderLeftWidth: 4,
-        padding: Spacing.compact,
-        backgroundColor: theme.statusWarningSubtle,
-        borderRadius: Radii.control,
-        gap: Spacing.one,
-      }}
-    >
+    <Banner tone="warning" accessibilityRole="alert">
       <Text style={{ ...TypeScale.labelMedium, fontWeight: '600', color: theme.textPrimary }}>
         {intl.formatMessage({ id: 'ui.offline' })}
       </Text>
@@ -184,7 +136,7 @@ export function OfflineBanner({
           )}
         </Text>
       ) : null}
-    </View>
+    </Banner>
   );
 }
 export function LoadingSkeleton({
@@ -382,7 +334,11 @@ export function ConflictDialog({
         {intl.formatMessage({ id: 'conflict.detail' })}
       </Text>
       <ActionButton label={intl.formatMessage({ id: 'conflict.review' })} onPress={onReview} />
-      <ActionButton label={intl.formatMessage({ id: 'conflict.discard' })} onPress={onDiscard} />
+      <ActionButton
+        variant="secondary"
+        label={intl.formatMessage({ id: 'conflict.discard' })}
+        onPress={onDiscard}
+      />
     </Dialog>
   );
 }

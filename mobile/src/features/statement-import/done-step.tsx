@@ -37,7 +37,11 @@ export function DoneStep({
         label={t('statement.done.showAccount')}
         onPress={() => onShowAccount(flow.accountId)}
       />
-      <ActionButton label={t('statement.done.again')} onPress={flow.startAgain} />
+      <ActionButton
+        variant="secondary"
+        label={t('statement.done.again')}
+        onPress={flow.startAgain}
+      />
     </SectionCard>
   );
 }

@@ -53,6 +53,7 @@ export function DepotPositions({
           />
           {collapsed ? (
             <ActionButton
+              variant="secondary"
               label={msg(intl, 'portfolio.positions.all', { count: sorted.length })}
               onPress={() => setExpanded(true)}
             />
@@ -63,7 +64,11 @@ export function DepotPositions({
         <>
           <InfoText>{msg(intl, 'investments.noPositions')}</InfoText>
           <InfoText>{msg(intl, 'investments.holdingsUnavailable')}</InfoText>
-          <ActionButton label={msg(intl, 'investments.openAccount')} onPress={onAccount} />
+          <ActionButton
+            variant="secondary"
+            label={msg(intl, 'investments.openAccount')}
+            onPress={onAccount}
+          />
         </>
       ) : null}
     </SectionCard>

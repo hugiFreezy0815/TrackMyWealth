@@ -1,9 +1,11 @@
+import type { IconName } from '@/components/shared/icon-paths';
+
 export type Layout = 'phone' | 'tablet' | 'desktop';
 
 export type NavigationItem = {
   href: '/overview' | '/investments' | '/more' | '/settings' | '/reference-data';
   labelKey: 'nav.overview' | 'nav.investments' | 'nav.more' | 'nav.settings' | 'nav.referenceData';
-  icon: string;
+  icon: IconName;
 };
 
 /** CSS viewport breakpoints from the IA §3, never the platform: phone <600, tablet <1024. */
@@ -13,18 +15,18 @@ export function layoutFor(width: number): Layout {
   return 'phone';
 }
 
-const OVERVIEW: NavigationItem = { href: '/overview', labelKey: 'nav.overview', icon: '◉' };
+const OVERVIEW: NavigationItem = { href: '/overview', labelKey: 'nav.overview', icon: 'home' };
 const INVESTMENTS: NavigationItem = {
   href: '/investments',
   labelKey: 'nav.investments',
-  icon: '↗',
+  icon: 'pie-chart',
 };
-const MORE: NavigationItem = { href: '/more', labelKey: 'nav.more', icon: '☰' };
-const SETTINGS: NavigationItem = { href: '/settings', labelKey: 'nav.settings', icon: '⚙' };
+const MORE: NavigationItem = { href: '/more', labelKey: 'nav.more', icon: 'more' };
+const SETTINGS: NavigationItem = { href: '/settings', labelKey: 'nav.settings', icon: 'settings' };
 const REFERENCE_DATA: NavigationItem = {
   href: '/reference-data',
   labelKey: 'nav.referenceData',
-  icon: '▤',
+  icon: 'layers',
 };
 
 /**
@@ -44,8 +46,8 @@ export function homeFor(administrator: boolean): '/overview' | '/reference-data'
 
 export function isCurrentRoute(pathname: string, href: NavigationItem['href']): boolean {
   if (pathname === href) return true;
-  // Portfolio tabs share the Overview destination (S2 lives inside S1's tab strip).
-  if (href === '/overview') return pathname.startsWith('/overview/');
+  // Portfolio tabs, accounts and transactions all open from Overview (M25r).
+  if (href === '/overview') return /^\/(overview|accounts|portfolios)\//.test(pathname);
   // Settings is reached from More on phone and tablet.
   if (href === '/more') return pathname === '/settings';
   return false;

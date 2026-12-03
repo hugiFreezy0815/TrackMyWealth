@@ -29,6 +29,7 @@ jest.mock('react-native-svg', () => ({
   default: 'Svg',
   Line: 'Line',
   Circle: 'Circle',
+  Path: 'Path',
 }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
@@ -918,7 +919,9 @@ describe('S3 account detail updates (#690)', () => {
       await renderDetail();
       expect(await screen.findByRole('button', { name: /Shop 000.*hidden/i })).toBeTruthy();
       expect(screen.queryByRole('button', { name: /Shop 000.*Outgoing/ })).toBeNull();
-      expect(screen.queryByText('↗')).toBeNull();
+      expect(
+        screen.queryByTestId('icon-arrow-up-right', { includeHiddenElements: true }),
+      ).toBeNull();
     } finally {
       jest.mocked(useAmountsHidden).mockReturnValue(false);
     }
@@ -1793,8 +1796,9 @@ describe('S3 account detail acceptance checks (#494)', () => {
     await renderDetail();
 
     expect(await screen.findByTestId('account-reconciliation')).toHaveTextContent(
-      /^⚠ Differs from the statement of 30 Sep 2026 by .*12\.50/,
+      /^Differs from the statement of 30 Sep 2026 by .*12\.50/,
     );
+    expect(screen.getByTestId('icon-alert', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('clears the opening date via If-Match, preserves other fields, and invalidates both histories', async () => {

@@ -2,7 +2,14 @@ import { useId } from 'react';
 import { useIntl, type IntlShape } from 'react-intl';
 import { Platform, Pressable, Text, View } from 'react-native';
 
-import { Amount, Figure, ValueStatusBadge, amountTexts, isValueKnown } from '@/components/shared';
+import {
+  Amount,
+  Figure,
+  ValueStatusBadge,
+  amountTexts,
+  isValueKnown,
+  IconText,
+} from '@/components/shared';
 import { linkKeyProps } from '@/components/shared/link-key';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { isNegativeAmount } from '@/features/overview/overview-model';
@@ -252,9 +259,9 @@ export function PortfolioAccountRow({
       >
         <ValueStatusBadge status={account.valueStatus} valueSourceDate={account.valueSourceDate} />
         {account.reconciliationStatus === 'RECONCILED' ? (
-          <Text style={{ ...TypeScale.caption, color: theme.statusGain }}>
+          <IconText icon="check" size={14} color={theme.statusGain} style={TypeScale.caption}>
             {msg(intl, 'portfolio.reconciled')}
-          </Text>
+          </IconText>
         ) : null}
         {section.section === 'CARDS' && account.dueDate ? (
           <DueChip dueDate={account.dueDate} />

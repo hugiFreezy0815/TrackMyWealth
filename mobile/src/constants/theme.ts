@@ -136,6 +136,9 @@ export const TypeScale = {
   numberMedium: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
 } as const;
 
+/** Smallest touch target: 44 pt on iOS and web, 48 dp on Android (docs/ux/04-platform-guidelines.md). */
+export const TouchTarget = Platform.OS === 'android' ? 48 : 44;
+
 export const Radii = { control: 10, card: 16, hero: 24, pill: 999 } as const;
 export const Layout = {
   phoneMax: 599,

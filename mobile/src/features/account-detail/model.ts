@@ -168,8 +168,8 @@ export function groupedTransactions(
 export function transactionDirection(amount: Transaction['amount']) {
   if (!isPlainDecimal(amount) || !/[1-9]/.test(amount)) return null;
   return amount.startsWith('-')
-    ? { icon: '↗', messageId: 'account.outgoing' }
-    : { icon: '↙', messageId: 'account.incoming' };
+    ? ({ icon: 'arrow-up-right', messageId: 'account.outgoing' } as const)
+    : ({ icon: 'arrow-down-left', messageId: 'account.incoming' } as const);
 }
 
 export function transactionPurpose(transaction: Transaction): string | null {
@@ -203,15 +203,15 @@ export type ReconciliationLine = {
   /** ICU message with `{date}` and, where it applies, `{amount}`. */
   messageId: string;
   tone: 'success' | 'warning' | 'neutral';
-  /** A visible symbol next to the text, so the state never relies on colour alone. */
-  icon: '✓' | '⚠' | null;
+  /** A visible icon next to the text, so the state never relies on colour alone. */
+  icon: 'check' | 'alert' | null;
   date: string | null;
   difference: { value: string; currency: string } | null;
 };
 
 const RECONCILIATION_LINES = {
-  RECONCILED: { messageId: 'account.reconciled', tone: 'success', icon: '✓' },
-  OPEN_DIFFERENCE: { messageId: 'account.difference', tone: 'warning', icon: '⚠' },
+  RECONCILED: { messageId: 'account.reconciled', tone: 'success', icon: 'check' },
+  OPEN_DIFFERENCE: { messageId: 'account.difference', tone: 'warning', icon: 'alert' },
   DISMISSED_DIFFERENCE: { messageId: 'account.dismissedDifference', tone: 'neutral', icon: null },
   NEVER: { messageId: 'account.neverReconciled', tone: 'neutral', icon: null },
   NO_OPENING_BALANCE: { messageId: 'account.noOpening', tone: 'neutral', icon: null },

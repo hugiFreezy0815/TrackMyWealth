@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, Text } from 'react-native';
 
+import { Icon } from '@/components/shared';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -35,12 +36,17 @@ export function CategoryOptions({
           disabled={disabled}
           onPress={() => onSelect(choice.id)}
           accessibilityLabel={choice.label}
-          style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.two }}
+          style={{
+            minHeight: 44,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: Spacing.two,
+            paddingHorizontal: Spacing.two,
+          }}
         >
-          <Text style={{ color: theme.textPrimary }}>
-            {selected === choice.id ? '✓ ' : ''}
-            {choice.label}
-          </Text>
+          <Text style={{ color: theme.textPrimary, flexShrink: 1 }}>{choice.label}</Text>
+          {selected === choice.id ? <Icon name="check" color={theme.brandLink} /> : null}
         </Pressable>
       ))}
     </ScrollView>

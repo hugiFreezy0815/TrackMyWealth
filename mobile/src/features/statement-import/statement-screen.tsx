@@ -78,6 +78,7 @@ export function StatementImportScreen({
         <SectionCard title={t('statement.holdings.title')}>
           <Text style={{ color: theme.textPrimary }}>{t('statement.holdings.soon')}</Text>
           <ActionButton
+            variant="destructive"
             label={t('statement.discard')}
             disabled={!flow.online || flow.busy}
             onPress={flow.askDiscard}
@@ -193,11 +194,16 @@ export function StatementImportScreen({
       {unknown || unknownRow ? <ErrorBanner message={t('statement.updateRequired')} /> : null}
       {content}
       {!flow.routed && flow.accountId && !batch && !flow.uploading ? (
-        <ActionButton label={t('statement.open.continue')} onPress={flow.toggleOpenBatches} />
+        <ActionButton
+          variant="secondary"
+          label={t('statement.open.continue')}
+          onPress={flow.toggleOpenBatches}
+        />
       ) : null}
       {flow.showOpen && flow.accountId ? <OpenBatches flow={flow} /> : null}
       {!isDone ? (
         <ActionButton
+          variant="secondary"
           label={t('statement.cancel')}
           disabled={flow.busy}
           onPress={batch ? flow.askDiscard : onExit}
@@ -210,6 +216,7 @@ export function StatementImportScreen({
       >
         <Text style={{ color: theme.textPrimary }}>{t('statement.cancel.confirmBody')}</Text>
         <ActionButton
+          variant="destructive"
           label={t('statement.discard')}
           disabled={!flow.online || flow.busy}
           onPress={() => void flow.discard()}

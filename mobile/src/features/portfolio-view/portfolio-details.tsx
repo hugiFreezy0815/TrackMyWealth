@@ -74,7 +74,12 @@ export function DataSourceCard({
             })
           : msg(intl, 'portfolio.source.none')}
       </Text>
-      <ActionButton label={msg(intl, 'portfolio.import')} onPress={onImport} disabled={!online} />
+      <ActionButton
+        variant="secondary"
+        label={msg(intl, 'portfolio.import')}
+        onPress={onImport}
+        disabled={!online}
+      />
     </SectionCard>
   );
 }

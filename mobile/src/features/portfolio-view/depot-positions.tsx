@@ -40,6 +40,7 @@ export function DepotPositions({
       />
       {all.length > INLINE_POSITIONS ? (
         <ActionButton
+          variant="secondary"
           label={msg(intl, 'portfolio.positions.all', { count: all.length })}
           onPress={open}
         />

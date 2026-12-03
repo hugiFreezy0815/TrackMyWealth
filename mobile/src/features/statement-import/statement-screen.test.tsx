@@ -121,6 +121,9 @@ jest.mock('@/components/shared', () => {
   return {
     SectionCard: ({ title, children }: { title: string; children: React.ReactNode }) =>
       React.createElement(View, {}, React.createElement(Text, {}, title), children),
+    Icon: () => null,
+    IconText: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(Text, {}, children),
     ActionButton: ({
       label,
       disabled,
@@ -651,7 +654,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
 
-    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(await screen.findByText('Recognised')).toBeTruthy();
     expect(screen.getByText('DKB · DKB account')).toBeTruthy();
     expect(screen.queryByRole('radio')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
@@ -681,7 +684,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
 
-    expect(await screen.findByText('⚠ Needs account')).toBeTruthy();
+    expect(await screen.findByText('Needs account')).toBeTruthy();
     expect(screen.getByText('Several of your accounts may fit')).toBeTruthy();
     expect(screen.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual([
       'DKB · Visa · •••• 5512',
@@ -689,7 +692,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     ]);
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Visa partner · •••• 5512' }));
 
-    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(await screen.findByText('Recognised')).toBeTruthy();
     const uploads = fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports');
     expect(uploads.map((call) => call.options.params)).toEqual([{ accountId: 'a-2' }]);
     await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
@@ -727,7 +730,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Add account in p-1' }));
 
-    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(await screen.findByText('Recognised')).toBeTruthy();
     const uploads = fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports');
     expect(uploads.map((call) => call.options.params)).toEqual([{ accountId: 'a-new' }]);
   });
@@ -770,12 +773,12 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
 
-    expect(await screen.findByText('⚠ Needs format')).toBeTruthy();
+    expect(await screen.findByText('Needs format')).toBeTruthy();
     expect(screen.getByText('Format not recognised')).toBeTruthy();
     await fireEvent.press(screen.getByRole('radio', { name: 'Bank B CSV · PARTIAL' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Read file' }));
 
-    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(await screen.findByText('Recognised')).toBeTruthy();
     const routes = fake.callsOf('upload', '/api/v1/imports');
     expect(routes.map((call) => call.options.query)).toEqual([undefined, { templateId: 't-b' }]);
   });
@@ -821,7 +824,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
 
-    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(await screen.findByText('Recognised')).toBeTruthy();
     expect(fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports')).toEqual([]);
   });
 
@@ -831,7 +834,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
 
-    expect(await screen.findByText('✕ Error')).toBeTruthy();
+    expect(await screen.findByText('Error')).toBeTruthy();
     expect(screen.getByText(en['statement.error.IMPORT_PDF_NO_TEXT'])).toBeTruthy();
     // The copy stays while the card shows the file; Remove deletes it.
     expect(deletePickedCopy).not.toHaveBeenCalled();
@@ -881,7 +884,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
 
-    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(await screen.findByText('Recognised')).toBeTruthy();
     expect(fake.callsOf('get', '/api/v1/accounts/{accountId}/imports/{batchId}')).toEqual([]);
   });
 
@@ -937,11 +940,11 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Read file' }));
     await waitFor(() => expect(fake.callsOf('upload', '/api/v1/imports')).toHaveLength(2));
     expect(await screen.findByText(en['statement.error.IMPORT_FILE_MALFORMED'])).toBeTruthy();
-    expect(screen.getByText('⚠ Needs format')).toBeTruthy();
+    expect(screen.getByText('Needs format')).toBeTruthy();
     expect(deletePickedCopy).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Read file' }));
-    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(await screen.findByText('Recognised')).toBeTruthy();
     expect(fake.callsOf('upload', '/api/v1/imports')).toHaveLength(3);
   });
 
@@ -958,13 +961,13 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     ];
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
-    await screen.findByText('⚠ Needs format');
+    await screen.findByText('Needs format');
     fake.hangUploads = true;
     await fireEvent.press(screen.getByRole('button', { name: 'Read file' }));
-    expect(await screen.findByText('… Reading')).toBeTruthy();
+    expect(await screen.findByText('Reading')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Cancel upload' }));
 
-    expect(await screen.findByText('⚠ Needs format')).toBeTruthy();
+    expect(await screen.findByText('Needs format')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Read file' })).toBeTruthy();
   });
 
@@ -981,7 +984,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Cancel upload' }));
 
     // The batch is already discarded; the file waits for an account instead of being dropped.
-    expect(await screen.findByText('⚠ Needs account')).toBeTruthy();
+    expect(await screen.findByText('Needs account')).toBeTruthy();
     expect(screen.getByText('synthetic-dkb.csv')).toBeTruthy();
     // Not "Account not recognised": the bank was known, the member cancelled (PO 2026-12-02).
     expect(screen.getByText('Choose the account')).toBeTruthy();
@@ -990,7 +993,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     fake.hangUploads = false;
     await fireEvent.press(screen.getByRole('button', { name: en['import.card.existingAccount'] }));
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
-    expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+    expect(await screen.findByText('Recognised')).toBeTruthy();
   });
 
   it('reads the new batch with the format chosen before the account was known', async () => {
@@ -1067,7 +1070,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(await screen.findByRole('radio', { name: 'DKB · Giro · •••• 5512' }));
 
     if (mode === 'IGNORED') {
-      expect(await screen.findByText('✓ Recognised')).toBeTruthy();
+      expect(await screen.findByText('Recognised')).toBeTruthy();
       expect(fake.callsOf('post', parsePath)).toEqual([]);
     } else {
       // The conflict reloads the new batch on its own account and opens the dialog.

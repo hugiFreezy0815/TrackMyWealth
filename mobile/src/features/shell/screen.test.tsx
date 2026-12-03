@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text, useWindowDimensions } from 'react-native';
 
 import { withIntl } from '@/i18n/test-utils';
@@ -15,8 +15,8 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: jest.fn(),
 }));
 
-function viewport(width: number) {
-  jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 900, scale: 2, fontScale: 1 });
+function viewport(width: number, fontScale = 1) {
+  jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 900, scale: 2, fontScale });
 }
 
 const renderScreen = (props: Partial<Parameters<typeof ShellScreen>[0]> = {}) =>
@@ -52,6 +52,23 @@ describe('ShellScreen', () => {
     expect(screen.queryByTestId('shell-detail-panel')).toBeNull();
   });
 
+  it('puts the header buttons below the title only when its longest word does not fit', async () => {
+    const layout = (id: string, width: number) =>
+      fireEvent(screen.getByTestId(id), 'layout', { nativeEvent: { layout: { width } } });
+    for (const [title, fontScale, flexDirection] of [
+      ['Overview', 1, 'row'],
+      ['Gemeinschaftskontoverwaltung', 1, 'column'],
+      ['Investments', 2, 'column'],
+    ] as const) {
+      viewport(390, fontScale);
+      const view = await renderScreen({ title });
+      await layout('screen-header', 358);
+      await layout('screen-header-actions', 96);
+      expect(screen.getByTestId('screen-header')).toHaveStyle({ flexDirection });
+      await view.unmount();
+    }
+  });
+
   it('puts global actions beside the eye in the header (#702)', async () => {
     viewport(390);
     await renderScreen({ actions: <Text>Import</Text> });
@@ -63,7 +80,7 @@ describe('ShellScreen', () => {
     viewport(390);
     await renderScreen();
     expect(screen.getByRole('switch', { name: 'Hide amounts' })).toBeTruthy();
-    expect(screen.getByRole('heading')).toHaveTextContent('Overview');
+    expect(screen.getByRole('header')).toHaveTextContent('Overview');
 
     await renderScreen({ privacyToggle: false });
     expect(screen.queryByRole('switch', { name: 'Hide amounts' })).toBeNull();

@@ -33,8 +33,13 @@ export function OpenBatches({ flow }: { flow: StatementImport }) {
           <Text style={{ color: theme.textSecondary }}>
             {formatDateTime(item.uploadedAt, intl.locale)}
           </Text>
-          <ActionButton label={t('statement.open.resume')} onPress={() => flow.resume(item)} />
           <ActionButton
+            variant="secondary"
+            label={t('statement.open.resume')}
+            onPress={() => flow.resume(item)}
+          />
+          <ActionButton
+            variant="destructive"
             label={t('statement.discard')}
             disabled={!flow.online || flow.busy}
             onPress={() => flow.discardOpen(item)}

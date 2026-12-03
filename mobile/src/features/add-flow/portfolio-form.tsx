@@ -12,6 +12,7 @@ import {
   SelectField,
   TextField,
   moveAccessibilityFocus,
+  Icon,
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useOnline } from '@/hooks/use-online';
@@ -232,6 +233,7 @@ export function PortfolioForm({
         ))}
         {list.hasNextPage ? (
           <ActionButton
+            variant="secondary"
             label={msg('addPortfolio.loadMore')}
             onPress={() => void list.fetchNextPage()}
             disabled={list.isFetchingNextPage}
@@ -242,12 +244,12 @@ export function PortfolioForm({
           accessibilityLabel={msg('addPortfolio.createOwn')}
           aria-checked={own}
           onPress={chooseOwn}
-          style={{ minHeight: 44, justifyContent: 'center' }}
+          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}
         >
-          <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
+          <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink, flexShrink: 1 }}>
             {msg('addPortfolio.createOwn')}
-            {own ? ' ✓' : ''}
           </Text>
+          {own ? <Icon name="check" size={18} color={theme.brandLink} /> : null}
         </Pressable>
       </View>
       {selected || own ? (
@@ -396,13 +398,7 @@ function CatalogueRow({
         </Text>
         <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{details}</Text>
       </View>
-      <Text
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-        style={{ color: theme.brandLink }}
-      >
-        {active ? '✓' : '›'}
-      </Text>
+      <Icon name={active ? 'check' : 'chevron-right'} color={theme.brandLink} />
     </Pressable>
   );
 }

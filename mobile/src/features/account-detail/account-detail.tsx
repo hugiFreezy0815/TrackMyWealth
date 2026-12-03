@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useIntl } from 'react-intl';
 import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
@@ -36,6 +44,9 @@ import {
   OfflineBanner,
   ValueStatusBadge,
   localDateToIso,
+  Banner,
+  Icon,
+  IconButton,
 } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
@@ -46,6 +57,7 @@ import { PositionView } from '@/features/portfolio-view/position-view';
 import { useSavingsPocketLink } from '@/features/savings-pocket/link-pocket';
 import { showToast } from '@/features/shell/toast';
 import { useOnline } from '@/hooks/use-online';
+import { ScreenHeader } from '@/features/shell/screen-header';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
@@ -80,6 +92,8 @@ export type AccountDetailProps = {
   accountId: string;
   onBack: () => void;
   initialTab?: 'positions' | 'activity';
+  /** The screen heading, where focus returns when the row it came from is gone. */
+  titleRef?: RefObject<ComponentRef<typeof Text> | null>;
   onTransaction?: (id: string) => void;
   onRepaymentTransaction?: OpenRepaymentTransaction;
   liabilityInAside?: boolean;
@@ -124,6 +138,7 @@ export function useAccountRefresh() {
 }
 
 export function AccountDetail({
+  titleRef,
   accountId,
   onBack,
   onTransaction,
@@ -216,7 +231,8 @@ export function AccountDetail({
   const actionRow =
     readableTransactions && actionRowId ? records.find((row) => row.id === actionRowId) : undefined;
   const recordIds = records.map((record) => record.id);
-  const headingRef = useRef<ComponentRef<typeof Text>>(null);
+  const ownHeadingRef = useRef<ComponentRef<typeof Text>>(null);
+  const headingRef = titleRef ?? ownHeadingRef;
   const rowFocus = useRowFocus(recordIds, !transactions.isFetching, headingRef);
   const total = transactions.data?.pages[0]?.page.totalElements ?? 0;
   const countValue = count.data ?? 0;
@@ -397,42 +413,44 @@ export function AccountDetail({
     }, queryKeys.account(accountId));
   }
 
+  const back = { label: intl.formatMessage({ id: 'account.back' }), onPress: onBack };
+  /** Until the account's name is known, the header names the screen. */
+  const withHeader = (content: ReactNode, canGoBack = true) => (
+    <View style={{ gap: Spacing.three }}>
+      <ScreenHeader
+        title={intl.formatMessage({ id: 'account.heading' })}
+        titleRef={headingRef}
+        back={canGoBack ? back : undefined}
+      />
+      {content}
+    </View>
+  );
+
   if (account.isError && isAccessFailure(account.error)) {
     // This guard takes precedence even when TanStack Query retains a cached account summary.
     // Never present cached identity, balances, positions or transactions after 401/403/404.
-    return isNotFound(account.error) ? (
-      <EmptyState
-        title={intl.formatMessage({ id: 'account.notFound' })}
-        actionLabel={intl.formatMessage({ id: 'account.back' })}
-        onAction={onBack}
-      />
-    ) : (
-      <ErrorBanner error={account.error} />
-    );
+    return isNotFound(account.error)
+      ? withHeader(
+          <EmptyState
+            title={intl.formatMessage({ id: 'account.notFound' })}
+            actionLabel={intl.formatMessage({ id: 'account.back' })}
+            onAction={onBack}
+          />,
+          false,
+        )
+      : withHeader(<ErrorBanner error={account.error} />);
   }
-  if (account.isPending && !summary) return <LoadingSkeleton count={8} height={24} />;
+  if (account.isPending && !summary) {
+    return withHeader(<LoadingSkeleton count={8} height={24} />);
+  }
   if (account.isError && !summary) {
     // Render only the bounded S1/S2 list item already owned by this signed-in session.
     // No synthetic account capabilities or reconciliation are invented for the fallback.
     if (cachedValue && isRecoverableAccountFailure(account.error)) {
       return (
         <View testID="account-cached-fallback" style={{ gap: Spacing.three }}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onBack}
-            style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
-          >
-            <Text style={{ color: theme.brandLink }}>
-              {intl.formatMessage({ id: 'account.back' })}
-            </Text>
-          </Pressable>
+          <ScreenHeader title={cachedValue.name} titleRef={headingRef} back={back} />
           <ErrorBanner error={account.error} onRetry={() => void account.refetch()} />
-          <Text
-            accessibilityRole="header"
-            style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
-          >
-            {cachedValue.name}
-          </Text>
           <Amount
             value={cachedValue.balance}
             currency={cachedValue.currency}
@@ -453,7 +471,7 @@ export function AccountDetail({
         </View>
       );
     }
-    return <ErrorBanner error={account.error} onRetry={() => void account.refetch()} />;
+    return withHeader(<ErrorBanner error={account.error} onRetry={() => void account.refetch()} />);
   }
   if (!summary) return null;
 
@@ -519,16 +537,26 @@ export function AccountDetail({
   // virtualized scroll owner (SectionList) rather than nesting a list in ShellScreen's ScrollView.
   const accountHeader = (
     <View style={{ gap: Spacing.three }}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={onBack}
-        style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' }}
-      >
-        <Text style={{ color: theme.brandLink }}>
-          <Text aria-hidden>‹ </Text>
-          {intl.formatMessage({ id: 'account.back' })}
-        </Text>
-      </Pressable>
+      <ScreenHeader
+        title={summary.name}
+        titleRef={headingRef}
+        context={intl.formatMessage(
+          { id: maskedIdentifier ? 'account.contextMasked' : 'account.context' },
+          {
+            portfolio: value?.portfolioName ?? '–',
+            type: accountTypeLabel(summary.accountType, intl),
+            identifier: maskedIdentifier ?? '',
+          },
+        )}
+        back={back}
+        actions={
+          <IconButton
+            icon="more"
+            label={intl.formatMessage({ id: 'account.actions' })}
+            onPress={() => setDialog('actions')}
+          />
+        }
+      />
       {!online ? (
         <OfflineBanner
           lastUpdated={
@@ -550,43 +578,6 @@ export function AccountDetail({
       {writeError && dialog !== 'openingDate' ? (
         <ErrorBanner error={writeError} onRetry={() => retryWrite.current?.()} />
       ) : null}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: Spacing.two,
-        }}
-      >
-        <View style={{ flex: 1 }}>
-          <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-            {intl.formatMessage(
-              { id: maskedIdentifier ? 'account.contextMasked' : 'account.context' },
-              {
-                portfolio: value?.portfolioName ?? '–',
-                type: accountTypeLabel(summary.accountType, intl),
-                identifier: maskedIdentifier ?? '',
-              },
-            )}
-          </Text>
-          <Text
-            ref={headingRef}
-            accessibilityRole="header"
-            tabIndex={-1}
-            style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
-          >
-            {summary.name}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={intl.formatMessage({ id: 'account.actions' })}
-          onPress={() => setDialog('actions')}
-          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <Text style={{ color: theme.textPrimary, fontSize: 24 }}>⋯</Text>
-        </Pressable>
-      </View>
       <AccountHeaderCard
         summary={summary}
         value={value}
@@ -676,33 +667,36 @@ export function AccountDetail({
               testID="account-needs-category"
               accessibilityRole="button"
               onPress={() => changeActivityView(true, sort)}
-              style={{
-                padding: Spacing.two,
-                backgroundColor: theme.statusWarningSubtle,
-                minHeight: 44,
-                gap: Spacing.one,
-              }}
             >
-              <Text style={{ color: theme.statusWarning }}>
-                ⚠ {intl.formatMessage({ id: 'account.needsCategory' }, { count: countValue })}
-              </Text>
-              <Text style={{ color: theme.textSecondary }}>
-                {intl.formatMessage({ id: 'account.needsCategoryNote' })}
-              </Text>
-              <Text style={{ color: theme.brandLink }}>
-                {intl.formatMessage({ id: 'account.review' })}
-              </Text>
+              <Banner tone="warning">
+                <Text style={{ color: theme.statusWarning }}>
+                  {intl.formatMessage({ id: 'account.needsCategory' }, { count: countValue })}
+                </Text>
+                <Text style={{ color: theme.textSecondary }}>
+                  {intl.formatMessage({ id: 'account.needsCategoryNote' })}
+                </Text>
+                <Text style={{ color: theme.brandLink }}>
+                  {intl.formatMessage({ id: 'account.review' })}
+                </Text>
+              </Banner>
             </Pressable>
           ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityHint={intl.formatMessage({ id: 'account.sort' })}
             onPress={() => setDialog('sort')}
-            style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
+            style={{
+              minHeight: 44,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: Spacing.one,
+              alignSelf: 'flex-start',
+            }}
           >
             <Text style={{ color: theme.brandLink }}>
-              {intl.formatMessage({ id: sortMessageId(sort) })} ⌄
+              {intl.formatMessage({ id: sortMessageId(sort) })}
             </Text>
+            <Icon name="chevron-down" size={16} color={theme.brandLink} />
           </Pressable>
           {inlineError(count.error) ? (
             <ErrorBanner error={count.error} onRetry={() => void count.refetch()} />
@@ -759,6 +753,7 @@ export function AccountDetail({
       ) : null}
       {transactions.hasNextPage && !transactions.isFetchNextPageError ? (
         <ActionButton
+          variant="secondary"
           disabled={!canFetchNextPage}
           label={intl.formatMessage({ id: 'account.loadMore' })}
           onPress={() => {

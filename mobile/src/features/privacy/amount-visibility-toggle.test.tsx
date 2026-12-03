@@ -37,7 +37,7 @@ describe('eye control (FR-CLI-005)', () => {
     expect(screen.getAllByText('••••')).toHaveLength(2);
     expect(screen.getAllByLabelText('hidden')).toHaveLength(2);
     expect(screen.queryByText(/1'234/)).toBeNull();
-    expect(screen.getByText('Show amounts')).toBeTruthy();
+    expect(screen.getByTestId('icon-eye-off', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('shows the amounts again when turned off', async () => {

@@ -1,5 +1,4 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useIntl } from 'react-intl';
 
 import {
   AccountDetailLayout,
@@ -27,7 +26,6 @@ export default function TransactionDetailRoute() {
       : undefined;
   const parentAccountId = repaymentOrigin ?? accountId;
   const router = useRouter();
-  const intl = useIntl();
   const identity = useIdentity();
   const desktop = useDesktopAccountLayout();
   const parent = () => {
@@ -66,7 +64,7 @@ export default function TransactionDetailRoute() {
     );
   }
   return (
-    <ShellScreen title={intl.formatMessage({ id: 'txn.heading' })}>
+    <ShellScreen>
       <TransactionDetail
         key={JSON.stringify([accountId, transactionId])}
         accountId={accountId}

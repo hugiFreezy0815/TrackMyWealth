@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { IntlShape } from 'react-intl';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text } from 'react-native';
 
-import { Dialog } from '@/components/shared';
-import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { Dialog, Banner } from '@/components/shared';
+import { TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Account } from './overview-model';
 import { msg } from './overview-text';
@@ -30,16 +30,7 @@ export function DataStatusBanner({
   };
   const link = { ...TypeScale.labelMedium, color: theme.brandLink };
   return (
-    <View
-      accessibilityRole="alert"
-      style={{
-        borderLeftWidth: 4,
-        borderLeftColor: theme.statusWarning,
-        borderRadius: Radii.control,
-        backgroundColor: theme.statusWarningSubtle,
-        padding: Spacing.compact,
-      }}
-    >
+    <Banner tone="warning" accessibilityRole="alert">
       <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>
         {msg(intl, 'overview.dataStatus.unreconciled', { count: accounts.length })}
       </Text>
@@ -75,6 +66,6 @@ export function DataStatusBanner({
           </Pressable>
         ))}
       </Dialog>
-    </View>
+    </Banner>
   );
 }

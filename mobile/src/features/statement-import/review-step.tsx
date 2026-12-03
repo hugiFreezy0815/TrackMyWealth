@@ -9,6 +9,7 @@ import {
   ErrorBanner,
   LoadingSkeleton,
   SectionCard,
+  IconText,
 } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate, formatDateTime } from '@/format/date';
@@ -71,23 +72,21 @@ function Warnings({ flow, batch }: { flow: StatementImport; batch: Batch }) {
           : ''}
       </Text>
       {batch.sameFileImportedIn ? (
-        <Text accessibilityRole="alert" style={{ color: theme.statusWarning }}>
-          {'⚠ '}
+        <IconText accessibilityRole="alert" icon="alert" color={theme.statusWarning}>
           {t('statement.sameFile', {
             date: formatDateTime(batch.sameFileImportedIn.committedAt, intl.locale),
           })}
-        </Text>
+        </IconText>
       ) : null}
       {needsAccountConfirmation(batch) ? (
         <View style={{ gap: Spacing.two }}>
-          <Text accessibilityRole="alert" style={{ color: theme.statusWarning }}>
-            {'⚠ '}
+          <IconText accessibilityRole="alert" icon="alert" color={theme.statusWarning}>
             {t(
               batch.accountIdentification?.outcome === 'OTHER_ACCOUNT'
                 ? 'statement.account.other'
                 : 'statement.account.confirmPrompt',
             )}
-          </Text>
+          </IconText>
           <ActionButton
             label={t('statement.account.confirm')}
             disabled={!flow.online || flow.busy}
@@ -110,12 +109,11 @@ function Warnings({ flow, batch }: { flow: StatementImport; batch: Batch }) {
             <Text style={{ color: theme.textSecondary }}>{t('statement.balance.recorded')}</Text>
           ) : null}
           {balance.snapshot === 'CONFLICTING' ? (
-            <Text accessibilityRole="alert" style={{ color: theme.statusWarning }}>
-              {'⚠ '}
+            <IconText accessibilityRole="alert" icon="alert" color={theme.statusWarning}>
               {t('statement.balance.conflict', {
                 file: balance.existingSnapshot?.importFileName ?? '',
               })}
-            </Text>
+            </IconText>
           ) : null}
         </View>
       ) : null}
@@ -186,6 +184,7 @@ function Rows({
       ))}
       {rows.hasNextPage ? (
         <ActionButton
+          variant="secondary"
           label={t('statement.rows.more')}
           disabled={rows.isFetchingNextPage}
           onPress={() => void rows.fetchNextPage()}
@@ -193,6 +192,7 @@ function Rows({
       ) : null}
       {batch.counts.errors > 0 ? (
         <ActionButton
+          variant="secondary"
           label={t('statement.errors.download')}
           onPress={() => void flow.downloadErrors(t('statement.errors.download'))}
         />

@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { Navigator, Slot, usePathname, useRouter } from 'expo-router';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIntl } from 'react-intl';
 
-import { ThemedText } from '@/components/themed-text';
+import { Icon } from '@/components/shared';
+import { TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ContentLoading, OverviewSetupGate } from '@/features/overview-name/setup-gate';
 import { type Identity, isAdministrator } from '@/features/auth/session';
@@ -51,11 +53,19 @@ export function AppShell({
     <View
       role={web ? 'navigation' : 'tablist'}
       accessibilityLabel={intl.formatMessage({ id: 'nav.main' })}
-      style={desktop ? styles.sidebarMenu : [styles.bottomMenu, { borderTopColor: theme.border }]}
+      style={
+        desktop
+          ? styles.sidebarMenu
+          : [
+              styles.bottomMenu,
+              { borderTopColor: theme.borderDefault, backgroundColor: theme.bgSurface },
+            ]
+      }
     >
       {navigationFor(layout, isAdministrator(identity)).map((item) => {
         const selected = isCurrentRoute(pathname, item.href);
         const label = intl.formatMessage({ id: item.labelKey });
+        const color = selected ? theme.brandLink : theme.textSecondary;
         return (
           <Pressable
             key={item.href}
@@ -67,18 +77,16 @@ export function AppShell({
             style={({ pressed }) => [
               styles.navigationItem,
               desktop && styles.desktopItem,
-              selected && { backgroundColor: theme.backgroundSelected },
+              // W01: Settings sits at the bottom of the sidebar.
+              desktop && item.href === '/settings' && styles.lastItem,
+              desktop && selected && { backgroundColor: theme.brandSubtle },
               pressed && styles.pressed,
             ]}
           >
-            <ThemedText
-              style={styles.navIcon}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              {item.icon}
-            </ThemedText>
-            <ThemedText type="smallBold">{label}</ThemedText>
+            <Icon name={item.icon} size={desktop ? 20 : 24} color={color} />
+            <Text style={[desktop ? TypeScale.labelMedium : styles.tabLabel, { color }]}>
+              {label}
+            </Text>
           </Pressable>
         );
       })}
@@ -94,11 +102,12 @@ export function AppShell({
         {desktop && (
           <View
             testID="shell-sidebar"
-            style={[styles.sidebar, { borderRightColor: theme.backgroundSelected }]}
+            style={[
+              styles.sidebar,
+              { borderRightColor: theme.borderDefault, backgroundColor: theme.bgSurface },
+            ]}
           >
-            <ThemedText type="smallBold" style={styles.brand}>
-              {intl.formatMessage({ id: 'app.name' })}
-            </ThemedText>
+            <Brand />
             {menu}
           </View>
         )}
@@ -135,6 +144,28 @@ export function AppShell({
   );
 }
 
+/** The logo `75:188`: app icon and wordmark. */
+function Brand() {
+  const theme = useTheme();
+  const name = useIntl().formatMessage({ id: 'app.name' });
+  const accent = 'My';
+  const [first, last] = name.split(accent);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
+      <Image
+        source={require('@/assets/images/app-icon.png')}
+        accessibilityLabel={name}
+        style={{ width: 36, height: 36, borderRadius: 8 }}
+      />
+      <Text aria-hidden style={{ fontSize: 19, fontWeight: '800', color: theme.textPrimary }}>
+        {first}
+        {last ? <Text style={{ color: theme.brandPrimary }}>{accent}</Text> : null}
+        {last}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   layout: { flex: 1, flexDirection: 'row' },
@@ -144,8 +175,9 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     borderRightWidth: 1,
   },
-  brand: { fontSize: 20, marginBottom: 32 },
-  sidebarMenu: { gap: 8 },
+  sidebarMenu: { flex: 1, gap: 4, marginTop: 20 },
+  lastItem: { marginTop: 'auto' },
+  tabLabel: { fontSize: 11, lineHeight: 16, fontWeight: '500' },
   bottomMenu: {
     flexDirection: 'row',
     justifyContent: 'space-around',
@@ -162,8 +194,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
   },
-  desktopItem: { flexDirection: 'row', justifyContent: 'flex-start', gap: 12 },
-  navIcon: { fontSize: 19 },
+  desktopItem: { minHeight: 44, flexDirection: 'row', justifyContent: 'flex-start', gap: 12 },
   main: { flex: 1, minWidth: 0 },
   content: { flex: 1, minHeight: 0 },
   pressed: { opacity: 0.7 },

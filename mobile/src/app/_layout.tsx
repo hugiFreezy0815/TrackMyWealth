@@ -9,7 +9,7 @@ import { retryAfterUpdateRequired } from '@/features/shell/retry-after-update-re
 import { AppIntlProvider } from '@/i18n';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { View, useColorScheme } from 'react-native';
+import { StatusBar, View, useColorScheme } from 'react-native';
 import { useIntl } from 'react-intl';
 
 import { loadServerUrl } from '@/api/server-url';
@@ -58,6 +58,8 @@ export default function TabLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      {/* Android keeps white icons on a light screen unless told otherwise. */}
+      <StatusBar barStyle={colorScheme === 'dark' ? 'light-content' : 'dark-content'} />
       <AppIntlProvider language={session.identity?.language}>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <AnimatedSplashOverlay />

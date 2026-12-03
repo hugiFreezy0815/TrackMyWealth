@@ -3,7 +3,8 @@ import { useIntl } from 'react-intl';
 import { Platform, Pressable, ScrollView, Text, useWindowDimensions } from 'react-native';
 
 import type { TransactionSort } from '@/api/queries/resources';
-import { ActionButton, BottomSheet, Dialog, valueStatusTexts } from '@/components/shared';
+import { ActionButton, BottomSheet, Dialog, valueStatusTexts, Icon } from '@/components/shared';
+import { Spacing } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 import { dataWarningMessageIds } from '@/features/overview/overview-model';
@@ -15,6 +16,14 @@ import {
   type AccountSummary,
   type Category,
 } from './model';
+
+const optionRow = {
+  minHeight: 44,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: Spacing.two,
+} as const;
 
 export const SORTS: readonly { value: TransactionSort; messageId: string }[] = [
   { value: 'bookingDate,desc', messageId: 'account.newest' },
@@ -56,6 +65,7 @@ export function ActionsDialog({
       onClose={onClose}
     >
       <ActionButton
+        variant="secondary"
         label={intl.formatMessage({ id: 'account.import' })}
         disabled={archived || !online}
         accessibilityHint={
@@ -77,6 +87,7 @@ export function ActionsDialog({
       {pocketAction}
       {onEditOpeningDate ? (
         <ActionButton
+          variant="secondary"
           label={intl.formatMessage({ id: 'account.openedAt.edit' })}
           // S3: an archived account's changing actions stay disabled until it is restored.
           disabled={archived || !online}
@@ -88,6 +99,7 @@ export function ActionsDialog({
       ) : null}
       {!archived ? (
         <ActionButton
+          variant="secondary"
           label={intl.formatMessage({ id: 'account.archive' })}
           disabled={!online}
           onPress={onArchive}
@@ -118,12 +130,12 @@ export function SortDialog({
           accessibilityRole="radio"
           aria-checked={sort === choice.value}
           onPress={() => onSort(choice.value)}
-          style={{ minHeight: 44, justifyContent: 'center' }}
+          style={optionRow}
         >
-          <Text style={{ color: theme.textPrimary }}>
-            {sort === choice.value ? '✓ ' : ''}
+          <Text style={{ color: theme.textPrimary, flexShrink: 1 }}>
             {intl.formatMessage({ id: choice.messageId })}
           </Text>
+          {sort === choice.value ? <Icon name="check" color={theme.brandLink} /> : null}
         </Pressable>
       ))}
     </Dialog>
@@ -158,6 +170,7 @@ export function TransactionActionsDialog({
     >
       {onCategory ? (
         <ActionButton
+          variant="secondary"
           label={intl.formatMessage({ id: 'account.changeCategory' })}
           disabled={categoryDisabled}
           onPress={onCategory}
@@ -165,12 +178,17 @@ export function TransactionActionsDialog({
       ) : null}
       {onDetails ? (
         <ActionButton
+          variant="secondary"
           label={intl.formatMessage({ id: 'account.showDetails' })}
           onPress={onDetails}
         />
       ) : null}
       {onCopy ? (
-        <ActionButton label={intl.formatMessage({ id: 'account.copyPurpose' })} onPress={onCopy} />
+        <ActionButton
+          variant="secondary"
+          label={intl.formatMessage({ id: 'account.copyPurpose' })}
+          onPress={onCopy}
+        />
       ) : null}
     </Container>
   );
@@ -218,12 +236,14 @@ export function CategoryPickerDialog({
               aria-selected={Platform.OS === 'web' ? undefined : selectedCategoryId === category.id}
               disabled={disabled}
               onPress={() => onPick(category.id)}
-              style={{ minHeight: 44, justifyContent: 'center' }}
+              style={optionRow}
             >
-              <Text style={{ color: theme.textPrimary }}>
-                {selectedCategoryId === category.id ? '✓ ' : ''}
+              <Text style={{ color: theme.textPrimary, flexShrink: 1 }}>
                 {categoryName(category, categories, german, true)}
               </Text>
+              {selectedCategoryId === category.id ? (
+                <Icon name="check" color={theme.brandLink} />
+              ) : null}
             </Pressable>
           ))}
       </ScrollView>

@@ -47,6 +47,7 @@ In start order. Sizes marked * are estimates; the issue has none.
 | 7 | #699 | Data-checks endpoint | #689 |
 | 8 | #698 | Correct an import preview row | #688 |
 | 9 | #697, #695 | Income per month; performance breakdown | later parts of Investments |
+| 10 | #760 | US-01-26 Name and e-mail in `GET /users/me` and the sidebar | - |
 
 ## Capacity
 

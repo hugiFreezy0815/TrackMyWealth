@@ -6,10 +6,14 @@ import { ScrollView, Text, View } from 'react-native';
 import { DesignTokens, Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { appLocales, messagesFor, type AppLocale } from '@/i18n';
+import { ICON_PATHS, type IconName } from '@/components/shared/icon-paths';
+import { ScreenHeader } from '@/features/shell/screen-header';
 import {
   AccountRow,
+  ActionButton,
   Amount,
   AmountField,
+  Banner,
   ChangeChip,
   ChipGroup,
   BottomSheet,
@@ -20,6 +24,9 @@ import {
   Dialog,
   EmptyState,
   ErrorBanner,
+  Icon,
+  IconButton,
+  IconText,
   InstitutionLogo,
   KeyValueList,
   LoadingSkeleton,
@@ -87,6 +94,50 @@ export default function ComponentGallery() {
                 </View>
               ))}
           </View>
+        </SectionCard>
+        <SectionCard title="Icons">
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three }}>
+            {(Object.keys(ICON_PATHS) as IconName[]).map((name) => (
+              <View key={name} style={{ width: 96, alignItems: 'center', gap: Spacing.one }}>
+                <Icon name={name} size={24} />
+                <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{name}</Text>
+              </View>
+            ))}
+          </View>
+        </SectionCard>
+        <SectionCard title="Buttons">
+          {(['primary', 'secondary', 'text', 'destructive'] as const).map((variant) => (
+            <View
+              key={variant}
+              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}
+            >
+              <ActionButton variant={variant} label={variant} onPress={() => {}} />
+              <ActionButton variant={variant} icon="copy" label="With icon" onPress={() => {}} />
+              <ActionButton variant={variant} label="Disabled" disabled onPress={() => {}} />
+            </View>
+          ))}
+        </SectionCard>
+        <SectionCard title="Headers">
+          <ScreenHeader title="Overview" privacyToggle={false} />
+          <ScreenHeader
+            title="Sample account"
+            context="Example Bank · Current account"
+            back={{ label: 'Back', onPress: () => {} }}
+            actions={<IconButton icon="more" label="Actions" onPress={() => {}} />}
+          />
+        </SectionCard>
+        <SectionCard title="Banners">
+          {(['success', 'warning', 'error', 'info'] as const).map((tone) => (
+            <Banner key={tone} tone={tone}>
+              <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>{tone}</Text>
+            </Banner>
+          ))}
+          <IconText icon="alert" color={theme.statusWarning}>
+            A line with an icon
+          </IconText>
+        </SectionCard>
+        <SectionCard title="Main value" overline>
+          <Amount value="3210.55" currency="EUR" style={TypeScale.displayMedium} />
         </SectionCard>
         <SectionCard title="Amounts and changes">
           <Amount value="-1234.5" currency="CHF" />

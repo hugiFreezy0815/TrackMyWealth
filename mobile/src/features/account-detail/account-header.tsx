@@ -2,9 +2,17 @@ import type { ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
 
-import { ActionButton, Amount, LoadingSkeleton, ValueStatusBadge } from '@/components/shared';
-import { Spacing, TypeScale } from '@/constants/theme';
+import {
+  ActionButton,
+  Amount,
+  LoadingSkeleton,
+  ValueStatusBadge,
+  Banner,
+  Icon,
+} from '@/components/shared';
+import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { formatDate, formatInstantDate } from '@/format/date';
+import { MainAmount } from '@/components/shared/main-amount';
 import { useTheme } from '@/hooks/use-theme';
 
 import { reconciliationLine, type AccountListItem, type AccountSummary } from './model';
@@ -32,11 +40,15 @@ export function AccountHeaderCard({
       style={{
         padding: Spacing.three,
         backgroundColor: theme.bgSurface,
-        borderRadius: 16,
+        borderRadius: Radii.card,
+        borderWidth: 1,
+        borderColor: theme.borderDefault,
         gap: Spacing.two,
       }}
     >
-      <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+      <Text
+        style={{ ...TypeScale.overline, color: theme.textSecondary, textTransform: 'uppercase' }}
+      >
         {intl.formatMessage({
           id:
             summary.nature === 'LIABILITY'
@@ -56,11 +68,10 @@ export function AccountHeaderCard({
           accessibilityHint={intl.formatMessage({ id: 'account.explain' })}
           style={{ minHeight: 44, justifyContent: 'center', gap: Spacing.one }}
         >
-          <Amount
+          <MainAmount
             value={value.balance}
             currency={value.currency}
             valueKnown={value.valueKnown}
-            style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
           />
           {value.currency !== value.workspaceCurrency &&
           value.balanceInWorkspaceCurrency !== null ? (
@@ -105,26 +116,28 @@ function ReconciliationText({ summary }: { summary: AccountSummary }) {
         ? theme.statusWarning
         : theme.textSecondary;
   return (
-    <Text testID="account-reconciliation" style={{ color }}>
-      {line.icon ? `${line.icon} ` : ''}
-      {intl.formatMessage(
-        { id: line.messageId },
-        {
-          date: line.date ? formatDate(line.date, intl.locale) : '–',
-          // The privacy-aware amount, so masking also hides the difference.
-          amount: line.difference ? (
-            <Amount
-              key="difference"
-              value={line.difference.value}
-              currency={line.difference.currency}
-              style={{ color }}
-            />
-          ) : (
-            '–'
-          ),
-        },
-      )}
-    </Text>
+    <View style={{ flexDirection: 'row', gap: Spacing.one }}>
+      {line.icon ? <Icon name={line.icon} color={color} /> : null}
+      <Text testID="account-reconciliation" style={{ color, flexShrink: 1 }}>
+        {intl.formatMessage(
+          { id: line.messageId },
+          {
+            date: line.date ? formatDate(line.date, intl.locale) : '–',
+            // The privacy-aware amount, so masking also hides the difference.
+            amount: line.difference ? (
+              <Amount
+                key="difference"
+                value={line.difference.value}
+                currency={line.difference.currency}
+                style={{ color }}
+              />
+            ) : (
+              '–'
+            ),
+          },
+        )}
+      </Text>
+    </View>
   );
 }
 
@@ -141,14 +154,7 @@ export function ArchivedBanner({
   const intl = useIntl();
   const theme = useTheme();
   return (
-    <View
-      testID="account-archived"
-      style={{
-        padding: Spacing.three,
-        backgroundColor: theme.statusWarningSubtle,
-        gap: Spacing.two,
-      }}
-    >
+    <Banner tone="warning" testID="account-archived">
       <Text style={{ color: theme.textPrimary }}>
         {intl.formatMessage(
           { id: 'account.archived' },
@@ -159,10 +165,11 @@ export function ArchivedBanner({
         {intl.formatMessage({ id: 'account.archivedReason' })}
       </Text>
       <ActionButton
+        variant="secondary"
         label={intl.formatMessage({ id: 'account.restore' })}
         disabled={disabled}
         onPress={onRestore}
       />
-    </View>
+    </Banner>
   );
 }
