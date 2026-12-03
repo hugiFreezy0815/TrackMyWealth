@@ -10,6 +10,9 @@ jest.mock('react-native-svg', () => ({
   default: 'Svg',
   Line: 'Line',
   Circle: 'Circle',
+  Defs: 'Defs',
+  LinearGradient: 'LinearGradient',
+  Stop: 'Stop',
   Path: 'Path',
 }));
 
@@ -53,10 +56,10 @@ function hostNodes(type: string): HostNode[] {
   return found;
 }
 
-async function renderChart(data: ValueHistory, hidden = false) {
-  await render(
+async function renderChart(data: ValueHistory, hidden = false, axes = false) {
+  return render(
     <IntlProvider locale="en" messages={en}>
-      <ValueChart data={data} hidden={hidden} />
+      <ValueChart data={data} hidden={hidden} axes={axes} />
     </IntlProvider>,
   );
 }
@@ -138,6 +141,23 @@ describe('ValueChart', () => {
       screen.getByRole('image', { name: 'Value history. Amounts and dates are hidden.' }),
     ).toBeTruthy();
     expect(screen.queryByText(/31 Oct 2026|1.?200/, { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('labels the scale and the dates only with axes, and never while amounts are hidden (W01)', async () => {
+    const data = history([point('2026-09-20', '468300'), point('2026-10-20', '478160.56')]);
+    const label = (text: string) => screen.queryByText(text, { includeHiddenElements: true });
+    const { unmount } = await renderChart(data);
+    expect(label('476k')).toBeNull();
+    await unmount();
+
+    const shown = await renderChart(data, false, true);
+    expect(label('476k')).toBeTruthy();
+    expect(label('20 Sep')).toBeTruthy();
+    await shown.unmount();
+
+    await renderChart(data, true, true);
+    expect(label('476k')).toBeNull();
+    expect(label('20 Sep')).toBeNull();
   });
 
   it('says so when the period has no values', async () => {

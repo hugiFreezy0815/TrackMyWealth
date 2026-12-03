@@ -96,7 +96,7 @@ function ChangeSplit({ data, hidden }: { data: ValueHistory; hidden: boolean }) 
               ·
             </Text>
           ) : null}
-          <InfoText>{msg(intl, label)}</InfoText>
+          <InfoText small>{msg(intl, label)}</InfoText>
           <Amount
             value={value}
             currency={data.currency}
@@ -110,6 +110,58 @@ function ChangeSplit({ data, hidden }: { data: ValueHistory; hidden: boolean }) 
   );
 }
 
+/** S1 #8: the change chip with the period it covers. */
+export function HistoryChange({ data, hidden }: { data?: ValueHistory; hidden: boolean }) {
+  const intl = useIntl();
+  if (!data?.points.length) return null;
+  const figure = returnFigure(intl, data, hidden);
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        columnGap: Spacing.two,
+        rowGap: Spacing.one,
+        flexShrink: 1,
+      }}
+    >
+      <ChangeChip
+        amount={data.change.amount}
+        currency={data.currency}
+        figure={figure}
+        uncertain={changeIsUncertain(data.warningCodes ?? [])}
+      />
+      <InfoText small>{chipRange(intl, data, figure)}</InfoText>
+    </View>
+  );
+}
+
+/** S1 #11: one period for every change on the screen. */
+export function PeriodSwitch({ period }: { period: HistoryPeriod }) {
+  const intl = useIntl();
+  return (
+    <ChipGroup
+      label={msg(intl, 'history.period')}
+      options={periods.map((value) => {
+        const label = msg(intl, `history.period.${value}`);
+        return {
+          value,
+          label,
+          accessibilityLabel: msg(intl, 'history.periodOption', {
+            label,
+            range: msg(intl, `history.range.${value}`),
+          }),
+        };
+      })}
+      selected={[period]}
+      onSelect={(value) => {
+        if (isHistoryPeriod(value)) selectHistoryPeriod(value);
+      }}
+    />
+  );
+}
+
 /**
  * S1 #8–#11 / S2 #9 in the M03 order: change chip with its period, the split, the chart, then the
  * period switch. Warnings and the offline/loading states sit above the switch.
@@ -120,6 +172,7 @@ export function HistoryPanel({
   online,
   period,
   hidden,
+  wide = false,
 }: {
   query: {
     isPending: boolean;
@@ -132,6 +185,8 @@ export function HistoryPanel({
   online: boolean;
   period: HistoryPeriod;
   hidden: boolean;
+  /** W01: the card places the change and the period switch itself, and the chart has axes. */
+  wide?: boolean;
 }) {
   const intl = useIntl();
   const unavailableOffline = !online && data?.period !== period;
@@ -165,22 +220,7 @@ export function HistoryPanel({
         <>
           {data.points.length > 0 ? (
             <>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: Spacing.two,
-                }}
-              >
-                <ChangeChip
-                  amount={data.change.amount}
-                  currency={data.currency}
-                  figure={figure}
-                  uncertain={uncertain}
-                />
-                <InfoText>{chipRange(intl, data, figure)}</InfoText>
-              </View>
+              {wide ? null : <HistoryChange data={data} hidden={hidden} />}
               {uncertain ? (
                 <InfoText warning>
                   {msg(
@@ -194,7 +234,7 @@ export function HistoryPanel({
               <ChangeSplit data={data} hidden={hidden} />
             </>
           ) : null}
-          <ValueChart data={data} hidden={hidden} />
+          <ValueChart data={data} hidden={hidden} axes={wide} />
           {!data.complete || codes.length > 0 ? (
             <View role="status" accessibilityLiveRegion="polite" style={{ gap: Spacing.one }}>
               <InfoText warning>{msg(intl, 'history.incomplete')}</InfoText>
@@ -207,24 +247,7 @@ export function HistoryPanel({
           ) : null}
         </>
       ) : null}
-      <ChipGroup
-        label={msg(intl, 'history.period')}
-        options={periods.map((value) => {
-          const label = msg(intl, `history.period.${value}`);
-          return {
-            value,
-            label,
-            accessibilityLabel: msg(intl, 'history.periodOption', {
-              label,
-              range: msg(intl, `history.range.${value}`),
-            }),
-          };
-        })}
-        selected={[period]}
-        onSelect={(value) => {
-          if (isHistoryPeriod(value)) selectHistoryPeriod(value);
-        }}
-      />
+      {wide ? null : <PeriodSwitch period={period} />}
     </>
   );
 }

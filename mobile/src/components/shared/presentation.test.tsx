@@ -308,7 +308,7 @@ describe('shared navigation and financial rows', () => {
 
   it('shows the house icon for the personal-assets default portfolio', async () => {
     await renderWithIntl(<InstitutionLogo name="Mein Vermögen" personalAssetsDefault />);
-    expect(findHost(screen.toJSON(), 'SymbolView')).toBeTruthy();
+    expect(screen.getByTestId('icon-home', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.queryByText('MV')).toBeNull();
   });
 

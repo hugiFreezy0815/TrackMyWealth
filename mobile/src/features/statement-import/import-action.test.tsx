@@ -19,9 +19,16 @@ jest.mock('@/components/shared', () => {
   };
 });
 
+const mockWindow = { width: 1440, height: 900, scale: 1, fontScale: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
+
 const original = Platform.OS;
 afterEach(() => {
   Platform.OS = original;
+  mockWindow.width = 1440;
 });
 
 async function mount() {
@@ -35,11 +42,19 @@ async function mount() {
 }
 
 describe('global Import entry (#702)', () => {
-  it('is the "Import" header button on the web (W01r)', async () => {
+  it('is the "Import" header button on the desktop web (W01)', async () => {
     Platform.OS = 'web';
     const onImport = await mount();
     await fireEvent.press(screen.getByRole('button', { name: 'Import' }));
     expect(onImport).toHaveBeenCalledTimes(1);
+  });
+
+  it('is the "+" menu in a narrow browser window, as on a phone', async () => {
+    Platform.OS = 'web';
+    mockWindow.width = 390;
+    await mount();
+    expect(screen.queryByRole('button', { name: 'Import' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
   });
 
   it('is the "+" menu with "Import statement" on a phone (M03r)', async () => {

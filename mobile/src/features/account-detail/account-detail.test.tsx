@@ -29,6 +29,9 @@ jest.mock('react-native-svg', () => ({
   default: 'Svg',
   Line: 'Line',
   Circle: 'Circle',
+  Defs: 'Defs',
+  LinearGradient: 'LinearGradient',
+  Stop: 'Stop',
   Path: 'Path',
 }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
