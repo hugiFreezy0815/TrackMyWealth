@@ -15,18 +15,33 @@ export function msg(intl: IntlShape, id: string, values?: MessageValues): string
 export function InfoText({
   children,
   warning = false,
+  small = false,
 }: {
   children: ReactNode;
   warning?: boolean;
+  small?: boolean;
 }) {
   const theme = useTheme();
   return (
     <Text
       style={{
-        ...TypeScale.bodyMedium,
+        ...(small ? TypeScale.caption : TypeScale.bodyMedium),
         color: warning ? theme.statusWarning : theme.textSecondary,
         flexShrink: 1,
       }}
+    >
+      {children}
+    </Text>
+  );
+}
+
+/** A heading above its card (M03 "Portfolios", "October cash flow"). */
+export function SectionHeading({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <Text
+      accessibilityRole="header"
+      style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}
     >
       {children}
     </Text>

@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import type { IntlShape } from 'react-intl';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { Dialog, Banner } from '@/components/shared';
-import { TypeScale } from '@/constants/theme';
+import { Dialog } from '@/components/shared';
+import { TouchTarget, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Account } from './overview-model';
 import { msg } from './overview-text';
+import { StatusPill } from './status-pill';
+
+/** The pill is 20 px high; its touch area reaches into the space around it. */
+const OVERLAP = (TouchTarget - 20) / 2 - 4;
 
 /**
- * S1 #5: count of unreconciled accounts + "Review". One account opens it directly (S3); more
+ * S1 #5: count of unreconciled accounts + "Review" in one pill (M03, W01). One account opens it directly (S3); more
  * open a sheet that lists them, each opening its account.
  */
 export function DataStatusBanner({
@@ -30,16 +34,19 @@ export function DataStatusBanner({
   };
   const link = { ...TypeScale.labelMedium, color: theme.brandLink };
   return (
-    <Banner tone="warning" accessibilityRole="alert">
-      <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>
-        {msg(intl, 'overview.dataStatus.unreconciled', { count: accounts.length })}
-      </Text>
+    <View accessibilityRole="alert" style={{ marginVertical: -OVERLAP }}>
       <Pressable
         accessibilityRole="button"
         onPress={review}
-        style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
+        style={{ minHeight: TouchTarget, justifyContent: 'center', alignSelf: 'flex-start' }}
       >
-        <Text style={link}>{msg(intl, 'overview.warning.review')}</Text>
+        <StatusPill
+          tone="warning"
+          label={[
+            msg(intl, 'overview.dataStatus.unreconciled', { count: accounts.length }),
+            msg(intl, 'overview.warning.review'),
+          ].join(' · ')}
+        />
       </Pressable>
       <Dialog
         title={msg(intl, 'overview.dataStatus.listTitle')}
@@ -66,6 +73,6 @@ export function DataStatusBanner({
           </Pressable>
         ))}
       </Dialog>
-    </Banner>
+    </View>
   );
 }

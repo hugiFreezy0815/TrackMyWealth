@@ -4,11 +4,21 @@ import { Pressable, Text, View } from 'react-native';
 
 import { Amount, SectionCard, ValueStatusBadge } from '@/components/shared';
 import { amountTexts } from '@/components/shared/amount';
-import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { Spacing, TypeScale } from '@/constants/theme';
 import { MainAmount } from '@/components/shared/main-amount';
+import { AmountVisibilityToggle } from '@/features/privacy/amount-visibility-toggle';
 import { useTheme } from '@/hooks/use-theme';
 import { barWeights, isNegativeAmount, largestLiabilities, type NetWorth } from './overview-model';
 import { InfoText, msg } from './overview-text';
+import { SplitBar } from './split-bar';
+
+const ROW = {
+  flexDirection: 'row',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: Spacing.compact,
+} as const;
 
 export type FinancialPart = 'netWorth' | 'assets' | 'liabilities';
 
@@ -37,41 +47,87 @@ function spokenTotal(
     .join(', ');
 }
 
-/** S1 #6/#7: net worth with its status. A negative figure keeps its sign and the loss colour. */
+/**
+ * S1 #6/#7: net worth with its status. A negative figure keeps its sign and the loss colour. The eye
+ * sits beside the label (M03). On a desktop (W01) the card also holds the notice, the date and the
+ * period switch, and shows the change beside the figure.
+ */
 export function NetWorthCard({
   data,
   hidden,
   explain,
   intl,
+  desktop,
   children,
-}: CardProps & { children?: ReactNode }) {
+}: CardProps & {
+  desktop?: { notice: ReactNode; asOf: ReactNode; periodSwitch: ReactNode; change: ReactNode };
+  children?: ReactNode;
+}) {
   const theme = useTheme();
+  const color = isNegativeAmount(data.netWorth) ? theme.statusLoss : theme.textPrimary;
+  const Figure = desktop ? Amount : MainAmount;
+  const figure = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={spokenTotal(
+        intl,
+        'overview.netWorth',
+        data.netWorth,
+        data.currency,
+        hidden,
+        data.approximate,
+      )}
+      accessibilityHint={msg(intl, 'overview.explain')}
+      onPress={() => explain('netWorth')}
+      style={{ minHeight: 44, justifyContent: 'center' }}
+    >
+      <Figure
+        testID="overview-net-worth"
+        value={data.netWorth}
+        currency={data.currency}
+        masked={hidden}
+        style={desktop ? { ...TypeScale.displayLarge, color } : { color }}
+      />
+    </Pressable>
+  );
   return (
-    <SectionCard overline title={msg(intl, 'overview.netWorth')}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={spokenTotal(
-          intl,
-          'overview.netWorth',
-          data.netWorth,
-          data.currency,
-          hidden,
-          data.approximate,
-        )}
-        accessibilityHint={msg(intl, 'overview.explain')}
-        onPress={() => explain('netWorth')}
-        style={{ minHeight: 44, justifyContent: 'center' }}
-      >
-        <MainAmount
-          testID="overview-net-worth"
-          value={data.netWorth}
-          currency={data.currency}
-          masked={hidden}
+    <SectionCard padding={desktop ? Spacing.four : 20}>
+      {desktop?.notice}
+      <View style={ROW}>
+        <View
           style={{
-            color: isNegativeAmount(data.netWorth) ? theme.statusLoss : theme.textPrimary,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexGrow: desktop ? 0 : 1,
+            // The eye's touch area reaches into the padding around the row.
+            marginVertical: -Spacing.two,
+            marginRight: desktop ? 0 : -Spacing.compact,
           }}
-        />
-      </Pressable>
+        >
+          <Text
+            accessibilityRole="header"
+            style={{
+              ...TypeScale.overline,
+              color: theme.textSecondary,
+              textTransform: 'uppercase',
+            }}
+          >
+            {msg(intl, 'overview.netWorth')}
+          </Text>
+          <AmountVisibilityToggle inline />
+          {desktop?.asOf}
+        </View>
+        {desktop?.periodSwitch}
+      </View>
+      {desktop ? (
+        <View style={{ ...ROW, justifyContent: 'flex-start' }}>
+          {figure}
+          {desktop.change}
+        </View>
+      ) : (
+        figure
+      )}
       {data.approximate ? <ValueStatusBadge status="ESTIMATED" /> : null}
       {!data.complete ? (
         <Pressable
@@ -128,7 +184,13 @@ function IncludesLine({ data, hidden, intl }: Omit<CardProps, 'explain'>) {
 }
 
 /** S1 #12–#15: assets and liabilities side by side, the decorative bar, "Includes …". */
-export function AssetsLiabilitiesCard({ data, hidden, explain, intl }: CardProps) {
+export function AssetsLiabilitiesCard({
+  data,
+  hidden,
+  explain,
+  intl,
+  titled = false,
+}: CardProps & { titled?: boolean }) {
   const theme = useTheme();
   const weights = barWeights(data.totalAssets, data.totalLiabilities);
   const total = (part: 'assets' | 'liabilities') => {
@@ -150,31 +212,25 @@ export function AssetsLiabilitiesCard({ data, hidden, explain, intl }: CardProps
           gap: 2,
         }}
       >
-        <InfoText>{msg(intl, labelId)}</InfoText>
+        <InfoText small>{msg(intl, labelId)}</InfoText>
         <Amount
           value={value}
           currency={data.currency}
           masked={hidden}
           style={{
-            ...TypeScale.headingMedium,
+            ...TypeScale.numberLarge,
             color: part === 'liabilities' ? theme.statusLoss : theme.textPrimary,
           }}
         />
       </Pressable>
     );
   };
-  // M03: no card heading; the "Assets" and "Liabilities" labels carry the meaning.
+  // M03 has no card heading (the two labels carry the meaning); W01 has one.
   return (
-    <View
+    <SectionCard
+      padding={titled ? Spacing.four : undefined}
       testID="overview-assets-liabilities"
-      style={{
-        padding: Spacing.three,
-        gap: Spacing.compact,
-        borderWidth: 1,
-        borderColor: theme.borderDefault,
-        borderRadius: Radii.card,
-        backgroundColor: theme.bgSurface,
-      }}
+      title={titled ? msg(intl, 'overview.assetsLiabilities') : undefined}
     >
       <View
         style={{
@@ -188,18 +244,15 @@ export function AssetsLiabilitiesCard({ data, hidden, explain, intl }: CardProps
         {total('liabilities')}
       </View>
       {weights ? (
-        <View
+        <SplitBar
           testID="overview-assets-liabilities-bar"
-          aria-hidden
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{ flexDirection: 'row', height: 8, borderRadius: Radii.pill, overflow: 'hidden' }}
-        >
-          <View style={{ flexGrow: weights.assets, backgroundColor: theme.statusGain }} />
-          <View style={{ flexGrow: weights.liabilities, backgroundColor: theme.statusLoss }} />
-        </View>
+          parts={[
+            { weight: weights[0], color: theme.statusGain },
+            { weight: weights[1], color: theme.statusLoss },
+          ]}
+        />
       ) : null}
       <IncludesLine data={data} hidden={hidden} intl={intl} />
-    </View>
+    </SectionCard>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import {
   Platform,
@@ -15,16 +15,29 @@ import {
   useCashFlow,
   useNetWorth,
   useNetWorthHistory,
+  usePortfolioHistories,
   usePortfolios,
   useWorkspace,
 } from '@/api/queries/resources';
-import { ErrorBanner, LoadingSkeleton, OfflineBanner, Banner } from '@/components/shared';
+import {
+  Banner,
+  ErrorBanner,
+  IconButton,
+  LoadingSkeleton,
+  OfflineBanner,
+} from '@/components/shared';
 import { Spacing } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
-import { HistoryPanel, historyForDisplay } from '@/features/value-history/history-panel';
+import { ScreenHeader } from '@/features/shell/screen-header';
+import {
+  HistoryChange,
+  HistoryPanel,
+  PeriodSwitch,
+  historyForDisplay,
+} from '@/features/value-history/history-panel';
 import { useHistoryPeriod } from '@/features/value-history/period';
 import { changeIsUncertain } from '@/features/value-history/warnings';
 import { CashFlowCard } from './cash-flow-card';
@@ -32,10 +45,18 @@ import { CurrencyScope } from './currency-scope';
 import { DataStatusBanner } from './data-status-banner';
 import { ExplanationSheet } from './explanation-sheet';
 import { FirstRun } from './first-run';
-import { isFirstRunEmpty, monthKey, scopeCurrencies, unreconciledAccounts } from './overview-model';
-import { InfoText, msg } from './overview-text';
-import { PortfoliosCard } from './portfolios-card';
+import {
+  PORTFOLIO_LIST_PERIOD,
+  isFirstRunEmpty,
+  monthKey,
+  portfolioReturn,
+  scopeCurrencies,
+  unreconciledAccounts,
+} from './overview-model';
+import { InfoText, SectionHeading, msg } from './overview-text';
+import { PortfoliosView } from './portfolios-view';
 import { SectionTiles } from './section-tiles';
+import { StatusPill } from './status-pill';
 import { TabStrip } from './tab-strip';
 import { AssetsLiabilitiesCard, NetWorthCard, type FinancialPart } from './totals-cards';
 
@@ -46,11 +67,28 @@ export type OverviewScreenProps = {
   missingPortfolioNotice?: boolean;
   /** Opens Investments for the Depot tile, in the scope currency the tile shows. */
   onInvestments?: (currency: string) => void;
+  /** Global header actions, e.g. Import. */
+  actions?: ReactNode;
 };
 
-/** S1 web layout: two columns from 1024 px, the right one 360 px wide. */
+/** S1 web layout (W01): the desktop cards from 1024 px, the 360 px right column once it fits. */
 export const DESKTOP_BREAKPOINT = 1024;
+const COLUMNS_BREAKPOINT = 1280;
 const RIGHT_COLUMN_WIDTH = 360;
+
+function Columns({ main, side, testID }: { main: ReactNode; side: ReactNode; testID: string }) {
+  return (
+    <View
+      testID={testID}
+      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.four }}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: Spacing.compact }}>{main}</View>
+      <View testID={testID + '-side'} style={{ width: RIGHT_COLUMN_WIDTH, gap: Spacing.three }}>
+        {side}
+      </View>
+    </View>
+  );
+}
 
 const GREETINGS = {
   morning: 'overview.greeting.morning',
@@ -70,11 +108,15 @@ export function OverviewScreen({
   onPortfolio,
   missingPortfolioNotice = false,
   onInvestments,
+  actions,
 }: OverviewScreenProps) {
   const intl = useIntl();
   const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const desktop = width >= DESKTOP_BREAKPOINT;
+  const { width, fontScale } = useWindowDimensions();
+  // Large text needs the room of the narrower layout, as browser zoom does.
+  const layoutWidth = width / Math.max(1, fontScale || 1);
+  const desktop = layoutWidth >= DESKTOP_BREAKPOINT;
+  const columns = layoutWidth >= COLUMNS_BREAKPOINT;
   const online = useOnline();
   const [selectedCurrency, selectCurrency] = useState<string | null>(null);
   const [dismissMissing, setDismissMissing] = useState(false);
@@ -105,6 +147,17 @@ export function OverviewScreen({
   const history = useNetWorthHistory(currency, period, showHistory);
   const displayedHistory = historyForDisplay(history, period, online);
   const historyInScope = displayedHistory?.currency === currency ? displayedHistory : undefined;
+  const shownPeriod = historyInScope?.period ?? period;
+  // The list carries the one-month return; other periods come from each portfolio's own history.
+  const historyIds =
+    firstRun || shownPeriod === PORTFOLIO_LIST_PERIOD ? [] : portfolioItems.map(({ id }) => id);
+  const portfolioHistories = usePortfolioHistories(historyIds, shownPeriod);
+  const returns = Object.fromEntries(
+    portfolioItems.map((item, index) => [
+      item.id,
+      portfolioReturn(item, shownPeriod, portfolioHistories[index]?.data),
+    ]),
+  );
   const results = [
     workspace,
     portfolios,
@@ -112,6 +165,7 @@ export function OverviewScreen({
     accounts,
     cashFlow,
     ...(showHistory ? [history] : []),
+    ...portfolioHistories,
   ];
   const refreshing = results.some((result) => result.isRefetching);
   const refresh = () => {
@@ -123,80 +177,128 @@ export function OverviewScreen({
   // A disabled query stays pending; with the workspace failed, its own banner offers the retry.
   const waitingFor = (query: { isPending: boolean }) => query.isPending && !workspace.isError;
 
-  const mainColumn = (
-    <View style={{ gap: Spacing.three }}>
+  const asOf = netWorth.data ? (
+    <StatusPill
+      tone="date"
+      label={msg(intl, 'overview.asOf', { date: formatDate(netWorth.data.asOf, intl.locale) })}
+    />
+  ) : null;
+  const scope = workspace.data ? (
+    <CurrencyScope
+      currency={currency ?? workspace.data.currency}
+      choices={scopeCurrencies(workspace.data.currency)}
+      choose={selectCurrency}
+      intl={intl}
+    />
+  ) : null;
+  const notice = unreconciled.length ? (
+    <DataStatusBanner accounts={unreconciled} intl={intl} onReviewAccount={onReviewAccount} />
+  ) : null;
+  // W01 draws the notice inside the net-worth card; without that card it stays on its own.
+  const noticeInCard = desktop && !firstRun && netWorth.data !== undefined;
+
+  const netWorthPart = (
+    <>
       {waitingFor(netWorth) ? <LoadingSkeleton count={4} height={28} /> : null}
       {netWorth.isError ? (
         <ErrorBanner error={netWorth.error} onRetry={() => void netWorth.refetch()} />
       ) : null}
       {netWorth.data ? (
-        <>
-          <NetWorthCard data={netWorth.data} hidden={hidden} explain={setExplanation} intl={intl}>
-            {showHistory ? (
-              <HistoryPanel
-                query={history}
-                data={historyInScope}
-                online={online}
-                period={period}
-                hidden={hidden}
-              />
-            ) : null}
-          </NetWorthCard>
-          {noAccounts ? <InfoText>{msg(intl, 'overview.noAccounts')}</InfoText> : null}
-          <AssetsLiabilitiesCard
-            data={netWorth.data}
-            hidden={hidden}
-            explain={setExplanation}
-            intl={intl}
-          />
-          <SectionTiles
-            onInvestments={onInvestments}
-            data={netWorth.data}
-            hidden={hidden}
-            intl={intl}
-            changes={historyInScope?.sections}
-            changePeriod={historyInScope?.period}
-            changeUncertain={changeIsUncertain(historyInScope?.warningCodes ?? [])}
-          />
-        </>
+        <NetWorthCard
+          data={netWorth.data}
+          hidden={hidden}
+          explain={setExplanation}
+          intl={intl}
+          desktop={
+            desktop
+              ? {
+                  notice,
+                  asOf,
+                  periodSwitch: showHistory ? <PeriodSwitch period={period} /> : null,
+                  change: <HistoryChange data={historyInScope} hidden={hidden} />,
+                }
+              : undefined
+          }
+        >
+          {showHistory ? (
+            <HistoryPanel
+              query={history}
+              data={historyInScope}
+              online={online}
+              period={period}
+              hidden={hidden}
+              wide={desktop}
+            />
+          ) : null}
+        </NetWorthCard>
       ) : null}
-    </View>
+      {netWorth.data && noAccounts ? <InfoText>{msg(intl, 'overview.noAccounts')}</InfoText> : null}
+    </>
   );
-  const sideColumn = (
-    <View style={{ gap: Spacing.three }}>
+  const assetsPart = netWorth.data ? (
+    <AssetsLiabilitiesCard
+      data={netWorth.data}
+      hidden={hidden}
+      explain={setExplanation}
+      intl={intl}
+      titled={desktop}
+    />
+  ) : null;
+  const tilesPart = netWorth.data ? (
+    <SectionTiles
+      onInvestments={onInvestments}
+      data={netWorth.data}
+      hidden={hidden}
+      intl={intl}
+      changes={historyInScope?.sections}
+      changePeriod={historyInScope?.period}
+      changeUncertain={changeIsUncertain(historyInScope?.warningCodes ?? [])}
+    />
+  ) : null;
+  const portfoliosPart = (
+    <View style={{ gap: Spacing.compact }}>
+      <SectionHeading>{msg(intl, 'overview.portfolios')}</SectionHeading>
       {portfolios.isPending ? <LoadingSkeleton count={3} /> : null}
       {portfolios.isError ? (
         <ErrorBanner error={portfolios.error} onRetry={() => void portfolios.refetch()} />
       ) : null}
       {portfolios.data ? (
-        <PortfoliosCard
+        <PortfoliosView
           items={portfolioItems}
-          period={historyInScope?.period ?? period}
+          period={shownPeriod}
+          returns={returns}
           hidden={hidden}
           intl={intl}
           onPortfolio={onPortfolio}
         />
       ) : null}
+    </View>
+  );
+  const cashFlowPart = (
+    <>
       {waitingFor(cashFlow) ? <LoadingSkeleton count={3} /> : null}
       {cashFlow.isError ? (
         <ErrorBanner error={cashFlow.error} onRetry={() => void cashFlow.refetch()} />
       ) : null}
       {cashFlow.data && currency ? (
-        <CashFlowCard data={cashFlow.data} intl={intl} currency={currency} hidden={hidden} />
+        <CashFlowCard
+          data={cashFlow.data}
+          intl={intl}
+          currency={currency}
+          hidden={hidden}
+          desktop={desktop}
+        />
       ) : null}
-    </View>
+    </>
   );
 
   return (
     <ScrollView
       testID="overview-screen"
       style={{ flex: 1, backgroundColor: theme.bgCanvas }}
-      // The shell pads 16 px on a phone (M03 gutter) and 24 px above; on desktop the extra 16 px
-      // make the W01 40 px content padding.
       contentContainerStyle={{
-        paddingHorizontal: desktop ? Spacing.three : 0,
         paddingBottom: Spacing.three,
-        gap: Spacing.three,
+        gap: desktop ? Spacing.four : Spacing.three,
       }}
       refreshControl={
         Platform.OS === 'web' ? undefined : (
@@ -204,8 +306,21 @@ export function OverviewScreen({
         )
       }
     >
-      {/* The shell (#487) renders the page heading "Overview"; the screen adds the greeting. */}
-      <InfoText>{msg(intl, greetingId(new Date().getHours()))}</InfoText>
+      <ScreenHeader
+        title={msg(intl, 'nav.overview')}
+        context={msg(intl, greetingId(new Date().getHours()))}
+        // The eye is in the net-worth card (M03); the header keeps it while that card is missing.
+        privacyToggle={!netWorth.data}
+        actions={
+          <>
+            {desktop ? scope : null}
+            {Platform.OS === 'web' ? (
+              <IconButton icon="refresh" label={msg(intl, 'overview.refresh')} onPress={refresh} />
+            ) : null}
+            {actions}
+          </>
+        }
+      />
       {missingPortfolioNotice && !dismissMissing ? (
         <Banner tone="warning" accessibilityRole="alert">
           <Text style={{ color: theme.textPrimary }}>{msg(intl, 'portfolio.missing')}</Text>
@@ -217,16 +332,6 @@ export function OverviewScreen({
             <Text style={{ color: theme.brandLink }}>{msg(intl, 'ui.close')}</Text>
           </Pressable>
         </Banner>
-      ) : null}
-      {Platform.OS === 'web' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={msg(intl, 'overview.refresh')}
-          onPress={refresh}
-          style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' }}
-        >
-          <Text style={{ color: theme.brandLink }}>{msg(intl, 'overview.refresh')}</Text>
-        </Pressable>
       ) : null}
       {!online ? (
         <OfflineBanner
@@ -240,48 +345,48 @@ export function OverviewScreen({
         <ErrorBanner error={workspace.error} onRetry={() => void workspace.refetch()} />
       ) : null}
       {workspace.data ? (
-        <>
-          <TabStrip
-            name={workspace.data.name}
-            intl={intl}
-            offline={!online}
-            onAddPortfolio={onAddPortfolio}
-            portfolios={portfolioItems}
-            onPortfolio={onPortfolio}
-          />
-          <CurrencyScope
-            currency={currency ?? workspace.data.currency}
-            choices={scopeCurrencies(workspace.data.currency)}
-            choose={selectCurrency}
-            intl={intl}
-          />
-        </>
+        <TabStrip
+          name={workspace.data.name}
+          intl={intl}
+          offline={!online}
+          onAddPortfolio={onAddPortfolio}
+          portfolios={portfolioItems}
+          onPortfolio={onPortfolio}
+        />
       ) : null}
-      {netWorth.data ? (
-        <InfoText>
-          {msg(intl, 'overview.asOf', { date: formatDate(netWorth.data.asOf, intl.locale) })}
-        </InfoText>
+      {!desktop && (scope || asOf) ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: Spacing.two,
+          }}
+        >
+          {scope}
+          {asOf}
+        </View>
       ) : null}
       {accounts.isError ? (
         <ErrorBanner error={accounts.error} onRetry={() => void accounts.refetch()} />
       ) : null}
-      <DataStatusBanner accounts={unreconciled} intl={intl} onReviewAccount={onReviewAccount} />
+      {noticeInCard ? null : notice}
       {firstRun ? (
         <FirstRun intl={intl} offline={!online} onAddPortfolio={onAddPortfolio} />
-      ) : desktop ? (
-        <View
-          testID="overview-columns"
-          style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three }}
-        >
-          <View style={{ flex: 1, minWidth: 0 }}>{mainColumn}</View>
-          <View testID="overview-side-column" style={{ width: RIGHT_COLUMN_WIDTH }}>
-            {sideColumn}
-          </View>
-        </View>
+      ) : columns ? (
+        <>
+          <Columns testID="overview-columns" main={netWorthPart} side={assetsPart} />
+          {tilesPart}
+          <Columns testID="overview-lists" main={portfoliosPart} side={cashFlowPart} />
+        </>
       ) : (
         <>
-          {mainColumn}
-          {sideColumn}
+          {netWorthPart}
+          {assetsPart}
+          {tilesPart}
+          {portfoliosPart}
+          {cashFlowPart}
         </>
       )}
       <ExplanationSheet

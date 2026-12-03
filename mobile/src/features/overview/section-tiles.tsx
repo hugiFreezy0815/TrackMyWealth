@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useIntl, type IntlShape } from 'react-intl';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import { labelFor } from '@/api/enum-label';
 import { Amount, ValueStatusBadge } from '@/components/shared';
@@ -33,8 +33,14 @@ const FIGURE_SIZE = 16;
 const MIN_FIGURE_SIZE = 11;
 /** Average advance of the figure's glyphs (semibold digits, "CHF", "'") in em; errs wide. */
 const GLYPH_EM = 0.62;
+/** The same for the mixed text of the change line. */
+const TEXT_EM = 0.56;
 
-export function columnsFor(width: number): 2 | 4 {
+/** Narrower than this (at normal text size), two tiles could not hold their amounts. */
+const MIN_WIDTH_FOR_TWO = 250;
+
+export function columnsFor(width: number, fontScale = 1): 1 | 2 | 4 {
+  if (width > 0 && width / fontScale < MIN_WIDTH_FOR_TWO) return 1;
   return Platform.OS === 'web' && width >= MIN_TILE_FOR_FOUR * 4 + GAP * 3 ? 4 : 2;
 }
 
@@ -69,10 +75,12 @@ export function SectionTiles({
   onInvestments?: (currency: string) => void;
 }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   if (!data.sections.length) return null;
-  const columns = columnsFor(width);
-  const tileWidth = width > 0 ? (width - GAP * (columns - 1)) / columns : undefined;
+  const columns = columnsFor(width, fontScale || 1);
+  // Whole pixels: a rounded-up tile would push the last one of a row onto the next line (Android).
+  const tileWidth = width > 0 ? Math.floor((width - GAP * (columns - 1)) / columns) : undefined;
   return (
     <View
       testID="overview-section-tiles"
@@ -97,7 +105,7 @@ export function SectionTiles({
           masked: hidden,
           valueKnown,
         });
-        const size = figureSize(texts.display, (tileWidth ?? 0) - PADDING * 2);
+        const size = figureSize(texts.display, ((tileWidth ?? 0) - PADDING * 2) / (fontScale || 1));
         const status = valueStatusTexts(section.valueStatus, null, intl)?.label;
         return (
           <View
@@ -121,7 +129,7 @@ export function SectionTiles({
               {...(open ? linkKeyProps(open) : {})}
               style={{ gap: Spacing.one, minHeight: open ? 44 : undefined }}
             >
-              <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>{title}</Text>
+              <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{title}</Text>
               <Amount
                 testID={'overview-section-' + section.section + '-amount'}
                 value={section.subtotal}
@@ -132,7 +140,7 @@ export function SectionTiles({
                 style={{
                   fontSize: size,
                   lineHeight: Math.round(size * 1.5),
-                  fontWeight: '700',
+                  fontWeight: '600',
                   color: theme.textPrimary,
                 }}
               />
@@ -144,6 +152,7 @@ export function SectionTiles({
                 period={changePeriod}
                 hidden={hidden}
                 uncertain={changeUncertain}
+                available={tileWidth ? tileWidth - PADDING * 2 : undefined}
               />
             ) : null}
             <ValueStatusBadge status={section.valueStatus} />
@@ -157,22 +166,29 @@ export function SectionTiles({
   );
 }
 
-/** M03 tile line "+CHF 1'240 this month": gain/loss colour unless hidden or possibly distorted. */
+/**
+ * M03 tile line "+CHF 1'240 this month": gain/loss colour unless hidden or possibly distorted. It
+ * stays on one line: when "past month" does not fit, the switch's own label "1M" replaces it.
+ */
 function SectionChangeLine({
   amount,
   currency,
   period,
   hidden,
   uncertain,
+  available,
 }: {
   amount: string;
   currency: string;
   period: ValueHistory['period'];
   hidden: boolean;
   uncertain: boolean;
+  /** Width for the line; unknown before the first layout. */
+  available?: number;
 }) {
   const intl = useIntl();
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { display } = amountTexts(intl, {
     value: amount,
     currency,
@@ -187,6 +203,9 @@ function SectionChangeLine({
         : display.startsWith('+')
           ? theme.statusGain
           : theme.textSecondary;
+  const range = msg(intl, `history.chipRange.${period}`);
+  const lineWidth = (display.length + 1 + range.length) * TypeScale.labelSmall.fontSize * TEXT_EM;
+  const fits = available === undefined || lineWidth * (fontScale || 1) <= available;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 4 }}>
       <Amount
@@ -194,10 +213,10 @@ function SectionChangeLine({
         currency={currency}
         masked={hidden}
         signRole="change"
-        style={{ ...TypeScale.bodyMedium, color }}
+        style={{ ...TypeScale.labelSmall, color }}
       />
-      <Text style={{ ...TypeScale.bodyMedium, color }}>
-        {msg(intl, `history.chipRange.${period}`)}
+      <Text accessibilityLabel={range} style={{ ...TypeScale.labelSmall, color }}>
+        {fits ? range : msg(intl, `history.period.${period}`)}
       </Text>
     </View>
   );

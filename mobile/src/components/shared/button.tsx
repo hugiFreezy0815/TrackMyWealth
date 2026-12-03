@@ -79,6 +79,7 @@ export function IconButton({
   label,
   onPress,
   outlined = true,
+  iconSize = outlined ? 20 : 24,
   role = 'button',
   checked,
 }: {
@@ -86,6 +87,7 @@ export function IconButton({
   label: string;
   onPress: () => void;
   outlined?: boolean;
+  iconSize?: number;
   role?: 'button' | 'switch';
   /** The state of a `switch`. */
   checked?: boolean;
@@ -110,7 +112,7 @@ export function IconButton({
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <Icon name={icon} size={outlined ? 20 : 24} />
+      <Icon name={icon} size={iconSize} />
     </Pressable>
   );
 }

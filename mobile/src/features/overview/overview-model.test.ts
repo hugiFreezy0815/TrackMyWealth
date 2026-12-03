@@ -143,11 +143,8 @@ describe('overview server-driven selectors (#489)', () => {
   });
 
   it('sizes the decorative bar from the magnitudes and hides it when both are zero', () => {
-    expect(barWeights('1079362.92', '-601202.36')).toEqual({
-      assets: 1079362.92,
-      liabilities: 601202.36,
-    });
-    expect(barWeights('100.00', '0.00')).toEqual({ assets: 100, liabilities: 0 });
+    expect(barWeights('1079362.92', '-601202.36')).toEqual([1079362.92, 601202.36]);
+    expect(barWeights('100.00', '0.00')).toEqual([100, 0]);
     expect(barWeights('0.00', '-0.00')).toBeNull();
     expect(barWeights('not-a-number', '0')).toBeNull();
   });

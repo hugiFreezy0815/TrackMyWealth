@@ -2,6 +2,7 @@ import {
   queryOptions,
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   type InfiniteData,
@@ -66,11 +67,13 @@ export const useNetWorthHistory = (
     enabled: enabled && !!currency,
   });
 
-export const usePortfolioHistory = (portfolioId: string, period: HistoryPeriod, enabled: boolean) =>
-  useQuery<components['schemas']['ValueHistoryResponse']>({
+export const portfolioHistoryQuery = (
+  portfolioId: string,
+  period: HistoryPeriod,
+  enabled: boolean,
+) =>
+  queryOptions<components['schemas']['ValueHistoryResponse']>({
     queryKey: queryKeys.portfolioHistory(portfolioId, period),
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === portfolioId ? previous : undefined,
     queryFn: ({ signal }) =>
       typedApi.get('/api/v1/portfolios/{portfolioId}/history', {
         params: { portfolioId },
@@ -79,6 +82,17 @@ export const usePortfolioHistory = (portfolioId: string, period: HistoryPeriod, 
       }),
     enabled: enabled && !!portfolioId,
   });
+
+export const usePortfolioHistory = (portfolioId: string, period: HistoryPeriod, enabled: boolean) =>
+  useQuery<components['schemas']['ValueHistoryResponse']>({
+    ...portfolioHistoryQuery(portfolioId, period, enabled),
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === portfolioId ? previous : undefined,
+  });
+
+/** The histories of several portfolios, in the order of `portfolioIds` (S1 portfolio returns). */
+export const usePortfolioHistories = (portfolioIds: readonly string[], period: HistoryPeriod) =>
+  useQueries({ queries: portfolioIds.map((id) => portfolioHistoryQuery(id, period, true)) });
 
 export const useAccounts = (portfolioId?: string, { enabled = true }: QueryGate = {}) =>
   useQuery({

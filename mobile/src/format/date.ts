@@ -43,6 +43,12 @@ export function formatDate(date: string, locale: string): string {
   return utc ? dateText(utc, locale, 'UTC') : unreadable(date);
 }
 
+/** "20 Sep" / "20.09.", for a chart axis whose period already says the year. */
+export function formatDayMonth(date: string, locale: string): string {
+  const utc = parseCalendarDate(date);
+  return utc ? dateText(utc, locale, 'UTC', true) : unreadable(date);
+}
+
 export function formatBookingMonth(month: string, locale: string): string {
   const utc = parseCalendarDate(`${month}-01`);
   return utc

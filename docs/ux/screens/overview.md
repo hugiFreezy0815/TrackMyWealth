@@ -34,7 +34,8 @@ portfolios, and each one opens the [Portfolio View](portfolio-view.md).
 | Last tab | "+ Add portfolio" / "+ Portfolio hinzufügen" (`overview.tab.addPortfolio`) → [Add portfolio (S5)](add-portfolio.md) | - |
 
 - Phone: the strip scrolls horizontally, and the selected tab scrolls into view.
-- Web: the strip wraps to a second line instead of scrolling.
+- Web: the strip wraps to a second line instead of scrolling. Below 600 px it scrolls as on the phone, with a
+  visible scrollbar.
 - The word "workspace" never appears.
 - Selecting a tab never reloads the first tab's data. Each tab keeps its own cache for the session.
 - Accessibility: the strip has `role=tablist`, each tab has `role=tab` with `aria-selected`, and
@@ -52,7 +53,7 @@ Overview
 ⚠ 1 account differs from its statement · Review
 ┌ NET WORTH                                     (👁) ┐
 │ CHF 478'160.56            [Estimated]              │
-│ (↗ +CHF 6'842.10 · +1.45%) past month              │   ← HISTORY API (#477)
+│ (↗ +CHF 6'842.10 · Return +0.7%) past month        │   ← HISTORY API (#477)
 │ Net saving +CHF 3'635.70 · Market & FX +CHF 3'206.40│   ← HISTORY API (#477)
 │ [ value chart ]                                     │   ← HISTORY API (#477)
 │ ( 1W )( 1M )( YTD )( 1Y )( Max )                    │   ← HISTORY API (#477)
@@ -76,12 +77,16 @@ October cash flow                              Details
 
 ### Web (W01)
 
-- Sidebar on the left. The header holds the title, Search (hidden in sprint 7),
-  "Import statement" (→ S7 with the account picker), "Add account" (→ S6 with a portfolio picker) and the bell (hidden).
-- Main column: the net-worth card, then Assets/Liabilities, then the asset-class tiles in one
-  row of four.
-- Right column (360 px): the Portfolios list, then the cash-flow card.
-- Below 1024 px, the layout falls back to the phone order in one column.
+- Sidebar on the left. The header holds the greeting above the title, then the scope menu,
+  **Refresh overview** (icon button; Figma EN [241:5367](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=241-5367), DE `241:5375`, dark `241:5383` and `241:5391`) and **Import** (→ S7).
+- First row: the net-worth card, with Assets & liabilities beside it (360 px). The net-worth card also holds
+  the data-status banner, the as-of chip, the eye and the period switch. Its chart has value and date labels.
+- Second row: the section tiles, four in a row.
+- Third row: the Portfolios table (Portfolio, Type, Accounts, Value, return), with the cash-flow
+  card beside it (360 px).
+- From 1024 to 1279 px the same cards stand in one column, because two columns would squeeze the
+  table. Below 1024 px the layout falls back to the phone order, and the portfolios are a list.
+  Larger text moves both limits up.
 
 ## Fields
 
@@ -94,32 +99,30 @@ workspace currency (`GET /api/v1/workspace` → `currency`).
 | 2 | Title | `nav.overview` "Overview" / "Übersicht" | | |
 | 3 | Scope bar | `overview.scope` "All accounts · {currency}" | | *Cur*; account scoping is not offered by `/net-worth`, so the menu offers **only the currency** in sprint 7 (workspace currency first, then CHF, EUR, USD, GBP) |
 | 4 | As-of chip | `overview.asOf` "As of {date}" / "Stand {date}" | short date | `GET /api/v1/net-worth?currency=Cur` → `asOf` |
-| 5 | Data status banner | `overview.dataStatus.unreconciled` (`count`) + `overview.warning.review` | | `GET /api/v1/accounts` → count of items with `valueStatus = UNRECONCILED` (a count of rows, not a money figure). Hidden when 0 |
+| 5 | Data status banner | `overview.dataStatus.unreconciled` (`count`) + `overview.warning.review` | one pill; on the desktop web inside the net-worth card | `GET /api/v1/accounts` → count of items with `valueStatus = UNRECONCILED` (a count of rows, not a money figure). Hidden when 0 |
 | 6 | Net worth | `overview.netWorth` "Net worth" / "Nettovermögen" | `Amount`, large | `/net-worth` → `netWorth`, `currency` |
 | 7 | Net worth status | `ValueStatusBadge` | | `/net-worth` → `approximate` ⇒ Estimated; `complete=false` ⇒ "Not all values are included"; `warnings[]` listed in the explanation sheet |
 | 8 | Change chip + period label | `history.return` "Return {percent}" inside the chip; `history.chipRange.*` "past month" right of the chip, or `history.chipSince` "{range} · return since {date}" ("past year · return since 17 Oct 2026") when `change.returnFrom` is after `from`: the amount keeps its period and the "since" date belongs to the return only (PO 2026-11-21, #645); `history.changeUncertain` below it when flagged | `ChangeChip`: sign, amount, then "· Return 0.0 %" (#607). Colour and arrow follow the return when one is shown, else the amount. The amount is neutral (no colour from it) when `warningCodes` has `VALUE_UNKNOWN`, `INCEPTION_UNCERTAIN` or `LIFECYCLE_UNVERIFIED` (the wealth change itself may be off); those codes no longer hide the return. No return when `change.returnPercent` is null or amounts are hidden | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `change.amount`, `change.returnPercent`, `change.returnFrom` for the selected period. `change.percent` (the wealth change) is not shown |
 | 9 | Change split | `history.saving`, `history.capitalMovements`, `history.marketAndFx` | one wrapping line, parts separated by "·"; a null part is left out | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `change.contributions`, `change.marketAndFx`, `change.capitalMovements` |
-| 10 | Value chart | text alternative `history.chartSummary` with dates, values and change | line chart, estimated stretches dashed | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `points[]` (`date`, `value`, `estimated`) |
+| 10 | Value chart | text alternative `history.chartSummary` with dates, values and change | filled line chart, estimated stretches dashed; a dashed line marks the value at the period start. Desktop web: rounded value labels ("468k") and dates | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `points[]` (`date`, `value`, `estimated`) |
 | 11 | Period switch | `history.period.*` | segmented control; default 1M; the choice is remembered on the device | `GET /api/v1/net-worth/history` → `period` parameter |
 | 12 | Assets | `overview.assets` "Assets" / "Vermögen" | `Amount` | `/net-worth` → `totalAssets` |
 | 13 | Liabilities | `overview.liabilities` "Liabilities" / "Verbindlichkeiten" | `Amount`, loss colour, shown as sent (no sign added) | `/net-worth` → `totalLiabilities`: the server sends the **magnitude** of what is owed (positive; PO 2026-11-09, `AccountValuation`/DM-12). The label "Liabilities" carries the meaning, so the app adds no minus. Only an overpaid liability makes it negative, and then the server's minus shows |
 | 14 | Assets/liabilities bar | decorative (`aria-hidden`), the amounts above carry the meaning | bar split in the ratio of the two amounts | 12, 13. Visual proportion only; no figure is shown from it |
 | 15 | "Includes …" line | `overview.liabilities.includesOne` (`first`), `overview.liabilities.includes` (`first`, `second`), or `overview.liabilities.includesMore` (`first`, `second`, `count`) | names + `Amount` in the account's `currency`, shown as sent (magnitudes, like #13) | `/net-worth` → `accounts[]` with `nature = LIABILITY` and `valueKnown`, the two largest by absolute `value` first. Hidden when there are no liabilities |
-| 16 | Section tiles | `overview.sections.*` (same section terminology as the Portfolio View) (Cash & savings, Pillar 3a, Pension, Depot, Crypto, Credit card, Property & mortgage, Other) | `Amount` + change for the selected period | **Delivered (#481)** → `/net-worth` `sections[]` (`section`, `subtotal`, `valueStatus`, `complete`) in server order; change from **HISTORY API (#477)** `sections[].change`. The section subtotal is available with #481. Only sections the server sends are shown. Phone: 2 columns (M03, PO 2026-11-09); web: 4 per row when each tile gets at least 160 px, else 2. The figure stays on one line: when it would not fit at 16 px it steps down in size (to 11 px at least), it never wraps or truncates |
+| 16 | Section tiles | `overview.sections.*` (same section terminology as the Portfolio View) (Cash & savings, Pillar 3a, Pension, Depot, Crypto, Credit card, Property & mortgage, Other) | `Amount` + change for the selected period | **Delivered (#481)** → `/net-worth` `sections[]` (`section`, `subtotal`, `valueStatus`, `complete`) in server order; change from **HISTORY API (#477)** `sections[].change`. The section subtotal is available with #481. Only sections the server sends are shown. Phone: 2 columns (M03, PO 2026-11-09); web: 4 per row when each tile gets at least 160 px, else 2. Large system text: 1 per row. The figure stays on one line: when it would not fit at 16 px it steps down in size (to 11 px at least), it never wraps or truncates |
 | 17 | Portfolios header | `overview.portfolios` "Portfolios" + "See all" | | "See all" → Portfolios tab (#376). Hidden if that tab isn't built in sprint 7 |
 | 18 | Portfolio row: logo, name | | | `GET /api/v1/portfolios` → `logoUrl`, `name` |
 | 19 | Portfolio row: subtitle | `overview.portfolio.subtitle` "{count, plural, one {# account} other {# accounts}} · {currency}" | | `activeAccountCount`, `portfolioCurrency`; personal-assets default: `overview.portfolio.personalAssets` "Property, vehicles and more" |
 | 20 | Portfolio row: total | | `Amount` in portfolio currency | `total`, `portfolioCurrency` |
 | 21 | Portfolio row: converted total | `Amount` with `approximate` (spoken key `amount.a11y` with `approx`, `sign`, `amount`, `currency`) | `Amount`, secondary | `totalInWorkspaceCurrency`, `workspaceCurrency`; **only** when `portfolioCurrency ≠ workspaceCurrency` |
-| 22 | Portfolio row: status / return | `ValueStatusBadge` if not `CURRENT`, else the return %; spoken hint `history.return` "Return {percent}" | | `valueStatus`, `complete`; `portfolios[].change.returnPercent` (#645), the portfolio's 1M period return as on its own chip. No percentage when `returnPercent` is null or `change.returnFrom` is after `change.from` (tracked for less than the month): the row has no room for "since", and a part-period return must not read as the month's (PO 2026-11-21). `change.percent` (the wealth change) is not shown |
+| 22 | Portfolio row: status / return | `ValueStatusBadge` if not `CURRENT`, else the return %; spoken hint `history.return` "Return {percent}" | | `valueStatus`, `complete`; the portfolio's return for the **selected period** (PO 2026-12-03), as on its own chip. 1M: `portfolios[].change.returnPercent` (#645); other periods: `GET /api/v1/portfolios/{id}/history?period=…` → `change.returnPercent`, one request per portfolio. The table shows "–" without a return and names the period in the column header. No percentage when `returnPercent` is null or `change.returnFrom` is after `change.from` (tracked for less than the period): the row has no room for "since", and a part-period return must not read as the whole period's (PO 2026-11-21). `change.percent` (the wealth change) is not shown |
 | 23 | Cash-flow card title | `overview.cashFlow.title` "{month} cash flow" / "Cashflow {month}" | month name | current month |
 | 24 | Income / Spending / Saved | `overview.cashFlow.income`, `overview.cashFlow.spending`, `overview.cashFlow.saving` | `Amount` | `GET /api/v1/cash-flow?month=YYYY-MM&currency=Cur` → the entry of `income[]`, `spending[]`, `saving[]` whose `currency` = *Cur*; `valueKnown=false` ⇒ "–" |
 | 25 | Pending review | `overview.cashFlow.pendingReview` "{amount} still to review" | | `pendingReview[]` entry for *Cur*; hidden when zero or missing |
 | 26 | Cash flow incomplete | `total.incomplete` | | `complete=false` |
 | 27 | Details link | "Details" (design only) | | → Cash flow tab (M10). Hidden if not built in sprint 7 |
-| 28 | Eye icon (hide amounts) | `privacy.hideAmounts` and `privacy.showAmounts` | toggle | device setting (FR-CLI-005) |
-
-Rows 8–11 describe the pending #477 frontend integration. Their keys are design proposals.
+| 28 | Eye icon (hide amounts) | `privacy.hideAmounts` and `privacy.showAmounts` | toggle in the net-worth card; in the header only while that card is missing | device setting (FR-CLI-005) |
 
 ## Requests and loading order
 
@@ -134,7 +137,9 @@ Fire these in parallel. Each card renders as its own data arrives, with a skelet
    #477. The chart, change and section changes use the selected period once the overview is available. Section breakdown
    (#481) is included in request 3.
 
-Changing the scope currency reloads 3, 5 and 6. Pull-to-refresh (phone) or the browser reload
+7. With a period other than 1M: `GET /api/v1/portfolios/{id}/history?period=…` for each portfolio.
+
+Changing the scope currency reloads 3, 5 and 6. Pull-to-refresh (phone) or "Refresh overview"
 (web) reloads everything. After the member returns from an import, commit, rollback or account
 change, reload everything.
 
@@ -211,8 +216,18 @@ sends `{ "name": null }`.
 | "Good evening, Anna" | "Good evening" | `/users/me` has no display name |
 | "Prices 20 Oct, 17:35" | "As of 20 Oct" | `/net-worth` sends `asOf` as a date |
 | Scope "All accounts · CHF" with an account filter | Currency only | `/net-worth` has no account scope |
-| Bell, Search, Import/Add buttons (W01) | Hidden | Not in sprint 7 |
-| Chart, change chip, portfolio % | Chart and change use history. Portfolio rows show the list API’s 1M percentage when 1M is selected | The list API supplies only 1M (#477) |
+| Bell, Search and Add (W01) | Hidden | No stories yet (PO 2026-12-02) |
+| Refresh button on the phone (M03 has none) | Shown in narrow browser windows | The web has no pull-to-refresh |
+| 5Y period (W01) | Hidden | Needs #746 |
+| Composition card (W01) | Hidden | Needs #747 |
+| Pillar 3a card (W01) | Hidden | #748 |
+| "Saved · 36.9%", income minus spending | "Saved" with the API's `saving` amount, no percentage | The app computes no figures. The total (income minus spending, PO 2026-12-03) and the rate come with #761 |
+| "See all", "View all", "Details" | Hidden | Their screens do not exist yet |
+| W01 Assets & liabilities without "Includes …" | The line stays | Same content as M03 (field 15) |
+| "Off by 12.40" | "Differs from statement" | Shared value-status badge; the portfolio list has no difference amount |
+| Portfolio row in EUR shows "≈ CHF …" only | Return and "≈ CHF …" | The return follows the selected period for every portfolio |
+| Period buttons and scope menu 34 px high | 44 px | Shared components (#750), touch target |
+| Card shadow | Border only | Shared card (#750) |
 | Tiles "Investments", "Pension (3a)", "Real estate" (gross CHF 850'000) | Portfolio View section names: "Depot", "Pillar 3a", "Property & mortgage" (net of the mortgage) | One section vocabulary across the overview and the portfolio tabs (#481); the gross property value stays visible in Assets |
 | Tile change "this month" | Change for the selected chart period, followed by its period (`history.chipRange.*`) in gain/loss colour (neutral when hidden or flagged uncertain) | One period control for the whole card set (#477) |
 
@@ -239,8 +254,8 @@ with server-sampled dated values, `points[]`, `change`, `sections[]`, `complete`
 `warnings[]` holds the account-specific sentences for support and is never displayed. In the card
 the order follows M03: change chip, split, chart, then the period switch as the last row.
 The current-day point is included. Overview and Portfolio View share the period saved on this
-device. The Overview portfolio list supplies monthly changes only, so the row percentage is
-shown for 1M when the server sends it and the portfolio status is current.
+device. The portfolio list supplies monthly returns only; for other periods each row reads its portfolio's
+own history. On the phone list the percentage shows only when the portfolio status is current.
 
 `change.contributions` reports booked external net contributions in the requested currency.
 `change.capitalMovements` reports changes from account inception and lifecycle inclusions

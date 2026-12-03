@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
 import { Pressable, Text, View } from 'react-native';
 
 import type { DecimalString } from '@/api/decimal';
@@ -28,18 +27,25 @@ export function SectionCard({
   children,
   description,
   overline = false,
+  padding = Spacing.three,
+  testID,
 }: {
-  title: string;
+  /** Leave out when the heading sits above the card (M03) or the card has its own header row. */
+  title?: string;
   /** Small capitals above a main value (M25r, W16) instead of a heading line. */
   overline?: boolean;
   description?: string;
+  /** Inner space; 0 when full-width rows bring their own. */
+  padding?: number;
+  testID?: string;
   children: ReactNode;
 }) {
   const theme = useTheme();
   return (
     <View
+      testID={testID}
       style={{
-        padding: Spacing.three,
+        padding,
         borderWidth: 1,
         borderColor: theme.borderDefault,
         borderRadius: Radii.card,
@@ -47,16 +53,18 @@ export function SectionCard({
         gap: Spacing.compact,
       }}
     >
-      <Text
-        accessibilityRole="header"
-        style={
-          overline
-            ? { ...TypeScale.overline, color: theme.textSecondary, textTransform: 'uppercase' }
-            : { ...TypeScale.headingSmall, color: theme.textPrimary }
-        }
-      >
-        {title}
-      </Text>
+      {title ? (
+        <Text
+          accessibilityRole="header"
+          style={
+            overline
+              ? { ...TypeScale.overline, color: theme.textSecondary, textTransform: 'uppercase' }
+              : { ...TypeScale.headingSmall, color: theme.textPrimary }
+          }
+        >
+          {title}
+        </Text>
+      ) : null}
       {description ? (
         <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>{description}</Text>
       ) : null}
@@ -122,7 +130,8 @@ export function ChangeChip({
         maxWidth: '100%',
         flexShrink: 1,
         gap: Spacing.one,
-        padding: Spacing.two,
+        paddingHorizontal: Spacing.two,
+        paddingVertical: Spacing.half,
         borderRadius: Radii.pill,
         backgroundColor,
       }}
@@ -136,14 +145,14 @@ export function ChangeChip({
               ? 'arrow-up-right'
               : 'arrow-right'
         }
-        size={16}
+        size={14}
         color={color}
       />
       <Amount
         value={amount}
         currency={currency}
         signRole="change"
-        style={{ ...TypeScale.numberMedium, fontWeight: '600', color }}
+        style={{ ...TypeScale.labelSmall, color }}
       />
       {shownFigure ? (
         // The separator and the figure are one flex item, so a wrapping chip moves "· Return x %"
@@ -154,13 +163,13 @@ export function ChangeChip({
           <Text
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            style={{ ...TypeScale.numberMedium, fontWeight: '600', color }}
+            style={{ ...TypeScale.labelSmall, color }}
           >
             ·
           </Text>
           <Text
             accessibilityLabel={shownFigure.label}
-            style={{ ...TypeScale.numberMedium, fontWeight: '600', color, flexShrink: 1 }}
+            style={{ ...TypeScale.labelSmall, color, flexShrink: 1 }}
           >
             {shownFigure.text}
           </Text>
@@ -188,7 +197,6 @@ export function InstitutionLogo({
   const theme = useTheme();
   const intl = useIntl();
   const [failed, setFailed] = useState(false);
-  const box = Math.max(44, size);
   const initials = name
     .trim()
     .split(/\s+/)
@@ -202,8 +210,9 @@ export function InstitutionLogo({
       accessibilityRole="image"
       accessibilityLabel={name.trim() || intl.formatMessage({ id: 'ui.personalAssets' })}
       style={{
-        height: box,
-        width: box,
+        height: size,
+        width: size,
+        flexShrink: 0,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: theme.bgSubtle,
@@ -213,13 +222,18 @@ export function InstitutionLogo({
       }}
     >
       {showHouse ? (
-        <SymbolView
-          name={{ ios: 'house', android: 'home', web: 'home' }}
-          size={box / 2}
-          tintColor={theme.textPrimary}
-        />
+        <Icon name="home" size={size / 2} color={theme.textSecondary} />
       ) : (
-        <Text style={{ ...TypeScale.labelMedium, fontWeight: '600', color: theme.textPrimary }}>
+        <Text
+          // The box has a fixed size, so its initials do not grow with the text size.
+          allowFontScaling={false}
+          style={{
+            fontSize: Math.min(TypeScale.labelMedium.fontSize, size * 0.4),
+            lineHeight: Math.min(TypeScale.labelMedium.lineHeight, size * 0.6),
+            fontWeight: '600',
+            color: theme.textPrimary,
+          }}
+        >
           {initials}
         </Text>
       )}
@@ -230,7 +244,7 @@ export function InstitutionLogo({
           accessible={false}
           onError={() => setFailed(true)}
           contentFit="contain"
-          style={{ position: 'absolute', width: box - Spacing.two, height: box - Spacing.two }}
+          style={{ position: 'absolute', width: size * 0.8, height: size * 0.8 }}
         />
       ) : null}
     </View>

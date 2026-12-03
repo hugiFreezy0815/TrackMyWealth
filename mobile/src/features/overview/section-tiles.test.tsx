@@ -10,6 +10,12 @@ jest.mock('@/global.css', () => ({}));
 // The screen passes `hidden` from the same app-wide setting; here it is driven by the prop.
 jest.mock('@/features/privacy/amount-visibility', () => ({ useAmountsHidden: () => false }));
 
+const mockWindow = { width: 390, height: 844, scale: 2, fontScale: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
+
 type NetWorth = components['schemas']['NetWorthResponse'];
 
 const netWorth = (sections: NetWorth['sections']): NetWorth => ({
@@ -62,6 +68,17 @@ describe('section tiles (M03/W01)', () => {
     Platform.OS = 'web';
     expect(columnsFor(675)).toBe(2);
     expect(columnsFor(676)).toBe(4);
+    expect(columnsFor(288)).toBe(2);
+    // Large system text: one tile per row, so its amount is not cut off.
+    expect(columnsFor(358, 2)).toBe(1);
+  });
+
+  it('keeps two tiles per row on a fractional width', async () => {
+    Platform.OS = 'android';
+    await render(withIntl(<Tiles data={netWorth([section('DEPOT', '94582.15')])} />));
+    await layout(379.43);
+    const { width } = StyleSheet.flatten(screen.getByTestId('overview-section-DEPOT').props.style);
+    expect(width).toBe(183);
   });
 
   it.each(['ios', 'android'] as const)('keeps two columns on wide %s layouts', async (os) => {
@@ -160,5 +177,36 @@ describe('section tiles (M03/W01)', () => {
   it('omits the tile grid when the server returns no sections', async () => {
     await render(withIntl(<Tiles data={netWorth([])} />));
     expect(screen.queryByTestId('overview-section-tiles')).toBeNull();
+  });
+
+  it('keeps the change on one line: the short period label replaces one that does not fit', async () => {
+    const data = netWorth([section('CASH_AND_SAVINGS', '50901.17')]);
+    const change = {
+      amount: '1240.00',
+      percent: null,
+      contributions: null,
+      capitalMovements: null,
+      marketAndFx: null,
+      returnPercent: null,
+      returnFrom: null,
+    };
+    function ChangedTiles() {
+      return (
+        <SectionTiles
+          data={data}
+          hidden={false}
+          intl={useIntl()}
+          changes={[{ section: 'CASH_AND_SAVINGS', change }]}
+          changePeriod="1M"
+        />
+      );
+    }
+    await render(withIntl(<ChangedTiles />));
+    await layout(600);
+    expect(screen.getByText('past month')).toBeTruthy();
+    await layout(358);
+    expect(screen.getByText('1M')).toBeTruthy();
+    // The spoken text stays the full period.
+    expect(screen.getByLabelText('past month')).toBeTruthy();
   });
 });

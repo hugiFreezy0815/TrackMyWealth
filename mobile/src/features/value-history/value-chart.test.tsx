@@ -1,15 +1,23 @@
 import { render, screen } from '@testing-library/react-native';
 import { IntlProvider } from 'react-intl';
+import { StyleSheet } from 'react-native';
 
 import en from '@/i18n/en.json';
 import { chartPoints, ValueChart, type ValueHistory } from './value-chart';
 
 jest.mock('@/global.css', () => ({}));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: 1440, height: 900, scale: 1, fontScale: 1 }),
+}));
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
   Line: 'Line',
   Circle: 'Circle',
+  Defs: 'Defs',
+  LinearGradient: 'LinearGradient',
+  Stop: 'Stop',
   Path: 'Path',
 }));
 
@@ -53,10 +61,10 @@ function hostNodes(type: string): HostNode[] {
   return found;
 }
 
-async function renderChart(data: ValueHistory, hidden = false) {
-  await render(
+async function renderChart(data: ValueHistory, hidden = false, axes = false) {
+  return render(
     <IntlProvider locale="en" messages={en}>
-      <ValueChart data={data} hidden={hidden} />
+      <ValueChart data={data} hidden={hidden} axes={axes} />
     </IntlProvider>,
   );
 }
@@ -104,6 +112,8 @@ describe('ValueChart', () => {
     );
     const lines = hostNodes('Line');
     expect(lines.map((line) => line.props.strokeDasharray)).toEqual(['4 3', undefined]);
+    // Round caps would close the gaps of the dashed line.
+    expect(lines.map((line) => line.props.strokeLinecap)).toEqual(['butt', 'round']);
     expect(
       screen.getByRole('image', {
         name: 'Value history from 1 Oct 2026 to 31 Oct 2026. From 1000.00 Swiss francs to 1200.00 Swiss francs. Change plus 10.00 Swiss francs. Includes estimated values.',
@@ -138,6 +148,39 @@ describe('ValueChart', () => {
       screen.getByRole('image', { name: 'Value history. Amounts and dates are hidden.' }),
     ).toBeTruthy();
     expect(screen.queryByText(/31 Oct 2026|1.?200/, { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('labels the scale and the dates only with axes, and never while amounts are hidden (W01)', async () => {
+    const data = history([point('2026-09-20', '468300'), point('2026-10-20', '478160.56')]);
+    const label = (text: string) => screen.queryByText(text, { includeHiddenElements: true });
+    const { unmount } = await renderChart(data);
+    expect(label('476k')).toBeNull();
+    await unmount();
+
+    const shown = await renderChart(data, false, true);
+    expect(label('476k')).toBeTruthy();
+    expect(label('20 Sep')).toBeTruthy();
+    await shown.unmount();
+
+    await renderChart(data, true, true);
+    expect(label('476k')).toBeNull();
+    expect(label('20 Sep')).toBeNull();
+  });
+
+  it('widens the value axis for the long labels of a large value that barely changes', async () => {
+    const axisWidth = () =>
+      StyleSheet.flatten(
+        screen.getByTestId('chart-value-axis', { includeHiddenElements: true }).props.style,
+      ).width;
+    const short = history([point('2026-09-20', '468300'), point('2026-10-20', '478160.56')]);
+    const shown = await renderChart(short, false, true);
+    expect(axisWidth()).toBe(48);
+    await shown.unmount();
+
+    const long = history([point('2026-10-13', '1079340'), point('2026-10-20', '1079380')]);
+    await renderChart(long, false, true);
+    expect(screen.getByText('1.07934M', { includeHiddenElements: true })).toBeTruthy();
+    expect(axisWidth()).toBeGreaterThan(60);
   });
 
   it('says so when the period has no values', async () => {

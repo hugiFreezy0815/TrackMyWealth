@@ -5,6 +5,7 @@ export type Portfolio = components['schemas']['PortfolioListItemResponse'];
 export type NetWorth = components['schemas']['NetWorthResponse'];
 export type Account = components['schemas']['AccountListItemResponse'];
 export type CashFlow = components['schemas']['CashFlowResponse'];
+export type ValueHistory = components['schemas']['ValueHistoryResponse'];
 export type CurrencyAmount = components['schemas']['CurrencyAmount'];
 export type Section = components['schemas']['NetWorthSectionResponse'];
 
@@ -68,16 +69,36 @@ export function isNegativeAmount(value: string | null | undefined): boolean {
 }
 
 /**
- * Relative widths for the decorative assets/liabilities bar (aria-hidden, spec #14). The result
+ * Relative widths for a decorative two-part bar (aria-hidden, spec #14). The result
  * only sizes two flex boxes; it is never displayed, announced or used for another figure.
  */
-export function barWeights(
-  assets: string,
-  liabilities: string,
-): { assets: number; liabilities: number } | null {
+export function barWeights(first: string, second: string): [number, number] | null {
   const weight = (value: string) => Math.max(0, Number(value.replace(/^-/, '')) || 0);
-  const result = { assets: weight(assets), liabilities: weight(liabilities) };
-  return result.assets + result.liabilities > 0 ? result : null;
+  const weights: [number, number] = [weight(first), weight(second)];
+  return weights[0] + weights[1] > 0 ? weights : null;
+}
+
+/** `GET /portfolios` carries each portfolio's return for this period only. */
+export const PORTFOLIO_LIST_PERIOD = '1M';
+
+/**
+ * A portfolio's return over `period`: from its list item, or from its own history for the periods
+ * the list does not carry. Null when the return starts after the period does: neither the row nor
+ * the table cell has room to say "since", and a part-period return must not read as the whole
+ * period's (PO 2026-11-21).
+ */
+export function portfolioReturn(
+  item: Portfolio,
+  period: ValueHistory['period'],
+  history?: ValueHistory,
+): string | null {
+  const change =
+    item.change?.period === period
+      ? item.change
+      : history?.period === period
+        ? { ...history.change, from: history.from }
+        : null;
+  return change && change.returnFrom === change.from ? change.returnPercent : null;
 }
 
 /** #379 data-quality warning codes the overview can name (DataQualityWarningValues). */

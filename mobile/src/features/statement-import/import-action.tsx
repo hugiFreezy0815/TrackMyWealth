@@ -1,24 +1,33 @@
 import { useState } from 'react';
-import { Platform, Pressable, Text } from 'react-native';
+import { Platform, Pressable, Text, useWindowDimensions } from 'react-native';
 
 import { ActionButton, BottomSheet, IconButton } from '@/components/shared';
 import { TypeScale } from '@/constants/theme';
+import { layoutFor } from '@/features/shell/navigation';
 import { useTheme } from '@/hooks/use-theme';
 
 import { useText } from './statement-text';
 
 /**
- * The global Import entry (S7 v2, #702): the web header's "Import" button (W01r), and on a phone
- * the "+" menu (M03r). The menu holds only "Import statement" until "Add account" ships from here
+ * The global Import entry (S7 v2, #702): the desktop web header's "Import" button (W01), and
+ * elsewhere the "+" menu (M03). The menu holds only "Import statement" until "Add account" ships from here
  * (PO 2026-12-02).
  */
 export function GlobalImportAction({ onImport }: { onImport: () => void }) {
   const t = useText();
   const theme = useTheme();
+  const { width } = useWindowDimensions();
   const [menu, setMenu] = useState(false);
 
-  if (Platform.OS === 'web') {
-    return <ActionButton variant="secondary" label={t('import.entry')} onPress={onImport} />;
+  if (Platform.OS === 'web' && layoutFor(width) === 'desktop') {
+    return (
+      <ActionButton
+        variant="secondary"
+        icon="upload"
+        label={t('import.entry')}
+        onPress={onImport}
+      />
+    );
   }
 
   return (

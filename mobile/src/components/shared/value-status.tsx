@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { labelFor, type DisplayEnum } from '@/api/enum-label';
 import type { components } from '@/api/schema';
-import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -102,23 +102,18 @@ export function ValueStatusBadge({ status, valueSourceDate, interactive = true, 
         : theme.bgSubtle;
   const style = {
     paddingHorizontal: Spacing.compact,
-    minHeight: interactive ? 44 : undefined,
-    paddingVertical: interactive ? undefined : Spacing.one,
+    paddingVertical: Spacing.one,
     alignSelf: 'flex-start',
     justifyContent: 'center',
     borderRadius: Radii.pill,
     backgroundColor: background,
   } as const;
-  const text = (
-    <Text style={{ ...TypeScale.labelSmall, fontWeight: '600', color: ink }}>{label}</Text>
+  const pill = (
+    <View testID={interactive ? undefined : testID} style={style}>
+      <Text style={{ ...TypeScale.labelSmall, fontWeight: '600', color: ink }}>{label}</Text>
+    </View>
   );
-  if (!interactive) {
-    return (
-      <View testID={testID} style={style}>
-        {text}
-      </View>
-    );
-  }
+  if (!interactive) return pill;
   return (
     <>
       <Pressable
@@ -127,9 +122,10 @@ export function ValueStatusBadge({ status, valueSourceDate, interactive = true, 
         accessibilityLabel={label + '. ' + detail}
         accessibilityHint={intl.formatMessage({ id: 'valueStatus.explain' })}
         onPress={() => setExpanded(true)}
-        style={style}
+        // The touch area is taller than the pill it holds.
+        style={{ minHeight: TouchTarget, alignSelf: 'flex-start', justifyContent: 'center' }}
       >
-        {text}
+        {pill}
       </Pressable>
       <ValueStatusExplanation
         status={status}

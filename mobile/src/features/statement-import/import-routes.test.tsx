@@ -9,7 +9,10 @@ import { withIntl } from '@/i18n/test-utils';
 
 jest.mock('@/global.css', () => ({}));
 // The screens have their own query tests; here only the route's wiring of the entry.
-jest.mock('@/features/overview/overview-screen', () => ({ OverviewScreen: () => null }));
+jest.mock('@/features/overview/overview-screen', () => ({
+  // Overview renders the entry in its own header.
+  OverviewScreen: ({ actions }: { actions?: unknown }) => actions ?? null,
+}));
 jest.mock('@/features/investments/investments-screen', () => {
   const React = require('react');
   const { GlobalImportAction } = jest.requireActual('@/features/statement-import/import-action');

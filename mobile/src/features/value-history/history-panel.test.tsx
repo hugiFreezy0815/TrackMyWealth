@@ -14,6 +14,9 @@ jest.mock('react-native-svg', () => ({
   default: 'Svg',
   Line: 'Line',
   Circle: 'Circle',
+  Defs: 'Defs',
+  LinearGradient: 'LinearGradient',
+  Stop: 'Stop',
   Path: 'Path',
 }));
 let mockHidden = false;
@@ -137,9 +140,9 @@ describe('HistoryPanel', () => {
     expect(at('Market & FX')).toBeGreaterThan(at('Net saving'));
     expect(order.lastIndexOf('·')).toBeGreaterThan(at('Net saving'));
     expect(at('Capital movements')).toBe(-1);
-    // The chart's date labels, then the period chips as the card's last row.
-    expect(at('13 Oct 2026')).toBeGreaterThan(at('Market & FX'));
-    expect(at(/^1W/)).toBeGreaterThan(at('13 Nov 2026'));
+    // The chart has no visible labels on a phone; the period chips are the card's last row.
+    expect(at('13 Oct 2026')).toBe(-1);
+    expect(at(/^1W/)).toBeGreaterThan(at('Market & FX'));
     expect(at(/^Max/)).toBe(order.length - 1);
     expect(screen.getByRole('radio', { name: '1M, Past month' })).toBeChecked();
   });

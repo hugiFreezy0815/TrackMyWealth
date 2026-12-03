@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { IntlProvider } from 'react-intl';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import {
@@ -9,6 +9,7 @@ import {
   useCashFlow,
   useNetWorth,
   useNetWorthHistory,
+  usePortfolioHistories,
   usePortfolios,
   useWorkspace,
 } from '@/api/queries/resources';
@@ -34,6 +35,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
 }));
 jest.mock('@/api/queries/resources', () => ({
   useWorkspace: jest.fn(),
+  usePortfolioHistories: jest.fn(() => []),
   usePortfolios: jest.fn(),
   useNetWorth: jest.fn(),
   useNetWorthHistory: jest.fn(),
@@ -246,6 +248,8 @@ describe('Overview S1 (#489)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockWindow.width = 390;
+    mockWindow.fontScale = 1;
+    jest.mocked(usePortfolioHistories).mockReturnValue([]);
     setFixtures();
     selectHistoryPeriod('1M');
     jest.mocked(useAmountsHidden).mockReturnValue(false);
@@ -500,7 +504,9 @@ describe('Overview S1 (#489)', () => {
 
   it('changes only the selected currency for the two affected resource hooks', async () => {
     await renderOverview();
-    await fireEvent.press(screen.getByRole('button', { name: 'Choose display currency' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'All accounts · CHF, Choose display currency' }),
+    );
     await fireEvent.press(screen.getByRole('radio', { name: 'EUR' }));
     expect(useNetWorth).toHaveBeenLastCalledWith('EUR', { enabled: true });
     expect(useCashFlow).toHaveBeenLastCalledWith(expect.any(String), 'EUR', { enabled: true });
@@ -643,8 +649,9 @@ describe('Overview S1 (#489)', () => {
       );
     const review = jest.fn();
     await renderOverview('en', { onReviewAccount: review });
-    expect(screen.getByText('1 account differs from its statement')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: '1 account differs from its statement · Review' }),
+    );
     expect(review).toHaveBeenCalledWith('acc-1');
   });
 
@@ -660,8 +667,9 @@ describe('Overview S1 (#489)', () => {
       );
     const review = jest.fn();
     await renderOverview('en', { onReviewAccount: review });
-    expect(screen.getByText('2 accounts differ from their statement')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: '2 accounts differ from their statement · Review' }),
+    );
     expect(review).not.toHaveBeenCalled();
     expect(screen.queryByText(/Archived/)).toBeNull();
     await fireEvent.press(screen.getByText('Yuh · Euro Bank'));
@@ -703,18 +711,128 @@ describe('Overview S1 (#489)', () => {
     expect(screen.queryByText('No figures yet')).toBeNull();
   });
 
-  it('puts portfolios and cash flow in a 360 px right column from 1024 px', async () => {
+  it('puts assets and cash flow in a 360 px right column once both columns fit (W01)', async () => {
     mockWindow.width = 1280;
     await renderOverview();
-    const side = screen.getByTestId('overview-side-column');
+    const side = screen.getByTestId('overview-columns-side');
     expect(StyleSheet.flatten(side.props.style).width).toBe(360);
-    expect(screen.getByTestId('overview-columns')).toBeTruthy();
+    expect(within(side).getByText('Assets & liabilities')).toBeTruthy();
+    expect(within(screen.getByTestId('overview-lists-side')).getByText(/cash flow$/)).toBeTruthy();
   });
 
-  it('keeps the single-column phone order below 1024 px', async () => {
-    mockWindow.width = 1023;
+  it('keeps one column on a smaller desktop, and the phone cards below 1024 px or with large text', async () => {
+    mockWindow.width = 1279;
     await renderOverview();
-    expect(screen.queryByTestId('overview-side-column')).toBeNull();
+    expect(screen.queryByTestId('overview-columns')).toBeNull();
+    expect(screen.getByText('Assets & liabilities')).toBeTruthy();
+
+    mockWindow.width = 1023;
+    await screen.unmount();
+    await renderOverview();
+    expect(screen.queryByText('Assets & liabilities')).toBeNull();
+
+    mockWindow.width = 1440;
+    mockWindow.fontScale = 2;
+    await screen.unmount();
+    await renderOverview();
+    expect(screen.queryByText('Assets & liabilities')).toBeNull();
+  });
+
+  it('shows the return of the selected period on every portfolio row', async () => {
+    const yearly = {
+      period: '1Y',
+      from: '2025-11-08',
+      change: { returnPercent: '7.42', returnFrom: '2025-11-08' },
+    };
+    jest
+      .mocked(usePortfolioHistories)
+      .mockImplementation(
+        (ids) =>
+          ids.map(() => success(yearly)) as unknown as ReturnType<typeof usePortfolioHistories>,
+      );
+    await renderOverview();
+    // The list already carries the one-month return: nothing more is requested.
+    expect(usePortfolioHistories).toHaveBeenLastCalledWith([], '1M');
+    expect(screen.getByText('−0.2%')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('radio', { name: '1Y, Past year' }));
+    expect(usePortfolioHistories).toHaveBeenLastCalledWith(['portfolio-1'], '1Y');
+    expect(screen.getByText('+7.4%')).toBeTruthy();
+    expect(screen.queryByText('−0.2%')).toBeNull();
+  });
+
+  it('has the eye in the net-worth card, and in the header only while that card is missing', async () => {
+    await renderOverview();
+    const eye = { name: 'Hide amounts' };
+    expect(screen.getAllByRole('switch', eye)).toHaveLength(1);
+    expect(within(screen.getByTestId('screen-header')).queryByRole('switch', eye)).toBeNull();
+
+    await screen.unmount();
+    jest
+      .mocked(useNetWorth)
+      .mockReturnValue(
+        failure(new ApiError('server error', 503)) as unknown as ReturnType<typeof useNetWorth>,
+      );
+    await renderOverview();
+    expect(within(screen.getByTestId('screen-header')).getByRole('switch', eye)).toBeTruthy();
+
+    // Without a workspace the net-worth query never starts, but the portfolio totals still show.
+    await screen.unmount();
+    jest
+      .mocked(useWorkspace)
+      .mockReturnValue(
+        failure(new ApiError('server error', 503)) as unknown as ReturnType<typeof useWorkspace>,
+      );
+    jest.mocked(useNetWorth).mockReturnValue({
+      ...success(undefined),
+      isPending: true,
+      isSuccess: false,
+    } as unknown as ReturnType<typeof useNetWorth>);
+    await renderOverview();
+    expect(within(screen.getByTestId('screen-header')).getByRole('switch', eye)).toBeTruthy();
+  });
+
+  it.each([
+    [1440, false],
+    [900, false],
+    [390, true],
+  ])('in a %i px browser window, scrolls the tabs: %s', async (width, scrolls) => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'web');
+    mockWindow.width = width;
+    try {
+      await renderOverview();
+      const strip = screen.getByTestId('overview-tabs');
+      expect(Boolean(strip.props.horizontal)).toBe(scrolls);
+      // Mouse users reach the last tabs with the scrollbar.
+      if (scrolls) expect(strip.props.showsHorizontalScrollIndicator).toBe(true);
+    } finally {
+      platform.restore();
+    }
+  });
+
+  it('draws no cash-flow bar for a month that spent more than it earned', async () => {
+    await renderOverview();
+    const bar = () =>
+      screen.queryByTestId('overview-cash-flow-bar', { includeHiddenElements: true });
+    expect(bar()).toBeTruthy();
+
+    await screen.unmount();
+    jest.mocked(useCashFlow).mockReturnValue(
+      success({
+        ...cashFlow,
+        saving: [{ ...cashFlow.saving[0], amount: '-250.00' }],
+      }) as unknown as ReturnType<typeof useCashFlow>,
+    );
+    await renderOverview();
+    expect(bar()).toBeNull();
+  });
+
+  it('draws no cash-flow bar while amounts are hidden, as it would show the savings rate', async () => {
+    jest.mocked(useAmountsHidden).mockReturnValue(true);
+    await renderOverview();
+    expect(
+      screen.queryByTestId('overview-cash-flow-bar', { includeHiddenElements: true }),
+    ).toBeNull();
   });
 
   it('keeps the tablist accessible, with the selected first tab, portfolio and add tab', async () => {
@@ -725,7 +843,7 @@ describe('Overview S1 (#489)', () => {
     expect(tabs[0]).toBeSelected();
     expect(tabs[1]).not.toBeSelected();
     expect(tabs[2]).not.toBeSelected();
-    await fireEvent.press(screen.getByRole('tab', { name: '+ Add portfolio' }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Add portfolio' }));
     expect(add).toHaveBeenCalledTimes(1);
   });
 
@@ -736,9 +854,9 @@ describe('Overview S1 (#489)', () => {
     expect(screen.queryByText('This portfolio no longer exists.')).toBeNull();
   });
 
-  it('leaves the page heading to the shell and shows only the greeting', async () => {
+  it('has one page heading with the greeting above it', async () => {
     await renderOverview();
-    expect(screen.queryByRole('header', { name: 'Overview' })).toBeNull();
+    expect(screen.getAllByRole('header', { name: 'Overview' })).toHaveLength(1);
     expect(screen.getByText(/^Good (morning|afternoon|evening)$/)).toBeTruthy();
   });
 });

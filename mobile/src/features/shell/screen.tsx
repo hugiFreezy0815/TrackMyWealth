@@ -39,6 +39,8 @@ type Props = {
   detailWidth?: number;
   /** One native SectionList owns scrolling on this screen; never nest it in a ScrollView. */
   virtualizedNative?: boolean;
+  /** The content lays out its own side column (W01), so it gets the full width. */
+  wide?: boolean;
 };
 
 export function ShellScreen({
@@ -51,6 +53,7 @@ export function ShellScreen({
   refreshControl,
   detailWidth = DETAIL_PANEL_WIDTH,
   virtualizedNative = false,
+  wide = false,
 }: Props) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -64,6 +67,7 @@ export function ShellScreen({
     <View
       style={[
         styles.frame,
+        wide && { maxWidth: 960 + 24 + DETAIL_PANEL_WIDTH },
         besideContent && styles.frameWithPanel,
         besideContent && { maxWidth: 960 + 24 + detailWidth },
         nativeVirtualized && { flex: 1 },
