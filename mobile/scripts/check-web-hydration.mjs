@@ -249,9 +249,7 @@ for (const [locale, language, accountType] of [
     await page.getByRole('button', { name: new RegExp(`^${accountName}`) }).click();
 
     await page.waitForURL(`**/accounts/${accountId}`);
-    await page
-      .getByRole('heading', { name: german ? 'Kontodetails' : 'Account detail', exact: true })
-      .waitFor();
+    await page.getByRole('heading', { name: accountName, exact: true }).waitFor();
     await page
       .getByText(german ? 'Noch keine Transaktionen' : 'No transactions yet', { exact: true })
       .waitFor();
