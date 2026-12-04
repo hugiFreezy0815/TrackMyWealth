@@ -33,6 +33,8 @@ export const queryKeys = {
   uncategorizedCount: (accountId: string) =>
     [queryRoots.accounts, accountId, 'transactions', 'uncategorized-count'] as const,
   accountPositions: (accountId: string) => [queryRoots.accounts, accountId, 'positions'] as const,
+  holdingsSnapshot: (accountId: string, date: string) =>
+    [queryRoots.accounts, accountId, 'snapshots', 'holdings', date] as const,
   amortisationSchedule: (id: string) => [queryRoots.accounts, id, 'amortisation-schedule'] as const,
   loanRepayments: (id: string, size: number) =>
     [queryRoots.accounts, id, 'repayments', size] as const,

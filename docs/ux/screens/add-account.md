@@ -18,7 +18,8 @@ correct figure before or without an import.
 ## Entry points
 
 - Step 2 of Add portfolio (S5), for the portfolio just created.
-- The Portfolio View empty state "Add account" (S2), or ⋯ → "Add account" on a portfolio tab.
+- The Portfolio View (S2): "Add account" in the header (web) or the "+" menu (phone), and in the
+  empty state.
 - Phone: a pushed screen. Web: a dialog.
 
 ## Step 1: the account (M17)

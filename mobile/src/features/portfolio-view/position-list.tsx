@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import {
   Amount,
   Figure,
+  Icon,
   InstitutionLogo,
   ValueStatusBadge,
   amountTexts,
@@ -17,14 +18,20 @@ import { useTheme } from '@/hooks/use-theme';
 
 import type { Position, PositionSort } from './model';
 import { shownGain } from './position-gain';
+import { useRowLayout } from './row-layout';
 
 export type PositionViewProps = {
   positions: readonly Position[];
   /** The depot's own currency: `valueInAccountCurrency` is in it. */
   currency: string;
   accountName: string;
-  /** Optional: S3 displays positions read-only until a position-detail route exists. */
+  /**
+   * Set by the Portfolio View, whose rows follow M05 (avatar, chevron, no price). S3 and Investments
+   * show positions read-only until a position-detail route exists.
+   */
   onOpen?: () => void;
+  /** The depot page's table on the desktop web (W03): price, cost and the cash held. */
+  depotPage?: { asOf: string | null; cash: readonly { currency: string; amount: string }[] };
   investments?: {
     asOf: string | null;
     showDepotName: boolean;
@@ -118,6 +125,8 @@ export function usePositionLabel(
   asOf?: string | null,
   depotName?: string,
   showPrice = true,
+  /** Investments words a missing gain differently (noGainReason). */
+  investments = false,
 ): string {
   const intl = useIntl();
   const hidden = useAmountsHidden();
@@ -128,7 +137,7 @@ export function usePositionLabel(
     masked: hidden,
   }).label;
   const units = figureTexts(intl, { value: position.quantity, kind: 'quantity', masked: hidden });
-  const reason = noGainReason(position, currency, asOf !== undefined);
+  const reason = noGainReason(position, currency, investments);
   const shown = shownGain(position, currency);
   const gain = reason
     ? msg(intl, reason.id, reason.values)
@@ -173,38 +182,52 @@ function PositionRow({
   onOpen,
   investments,
   accountName,
+  first,
 }: {
   position: Position;
   currency: string;
   onOpen?: () => void;
   investments?: PositionViewProps['investments'];
   accountName: string;
+  first: boolean;
 }) {
   const theme = useTheme();
   const intl = useIntl();
   const hidden = useAmountsHidden();
   const units = figureTexts(intl, { value: position.quantity, kind: 'quantity', masked: hidden });
   const depotName = investments?.showDepotName ? accountName : undefined;
-  const label = usePositionLabel(position, currency, investments?.asOf, depotName, !investments);
+  const summary = onOpen != null;
+  // The whole name, then the figures on their own line, instead of a cut-off name.
+  const stacked = useRowLayout().stacked && summary;
+  const label = usePositionLabel(
+    position,
+    currency,
+    investments?.asOf,
+    depotName,
+    !investments && !summary,
+    investments != null,
+  );
   const gain = shownGain(position, currency);
   const rowStyle = {
     minHeight: 44,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.borderDefault,
+    borderColor: theme.borderDefault,
+    // M05: lines between the rows only.
+    borderTopWidth: summary && !first ? 1 : 0,
+    borderBottomWidth: summary ? 0 : 1,
     paddingVertical: Spacing.two,
     gap: Spacing.one,
   };
   const content = (
     <>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
-        {investments ? (
+        {investments || summary ? (
           <View aria-hidden importantForAccessibility="no-hide-descendants">
-            <InstitutionLogo name={position.displayName} />
+            <InstitutionLogo name={position.displayName} size={summary ? 40 : undefined} />
           </View>
         ) : null}
         <View style={{ flex: 1, minWidth: 120, gap: Spacing.one }}>
           <Text
-            numberOfLines={investments ? 1 : undefined}
+            numberOfLines={investments || (summary && !stacked) ? 1 : undefined}
             style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}
           >
             {position.displayName}
@@ -222,7 +245,7 @@ function PositionRow({
           {depotName ? (
             <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{depotName}</Text>
           ) : null}
-          {!investments && position.price != null && position.priceCurrency ? (
+          {!investments && !summary && position.price != null && position.priceCurrency ? (
             <View
               style={{
                 flexDirection: 'row',
@@ -242,7 +265,15 @@ function PositionRow({
             </View>
           ) : null}
         </View>
-        <View style={{ alignItems: 'flex-end', gap: Spacing.one }}>
+        <View
+          style={{
+            alignItems: 'flex-end',
+            gap: Spacing.one,
+            // Stays on the right when it needs its own line.
+            marginStart: summary ? 'auto' : undefined,
+            width: stacked ? '100%' : undefined,
+          }}
+        >
           <Amount
             value={position.valueInAccountCurrency}
             currency={currency}
@@ -286,9 +317,10 @@ function PositionRow({
       accessibilityLabel={label}
       accessibilityHint={msg(intl, 'portfolio.position.openHint')}
       onPress={onOpen}
-      style={rowStyle}
+      style={[rowStyle, { flexDirection: 'row', alignItems: 'center', gap: Spacing.compact }]}
     >
-      {content}
+      <View style={{ flex: 1, minWidth: 0, gap: Spacing.one }}>{content}</View>
+      <Icon name="chevron-right" size={16} color={theme.textTertiary} />
     </Pressable>
   ) : (
     <View accessible accessibilityLabel={label} style={rowStyle}>
@@ -307,7 +339,7 @@ export function PositionList({
 }: PositionViewProps) {
   return (
     <View style={{ gap: Spacing.one }}>
-      {positions.map((position) => (
+      {positions.map((position, index) => (
         <PositionRow
           key={position.securityId}
           position={position}
@@ -315,6 +347,7 @@ export function PositionList({
           onOpen={onOpen}
           investments={investments}
           accountName={accountName}
+          first={index === 0}
         />
       ))}
     </View>

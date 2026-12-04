@@ -54,3 +54,25 @@ const RETURN_DISTORTING_CODES: readonly string[] = [
 export function returnIsUncertain(codes: readonly string[]): boolean {
   return codes.some((code) => RETURN_DISTORTING_CODES.includes(code));
 }
+
+/**
+ * Message ids for everything the member should know about a history's quality, for the explanation
+ * sheet behind its one-line notice (#752). Empty when there is nothing to say.
+ */
+export function historyReasonIds(
+  data: components['schemas']['ValueHistoryResponse'] | undefined,
+  hidden: boolean,
+): string[] {
+  const codes = data?.warningCodes ?? [];
+  if (!data || (data.complete && codes.length === 0)) return [];
+  const returnShown = data.change.returnPercent != null && !hidden;
+  const uncertain =
+    data.points.length > 0 && changeIsUncertain(codes)
+      ? [
+          returnShown && !returnIsUncertain(codes)
+            ? 'history.changeUncertainReturn'
+            : 'history.changeUncertain',
+        ]
+      : [];
+  return ['history.incomplete', ...uncertain, ...historyWarningMessageIds(codes)];
+}

@@ -18,6 +18,7 @@ import { retryVersionRequired, useConflict } from '@/api/queries/conflict';
 import { invalidateFinancialData, invalidateFromFirstPage } from '@/api/queries/invalidation';
 import { queryKeys, queryRoots } from '@/api/queries/keys';
 import {
+  type TransactionSort,
   useAccount,
   useAccountArchiveAction,
   useAccountPositions,
@@ -25,11 +26,12 @@ import {
   useAccounts,
   useArchivedAccounts,
   useCategories,
-  usePortfolioView,
   useChangeTransactionCategory,
+  useHoldingsSnapshot,
+  usePortfolioView,
+  useRecentAccountActivity,
   useUncategorizedCount,
   useUpdateAccountOpeningDate,
-  type TransactionSort,
 } from '@/api/queries/resources';
 import {
   ActionButton,
@@ -48,11 +50,13 @@ import {
   Icon,
   IconButton,
 } from '@/components/shared';
+import { moveAccessibilityFocus } from '@/components/shared/accessibility-focus';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { validationErrors } from '@/features/add-flow/model';
 import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
 import type { OpenRepaymentTransaction } from '@/features/liability-detail/repayments';
+import { InfoText } from '@/features/overview/overview-text';
 import { PositionView } from '@/features/portfolio-view/position-view';
 import { useSavingsPocketLink } from '@/features/savings-pocket/link-pocket';
 import { showToast } from '@/features/shell/toast';
@@ -70,6 +74,13 @@ import {
   sortMessageId,
 } from './account-dialogs';
 import { AccountHeaderCard, ArchivedBanner } from './account-header';
+import {
+  DepotPositionsTable,
+  DepotRecentActivity,
+  DepotTabs,
+  DepotValueCard,
+  depotCash,
+} from './depot-page';
 import {
   accountTypeLabel,
   accountValuation,
@@ -97,6 +108,9 @@ export type AccountDetailProps = {
   onTransaction?: (id: string) => void;
   onRepaymentTransaction?: OpenRepaymentTransaction;
   liabilityInAside?: boolean;
+  /** Desktop web: a depot shows the W03 page. */
+  desktop?: boolean;
+  onPortfolio?: (portfolioId: string) => void;
   /** The selected transaction in a desktop S4 panel, if any. */
   selectedTransactionId?: string | null;
   onImport: () => void;
@@ -144,6 +158,8 @@ export function AccountDetail({
   onTransaction,
   onRepaymentTransaction,
   liabilityInAside = false,
+  desktop = false,
+  onPortfolio,
   selectedTransactionId,
   initialTab = 'activity',
   onImport,
@@ -157,6 +173,7 @@ export function AccountDetail({
   const [uncategorized, setUncategorized] = useState(false);
   const [sort, setSort] = useState<TransactionSort>('bookingDate,desc');
   const [tab, setTab] = useState(initialTab);
+  const [positionFilter, setPositionFilter] = useState('');
   const [actionRowId, setActionRowId] = useState<string | null>(null);
   const deferredRowAction = useRef<(() => void) | null>(null);
   const [categoryTarget, setCategoryTarget] = useState<Transaction | null>(null);
@@ -181,12 +198,14 @@ export function AccountDetail({
   const archived = summary?.status === 'ARCHIVED';
   // PO 2026-11-23: S3 loads the S2 view itself when it is not cached (cold start, deep link).
   const portfolioView = usePortfolioView(summary?.portfolioId ?? '', { enabled: !archived });
-  const maskedIdentifier =
+  const portfolioRow =
     !archived && !isAccessFailure(portfolioView.error)
       ? portfolioView.data?.sections
           .flatMap((section) => section.accounts)
-          .find((row) => row.accountId === accountId)?.maskedIdentifier
-      : null;
+          .find((row) => row.accountId === accountId)
+      : undefined;
+  const maskedIdentifier = portfolioRow?.maskedIdentifier;
+  const depotPage = desktop && !!summary?.holdsPositions;
   const hasLedger = !!summary?.hasTransactions;
   const showingPositions = !!summary?.holdsPositions && tab === 'positions';
   const showingTransactions = hasLedger && !showingPositions;
@@ -206,6 +225,12 @@ export function AccountDetail({
   const count = useUncategorizedCount(accountId, hasLedger);
   const transactions = useAccountTransactions(accountId, uncategorized, sort, hasLedger);
   const positions = useAccountPositions(accountId, !!summary?.holdsPositions);
+  const holdingsSnapshot = useHoldingsSnapshot(accountId, depotPage ? positions.data?.asOf : null);
+  const cash = depotCash(holdingsSnapshot.data);
+  const recentActivity = useRecentAccountActivity(
+    accountId,
+    depotPage && hasLedger && showingPositions,
+  );
   const categoryWrite = useChangeTransactionCategory(accountId);
   const archiveWrite = useAccountArchiveAction(accountId);
   const openingDateWrite = useUpdateAccountOpeningDate(accountId);
@@ -231,6 +256,7 @@ export function AccountDetail({
   const actionRow =
     readableTransactions && actionRowId ? records.find((row) => row.id === actionRowId) : undefined;
   const recordIds = records.map((record) => record.id);
+  const activityTab = useRef<ComponentRef<typeof Pressable>>(null);
   const ownHeadingRef = useRef<ComponentRef<typeof Text>>(null);
   const headingRef = titleRef ?? ownHeadingRef;
   const rowFocus = useRowFocus(recordIds, !transactions.isFetching, headingRef);
@@ -482,6 +508,10 @@ export function AccountDetail({
     account,
     ...valueQueries,
     positions,
+    // Elsewhere the view only adds the masked identifier.
+    ...(depotPage ? [portfolioView] : []),
+    holdingsSnapshot,
+    recentActivity,
     count,
     categories,
     ...(firstPageFailed ? [transactions] : []),
@@ -493,6 +523,23 @@ export function AccountDetail({
     sharedFailures.length > 1 ? (renewalFailure ?? sharedFailures[0]).error : null;
   const inlineError = (error: unknown) =>
     sharedError && isSharedReadFailure(error) ? null : error;
+  /** Why a figure of the depot's value card is missing, or null while nothing is wrong. */
+  const readFeedback = (
+    query: typeof portfolioView | typeof positions | typeof holdingsSnapshot,
+    offlineId: 'depot.gainOffline' | 'depot.cashOffline',
+  ) =>
+    inlineError(query.error) ? (
+      <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />
+    ) : query.isPending && query.isPaused ? (
+      <InfoText small>{intl.formatMessage({ id: offlineId })}</InfoText>
+    ) : null;
+  // The cash is looked up by the positions' date, so without positions it is never requested. The
+  // Positions tab reports their failure itself.
+  const cashFeedback = positions.data
+    ? readFeedback(holdingsSnapshot, 'depot.cashOffline')
+    : showingPositions && positions.isError
+      ? null
+      : readFeedback(positions, 'depot.cashOffline');
   const valueError = valueQueries.map((query) => inlineError(query.error)).find(Boolean);
   const valuePending = (archived ? archivedAccounts : activeAccounts).isPending;
   const valueFeedback =
@@ -540,21 +587,53 @@ export function AccountDetail({
       <ScreenHeader
         title={summary.name}
         titleRef={headingRef}
-        context={intl.formatMessage(
-          { id: maskedIdentifier ? 'account.contextMasked' : 'account.context' },
-          {
-            portfolio: value?.portfolioName ?? '–',
-            type: accountTypeLabel(summary.accountType, intl),
-            identifier: maskedIdentifier ?? '',
-          },
-        )}
-        back={back}
+        context={
+          depotPage
+            ? [accountTypeLabel(summary.accountType, intl), maskedIdentifier]
+                .filter(Boolean)
+                .join(' · ')
+            : intl.formatMessage(
+                { id: maskedIdentifier ? 'account.contextMasked' : 'account.context' },
+                {
+                  portfolio: value?.portfolioName ?? '–',
+                  type: accountTypeLabel(summary.accountType, intl),
+                  identifier: maskedIdentifier ?? '',
+                },
+              )
+        }
+        back={depotPage ? undefined : back}
+        trail={
+          depotPage
+            ? [
+                { label: intl.formatMessage({ id: 'nav.overview' }), onPress: onBack },
+                ...(value && onPortfolio
+                  ? [
+                      {
+                        label: value.portfolioName,
+                        onPress: () => onPortfolio(summary.portfolioId),
+                      },
+                    ]
+                  : []),
+              ]
+            : undefined
+        }
         actions={
-          <IconButton
-            icon="more"
-            label={intl.formatMessage({ id: 'account.actions' })}
-            onPress={() => setDialog('actions')}
-          />
+          <>
+            {depotPage ? (
+              <ActionButton
+                variant="secondary"
+                icon="upload"
+                label={intl.formatMessage({ id: 'import.entry.statement' })}
+                disabled={archived || !online}
+                onPress={onImport}
+              />
+            ) : null}
+            <IconButton
+              icon="more"
+              label={intl.formatMessage({ id: 'account.actions' })}
+              onPress={() => setDialog('actions')}
+            />
+          </>
         }
       />
       {!online ? (
@@ -578,13 +657,27 @@ export function AccountDetail({
       {writeError && dialog !== 'openingDate' ? (
         <ErrorBanner error={writeError} onRetry={() => retryWrite.current?.()} />
       ) : null}
-      <AccountHeaderCard
-        summary={summary}
-        value={value}
-        valuePending={valuePending}
-        valueFeedback={valueFeedback}
-        onExplainValue={() => setDialog('value')}
-      />
+      {depotPage ? (
+        <DepotValueCard
+          summary={summary}
+          value={value}
+          row={portfolioRow}
+          cash={cash}
+          gainFeedback={readFeedback(portfolioView, 'depot.gainOffline')}
+          cashFeedback={cashFeedback}
+          valuePending={valuePending}
+          valueFeedback={valueFeedback}
+          onExplainValue={() => setDialog('value')}
+        />
+      ) : (
+        <AccountHeaderCard
+          summary={summary}
+          value={value}
+          valuePending={valuePending}
+          valueFeedback={valueFeedback}
+          onExplainValue={() => setDialog('value')}
+        />
+      )}
       {summary.openedAt ? (
         <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
           {intl.formatMessage(
@@ -605,7 +698,15 @@ export function AccountDetail({
       {!liabilityInAside ? (
         <LiabilityDetail account={summary} onTransaction={onRepaymentTransaction} />
       ) : null}
-      {summary.holdsPositions ? (
+      {depotPage ? (
+        <DepotTabs
+          selected={tab}
+          onSelect={setTab}
+          activityRef={activityTab}
+          filter={positionFilter}
+          onFilter={setPositionFilter}
+        />
+      ) : summary.holdsPositions ? (
         <ChipGroup
           options={[
             { value: 'positions', label: intl.formatMessage({ id: 'account.positions' }) },
@@ -620,6 +721,13 @@ export function AccountDetail({
           <LoadingSkeleton count={3} />
         ) : inlineError(positions.error) ? (
           <ErrorBanner error={positions.error} onRetry={() => void positions.refetch()} />
+        ) : positions.data?.positions.length && depotPage ? (
+          <DepotPositionsTable
+            data={positions.data}
+            accountName={summary.name}
+            cash={cash}
+            filter={positionFilter}
+          />
         ) : positions.data?.positions.length ? (
           <PositionView
             positions={positions.data.positions}
@@ -729,6 +837,17 @@ export function AccountDetail({
           ) : null}
         </>
       )}
+      {depotPage && showingPositions && hasLedger ? (
+        <DepotRecentActivity
+          activity={recentActivity}
+          error={inlineError(recentActivity.error)}
+          onAll={() => {
+            setTab('activity');
+            // The pressed button goes away with the positions.
+            moveAccessibilityFocus(activityTab.current);
+          }}
+        />
+      ) : null}
     </View>
   );
   // A cached first page can remain visible after a paused or failed refresh.

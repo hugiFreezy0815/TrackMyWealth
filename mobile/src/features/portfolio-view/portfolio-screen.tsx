@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import {
+  ActivityIndicator,
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
-  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -14,33 +13,32 @@ import { ApiError } from '@/api/client';
 import { usePortfolioHistory, usePortfolioView, usePortfolios } from '@/api/queries/resources';
 import {
   ActionButton,
-  Amount,
   EmptyState,
   ErrorBanner,
+  IconButton,
   LoadingSkeleton,
   OfflineBanner,
-  SectionCard,
-  ValueStatusBadge,
-  amountTexts,
 } from '@/components/shared';
-import { Spacing, TypeScale } from '@/constants/theme';
-import { isNegativeAmount } from '@/features/overview/overview-model';
-import { msg } from '@/features/overview/overview-text';
+import { Spacing } from '@/constants/theme';
+import { greeting, msg } from '@/features/overview/overview-text';
 import { TabStrip } from '@/features/overview/tab-strip';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
+import { ScreenHeader } from '@/features/shell/screen-header';
+import { GlobalImportAction } from '@/features/statement-import/import-action';
+import { HistoryPanel, historyForDisplay } from '@/features/value-history/history-panel';
+import { useHistoryPeriod } from '@/features/value-history/period';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
-import { PortfolioAccountRow } from './account-row';
-import { accountRows, sectionMessageKey, type PortfolioSection } from './model';
 import { DataSourceCard, PortfolioDetails } from './portfolio-details';
 import { PortfolioExplanation, type Explained } from './portfolio-explanation';
-import { HistoryPanel, historyForDisplay } from '@/features/value-history/history-panel';
-import { useHistoryPeriod } from '@/features/value-history/period';
 import { PortfolioHeader, headerData } from './portfolio-header';
+import { PortfolioSectionCard } from './portfolio-section';
 
-/** S2 web layout: two columns from 1024 px (README breakpoints), the right one 320 px wide. */
+/** S2 web layout (W02): the desktop cards from 1024 px, the right column once it fits. */
 const DESKTOP_BREAKPOINT = 1024;
+const COLUMNS_BREAKPOINT = 1280;
+const SIDE_COLUMN_WIDTH = 340;
 
 type Props = {
   portfolioId: string;
@@ -54,75 +52,6 @@ type Props = {
   onInvestments?: (accountId: string) => void;
   onMissing: () => void;
 };
-
-function SectionCardView({
-  section,
-  currency,
-  onExplain,
-  onAccount,
-  onInvestments,
-}: {
-  section: PortfolioSection;
-  currency: string;
-  onExplain: () => void;
-  onAccount: (accountId: string, tab?: 'positions') => void;
-  onInvestments?: (accountId: string) => void;
-}) {
-  const intl = useIntl();
-  const theme = useTheme();
-  const hidden = useAmountsHidden();
-  const title = msg(intl, sectionMessageKey(section.section));
-  const known = section.valueStatus !== 'UNKNOWN';
-  const subtotal = amountTexts(intl, {
-    value: section.subtotal,
-    currency,
-    valueKnown: known,
-    masked: hidden,
-  });
-  return (
-    <SectionCard title={title}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={msg(intl, 'portfolio.section.explain', {
-          displayAmount: subtotal.display,
-          section: title,
-          amount: subtotal.label,
-        })}
-        onPress={onExplain}
-        style={{ minHeight: 44, justifyContent: 'center', gap: Spacing.one }}
-      >
-        <Amount
-          testID="portfolio-section-subtotal"
-          value={section.subtotal}
-          currency={currency}
-          valueKnown={known}
-          style={{
-            ...TypeScale.headingMedium,
-            color:
-              !hidden && isNegativeAmount(section.subtotal) ? theme.statusLoss : theme.textPrimary,
-          }}
-        />
-      </Pressable>
-      <ValueStatusBadge status={section.valueStatus} />
-      {!section.complete ? (
-        <Text accessibilityRole="alert" style={{ color: theme.statusWarning }}>
-          {msg(intl, 'total.incomplete')}
-        </Text>
-      ) : null}
-      {accountRows(section).map(({ account, nested }) => (
-        <PortfolioAccountRow
-          key={account.accountId}
-          account={account}
-          section={section}
-          nested={nested}
-          portfolioCurrency={currency}
-          onAccount={onAccount}
-          onInvestments={onInvestments}
-        />
-      ))}
-    </SectionCard>
-  );
-}
 
 /** S2: server-ordered sections. Header survives a failed view query via the cached S1 item. */
 export function PortfolioScreen({
@@ -140,8 +69,11 @@ export function PortfolioScreen({
   const intl = useIntl();
   const theme = useTheme();
   const online = useOnline();
-  const { width } = useWindowDimensions();
-  const desktop = width >= DESKTOP_BREAKPOINT;
+  const { width, fontScale } = useWindowDimensions();
+  // Large text needs the room of the narrower layout, as browser zoom does.
+  const layoutWidth = width / Math.max(1, fontScale || 1);
+  const desktop = layoutWidth >= DESKTOP_BREAKPOINT;
+  const columns = layoutWidth >= COLUMNS_BREAKPOINT;
   const portfolios = usePortfolios();
   const viewQuery = usePortfolioView(portfolioId);
   const view = viewQuery.data;
@@ -152,6 +84,7 @@ export function PortfolioScreen({
   const hidden = useAmountsHidden();
   // Fetched in parallel with the view; the panel renders once the view is there.
   const history = usePortfolioHistory(portfolioId, period, true);
+  const displayedHistory = view ? historyForDisplay(history, period, online) : undefined;
   const results = [viewQuery, portfolios, ...(view ? [history] : [])];
   const refreshing = results.some((result) => result.isRefetching);
   const refresh = () => {
@@ -168,20 +101,32 @@ export function PortfolioScreen({
     }
   }, [missing, onMissing]);
 
-  const dataSource =
-    view && !data.personalAssetsDefault ? (
-      <DataSourceCard view={view} online={online} onImport={onImport} />
-    ) : null;
+  // Beside the sections on a wide desktop, otherwise below them; a phone has no details card (M05).
+  const side = view ? (
+    <>
+      {desktop ? <PortfolioDetails data={data} view={view} /> : null}
+      {data.personalAssetsDefault ? null : (
+        <DataSourceCard view={view} online={online} desktop={desktop} onImport={onImport} />
+      )}
+    </>
+  ) : null;
   const main = (
-    <View style={{ gap: Spacing.three, flex: 1, minWidth: 0 }}>
-      <PortfolioHeader data={data} view={view} onExplain={() => setExplained('total')}>
+    <View style={{ gap: Spacing.three, flex: columns ? 1 : undefined, minWidth: 0 }}>
+      <PortfolioHeader
+        data={data}
+        view={view}
+        history={displayedHistory}
+        desktop={desktop}
+        onExplain={() => setExplained('total')}
+      >
         {view ? (
           <HistoryPanel
             query={history}
-            data={historyForDisplay(history, period, online)}
+            data={displayedHistory}
             online={online}
             period={period}
             hidden={hidden}
+            split={false}
           />
         ) : null}
       </PortfolioHeader>
@@ -194,24 +139,26 @@ export function PortfolioScreen({
         />
       ) : null}
       {view?.sections.map((section) => (
-        <SectionCardView
+        <PortfolioSectionCard
           // One card per section code: the server sends each section at most once.
           key={section.section}
           section={section}
           currency={data.currency}
+          asOf={view.asOf}
+          desktop={desktop}
           onExplain={() => setExplained(section)}
           onAccount={onAccount}
           onInvestments={onInvestments}
         />
       ))}
-      {desktop ? null : dataSource}
+      {columns ? null : side}
     </View>
   );
 
   return (
     <ScrollView
       testID="portfolio-screen"
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: theme.bgCanvas }}
       refreshControl={
         Platform.OS === 'web' ? undefined : (
           <RefreshControl refreshing={refreshing} onRefresh={refresh} />
@@ -219,6 +166,51 @@ export function PortfolioScreen({
       }
       contentContainerStyle={{ paddingBottom: Spacing.four, gap: Spacing.three }}
     >
+      <ScreenHeader
+        title={msg(intl, 'nav.overview')}
+        context={greeting(intl)}
+        actions={
+          <>
+            {Platform.OS === 'web' ? (
+              <View>
+                <IconButton
+                  icon="refresh"
+                  label={msg(intl, 'portfolio.refresh')}
+                  onPress={refresh}
+                />
+                {refreshing ? (
+                  // Over the icon, inside the button's border: the header measures its actions, so
+                  // a spinner beside the button would move them to a second row on a narrow page.
+                  <View
+                    testID="portfolio-refreshing"
+                    style={{
+                      position: 'absolute',
+                      top: 1,
+                      right: 1,
+                      bottom: 1,
+                      left: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 11,
+                      backgroundColor: theme.bgSurface,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <ActivityIndicator
+                      color={theme.brandPrimary}
+                      accessibilityLabel={msg(intl, 'portfolio.refreshing')}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            <GlobalImportAction
+              onImport={onImport}
+              onAddAccount={missing ? undefined : () => onAddAccount(portfolioId)}
+            />
+          </>
+        }
+      />
       <TabStrip
         name={overviewName}
         intl={intl}
@@ -229,13 +221,6 @@ export function PortfolioScreen({
         onPortfolio={onPortfolio}
         onAddPortfolio={onAddPortfolio}
       />
-      {Platform.OS === 'web' ? (
-        <ActionButton
-          variant="secondary"
-          label={msg(intl, 'portfolio.refresh')}
-          onPress={refresh}
-        />
-      ) : null}
       {!online ? (
         <OfflineBanner
           lastUpdated={
@@ -244,9 +229,6 @@ export function PortfolioScreen({
         />
       ) : null}
       {viewQuery.isPending && !fallback ? <LoadingSkeleton count={5} /> : null}
-      {viewQuery.isRefetching ? (
-        <Text style={{ color: theme.textSecondary }}>{msg(intl, 'portfolio.refreshing')}</Text>
-      ) : null}
       {missing ? (
         <View style={{ gap: Spacing.two }}>
           <ErrorBanner message={msg(intl, 'portfolio.missing')} />
@@ -256,13 +238,15 @@ export function PortfolioScreen({
         <ErrorBanner error={viewQuery.error} onRetry={() => void viewQuery.refetch()} />
       ) : null}
       {!missing && (view || fallback) ? (
-        desktop ? (
+        columns ? (
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.four }}>
             {main}
             {view ? (
-              <View testID="portfolio-side-column" style={{ width: 320, gap: Spacing.three }}>
-                <PortfolioDetails data={data} view={view} />
-                {dataSource}
+              <View
+                testID="portfolio-side-column"
+                style={{ width: SIDE_COLUMN_WIDTH, gap: Spacing.three }}
+              >
+                {side}
               </View>
             ) : null}
           </View>
@@ -274,6 +258,7 @@ export function PortfolioScreen({
         explained={explained}
         data={data}
         view={view}
+        history={displayedHistory}
         onClose={() => setExplained(null)}
       />
     </ScrollView>

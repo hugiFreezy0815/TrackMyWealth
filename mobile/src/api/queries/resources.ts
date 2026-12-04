@@ -296,6 +296,38 @@ export const accountPositionsQuery = (accountId: string, enabled = true) =>
 export const useAccountPositions = (accountId: string, enabled = true) =>
   useQuery(accountPositionsQuery(accountId, enabled));
 
+type AccountSnapshot = components['schemas']['AccountSnapshotResponse'];
+
+/**
+ * The snapshot the positions of `date` come from, chosen as the positions endpoint does: the last
+ * created one with holdings. Any number of newer balance-only snapshots may come before it.
+ */
+async function readHoldingsSnapshot(accountId: string, date: string, signal: AbortSignal) {
+  let newest: AccountSnapshot | null = null;
+  for (let page = 0; ; page++) {
+    const result = await typedApi.get('/api/v1/accounts/{accountId}/snapshots', {
+      params: { accountId },
+      query: { page, size: 20, sort: ['snapshotDate,desc'] },
+      signal,
+    });
+    for (const snapshot of result.content) {
+      if (snapshot.snapshotDate !== date || snapshot.holdings.length === 0) continue;
+      const later = newest ? Date.parse(snapshot.createdAt) - Date.parse(newest.createdAt) : 1;
+      if (!newest || later > 0 || (later === 0 && snapshot.id > newest.id)) newest = snapshot;
+    }
+    const oldest = result.content.at(-1);
+    if (!oldest || oldest.snapshotDate < date || page + 1 >= result.page.totalPages) return newest;
+  }
+}
+
+/** The statement a depot's positions come from, e.g. for its cash; null when there is none. */
+export const useHoldingsSnapshot = (accountId: string, date: string | null | undefined) =>
+  useQuery({
+    queryKey: queryKeys.holdingsSnapshot(accountId, date ?? ''),
+    queryFn: ({ signal }) => readHoldingsSnapshot(accountId, date ?? '', signal),
+    enabled: !!accountId && !!date,
+  });
+
 /** Every write sends the exact version read from the server. */
 export function useAccountArchiveAction(accountId: string) {
   const client = useQueryClient();

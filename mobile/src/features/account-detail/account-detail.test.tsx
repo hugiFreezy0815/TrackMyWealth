@@ -1,6 +1,11 @@
 import { collectionPage } from '@/api/collection-page.fixture';
 import { setStringAsync } from 'expo-clipboard';
-import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  type InfiniteData,
+  onlineManager,
+} from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { IntlProvider, createIntl, createIntlCache } from 'react-intl';
 import { Platform, StyleSheet } from 'react-native';
@@ -172,6 +177,7 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     rows: Transaction[];
     holdings?: PositionsResponse;
     portfolioView?: unknown;
+    snapshots?: unknown[];
     schedulePages?: ScheduleEntry[][];
     repayments?: Repayment[];
     yearlyTotals?: components['schemas']['LoanRepaymentYearlyTotalsResponse'];
@@ -201,6 +207,7 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     '/api/v1/accounts/{cardAccountId}/statement': () => state.statement,
     '/api/v1/accounts/{cardAccountId}/statement-config': () => state.statementConfig,
     '/api/v1/accounts/{accountId}/positions': () => state.holdings,
+    '/api/v1/accounts/{accountId}/snapshots': ({ query }) => paginate(state.snapshots ?? [], query),
     '/api/v1/portfolios/{portfolioId}/view': () => state.portfolioView ?? { sections: [] },
     '/api/v1/accounts/{accountId}/transactions/{transactionId}': ({ params }) =>
       state.rows.find((row) => row.id === params?.transactionId) ?? null,
@@ -208,7 +215,7 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     '/api/v1/categories': () => collectionPage(CATEGORIES),
     '/api/v1/accounts/{accountId}/transactions': ({ query = {} }) => {
       const size = Number(query.size);
-      const number = Number(query.page);
+      const number = Number(query.page ?? 0);
       const matching = query.uncategorized ? state.rows.filter(counted) : state.rows;
       return {
         content: matching.slice(number * size, (number + 1) * size),
@@ -266,6 +273,8 @@ async function renderDetail(
     initialTab?: 'positions' | 'activity';
     staleTime?: number;
     locale?: 'en' | 'de';
+    desktop?: boolean;
+    onPortfolio?: (portfolioId: string) => void;
   } = {},
 ) {
   const client = new QueryClient({
@@ -288,6 +297,8 @@ async function renderDetail(
           onTransaction={onTransaction}
           onRepaymentTransaction={onRepaymentTransaction}
           onImport={jest.fn()}
+          desktop={props.desktop}
+          onPortfolio={props.onPortfolio}
         />
       </IntlProvider>
     </QueryClientProvider>,
@@ -308,6 +319,256 @@ beforeEach(() => {
   api.post.mockReset();
   api.put.mockReset();
   jest.mocked(showToast).mockReset();
+});
+
+describe('depot page on the desktop web (#752, W03)', () => {
+  const depotSnapshot = (overrides: object = {}) => ({
+    id: 's1',
+    snapshotDate: '2026-10-20',
+    balance: '2065.65',
+    currency: 'EUR',
+    createdAt: '2026-10-21T08:00:00Z',
+    holdings: [{ id: 'h1' }],
+    foreignCashBalances: [],
+    ...overrides,
+  });
+  const depot = (...rows: Transaction[]) => {
+    const state = fakeServer(
+      summary({ name: 'Yuh Depot', accountType: 'SECURITIES', holdsPositions: true }),
+      rows,
+      positionSnapshot(holding('1', { isin: 'CH0012005267' }), holding('2')),
+    );
+    state.snapshots = [depotSnapshot()];
+    return state;
+  };
+
+  /** A retry removes the cash block and draws it again, so look it up anew each time. */
+  const expectCash = (amount: string) =>
+    waitFor(() => expect(within(screen.getByTestId('depot-cash')).getByText(amount)).toBeTruthy());
+
+  it('links to the overview and the portfolio instead of a back arrow', async () => {
+    depot(txn(0));
+    const onPortfolio = jest.fn();
+    const { onBack } = await renderDetail({ initialTab: 'positions', desktop: true, onPortfolio });
+    await fireEvent.press(await screen.findByRole('link', { name: 'Main' }));
+    expect(onPortfolio).toHaveBeenCalledWith('p1');
+    expect(screen.queryByRole('button', { name: 'Back to overview' })).toBeNull();
+    await fireEvent.press(screen.getByRole('link', { name: 'Overview' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the cash of the statement the positions come from', async () => {
+    const state = depot(txn(0));
+    state.snapshots = [
+      // A newer balance without holdings is not where the positions come from.
+      depotSnapshot({ id: 's2', snapshotDate: '2026-10-25', balance: '1.00', holdings: [] }),
+      depotSnapshot({ foreignCashBalances: [{ currency: 'USD', amount: '10.00' }] }),
+    ];
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const cash = within(await screen.findByTestId('depot-cash'));
+    expect(cash.getByText("EUR 2'065.65")).toBeTruthy();
+    expect(cash.getByText('USD 10.00')).toBeTruthy();
+  });
+
+  it.each([
+    ['first', ['2026-10-21T08:00:00.5Z', '2026-10-21T08:00:00Z']],
+    ['last', ['2026-10-21T08:00:00Z', '2026-10-21T08:00:00.5Z']],
+  ])('takes the cash of the last created of two same-day statements, listed %s', async (_, at) => {
+    const state = depot(txn(0));
+    state.snapshots = at.map((createdAt, index) =>
+      depotSnapshot({
+        id: `s${index}`,
+        createdAt,
+        balance: createdAt.endsWith('.5Z') ? '20.00' : '10.00',
+      }),
+    );
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const cash = within(await screen.findByTestId('depot-cash'));
+    expect(cash.getByText('EUR 20.00')).toBeTruthy();
+    expect(cash.queryByText('EUR 10.00')).toBeNull();
+  });
+
+  it('finds the statement behind many newer ones without holdings', async () => {
+    const state = depot(txn(0));
+    state.snapshots = [
+      ...Array.from({ length: 45 }, (_, index) =>
+        depotSnapshot({ id: `n${index}`, snapshotDate: '2026-10-25', holdings: [] }),
+      ),
+      depotSnapshot(),
+      ...Array.from({ length: 45 }, (_, index) =>
+        depotSnapshot({ id: `o${index}`, snapshotDate: '2026-09-25' }),
+      ),
+    ];
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const cash = within(await screen.findByTestId('depot-cash'));
+    expect(cash.getByText("EUR 2'065.65")).toBeTruthy();
+    // It stops at the first older statement instead of reading all 91.
+    const reads = api.get.mock.calls.filter(([path]) => String(path).endsWith('/snapshots'));
+    expect(reads).toHaveLength(3);
+  });
+
+  it('says that the cash could not be read, and reads it again', async () => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path) => {
+      if (failing && path.endsWith('/snapshots')) throw new ApiError('failed', 500);
+    };
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const cash = within(await screen.findByTestId('depot-cash'));
+    failing = false;
+    await fireEvent.press(cash.getByRole('button', { name: 'Try again' }));
+    await expectCash("EUR 2'065.65");
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('reports one failure for the cash and the recent activity, and retries both', async () => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path, { query }) => {
+      if (failing && (path.endsWith('/snapshots') || query?.size === 10)) {
+        throw new ApiError('failed', 500);
+      }
+    };
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    await screen.findByText('Recent activity');
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1),
+    );
+    expect(screen.queryByTestId('depot-cash')).toBeNull();
+    failing = false;
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('depot-cash')).toBeTruthy();
+    expect(await screen.findByText('Shop 000')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('says that the gain could not be read, and reads it again', async () => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path) => {
+      if (failing && path.endsWith('/view')) throw new ApiError('failed', 500);
+    };
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    failing = false;
+    await fireEvent.press(retry);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull());
+  });
+
+  it('says that the cash is unavailable offline instead of showing none', async () => {
+    const state = depot(txn(0));
+    // The connection drops after the positions, before the cash is read.
+    state.beforeRead = (path) => {
+      if (!path.endsWith('/positions')) return;
+      // Once: reconnecting below reads the positions again.
+      state.beforeRead = undefined;
+      onlineManager.setOnline(false);
+    };
+    try {
+      await renderDetail({ initialTab: 'positions', desktop: true });
+      expect(await screen.findByText('The cash is unavailable offline.')).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it.each([
+    ['activity', 'Cash in depot'],
+    ['positions', null],
+  ] as const)('reports unreadable positions once on the %s tab', async (initialTab, label) => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path) => {
+      if (failing && path.endsWith('/positions')) throw new ApiError('failed', 500);
+    };
+    await renderDetail({ initialTab, desktop: true });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByText('Cash in depot') !== null).toBe(label !== null);
+    failing = false;
+    await fireEvent.press(retry);
+    await expectCash("EUR 2'065.65");
+  });
+
+  it('shows the recent activity of a depot without positions', async () => {
+    const state = depot(txn(0));
+    state.holdings = positionSnapshot();
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    expect(await screen.findByText('Shop 000')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'All activity' })).toBeTruthy();
+  });
+
+  it('marks a voided booking in the recent activity, as the Activity tab does', async () => {
+    depot(
+      txn(0, { counterpartyName: 'Novartis', voidedAt: '2026-10-18T08:00:00Z' }),
+      txn(1, { counterpartyName: null, merchantDescription: ' Custody fee ' }),
+    );
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    expect(await screen.findByText('Novartis')).toBeTruthy();
+    expect(screen.getAllByText('Voided')).toHaveLength(1);
+    // Its only text is the heading, so it does not repeat below.
+    expect(screen.getAllByText(/Custody fee/)).toHaveLength(1);
+  });
+
+  it('shows no cash when the statement has none', async () => {
+    const state = depot(txn(0));
+    state.snapshots = [depotSnapshot({ balance: null })];
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    await screen.findByText('Fund 1');
+    expect(screen.queryByTestId('depot-cash')).toBeNull();
+  });
+
+  it('shrinks the market value to the card instead of breaking the number', async () => {
+    depot(txn(0));
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const fontSize = () => {
+      const [figure] = within(screen.getByTestId('account-value')).getAllByText(/\d\.\d\d$/);
+      return StyleSheet.flatten(figure.props.style).fontSize;
+    };
+    await screen.findByTestId('account-value');
+    const layout = (width: number) =>
+      fireEvent(screen.getByTestId('depot-figures'), 'layout', {
+        nativeEvent: { layout: { width } },
+      });
+    await layout(1000);
+    expect(fontSize()).toBe(40);
+    await layout(200);
+    expect(fontSize()).toBeLessThan(40);
+  });
+
+  it('filters the positions by name or ISIN', async () => {
+    depot(txn(0));
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    await screen.findByText('Fund 2');
+    const filter = screen.getByLabelText('Filter positions');
+    await fireEvent.changeText(filter, 'ch00120');
+    expect(screen.getByText('Fund 1')).toBeTruthy();
+    expect(screen.queryByText('Fund 2')).toBeNull();
+    await fireEvent.changeText(filter, 'nothing');
+    expect(screen.getByText('No position matches.')).toBeTruthy();
+  });
+
+  it('shows the three newest bookings and opens them all', async () => {
+    // Their only text is the heading, so it must not repeat below.
+    depot(txn(0), txn(1), txn(2), txn(3));
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    expect(await screen.findByText('Shop 002')).toBeTruthy();
+    expect(screen.queryByText('Shop 003')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'All activity' }));
+    expect(await screen.findByText('Showing 4 of 4')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Activity', selected: true })).toBeTruthy();
+    expect(screen.queryByLabelText('Filter positions')).toBeNull();
+  });
+
+  it('leaves other accounts and the phone as they are', async () => {
+    depot(txn(0));
+    await renderDetail({ initialTab: 'positions' });
+    expect(await screen.findByRole('button', { name: 'Back to overview' })).toBeTruthy();
+    await screen.findByText('Fund 1');
+    expect(screen.queryByLabelText('Filter positions')).toBeNull();
+    expect(api.get.mock.calls.map(([path]) => path)).not.toContain(
+      '/api/v1/accounts/{accountId}/snapshots',
+    );
+  });
 });
 
 describe('S10 liability detail (#685)', () => {

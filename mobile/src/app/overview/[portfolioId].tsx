@@ -1,5 +1,4 @@
 import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useIntl } from 'react-intl';
 
 import { useWorkspace } from '@/api/queries/resources';
 import { isAdministrator } from '@/features/auth/session';
@@ -10,14 +9,13 @@ import { ShellScreen } from '@/features/shell/screen';
 
 /** S2 remains inside Overview; the shell owns financial-data screen protection. */
 export default function PortfolioRoute() {
-  const intl = useIntl();
   const router = useRouter();
   const identity = useIdentity();
   const workspace = useWorkspace();
   const { portfolioId } = useLocalSearchParams<{ portfolioId: string }>();
   if (isAdministrator(identity)) return <Redirect href={homeFor(true)} />;
   return (
-    <ShellScreen title={intl.formatMessage({ id: 'nav.overview' })}>
+    <ShellScreen wide>
       <PortfolioScreen
         portfolioId={portfolioId ?? ''}
         overviewName={workspace.data?.name ?? null}

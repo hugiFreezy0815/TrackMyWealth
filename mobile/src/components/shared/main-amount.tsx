@@ -10,22 +10,35 @@ import { Amount, amountTexts, type AmountProps } from './amount';
 const CHARACTER_WIDTH = 0.6;
 
 /**
- * The main figure of a screen (32 px, M05/M25r). It shrinks to its column, so that large text or a
- * narrow column never breaks "1'234'567.00" inside the number.
+ * The main figure of a screen (32 px, M05/M25r; the depot page's is 40 px, W03). It shrinks to its
+ * column, so that large text or a narrow column never breaks "1'234'567.00" inside the number.
  */
-export function MainAmount({ style, ...props }: AmountProps) {
+export function MainAmount({
+  style,
+  type = TypeScale.displayMedium,
+  room,
+  ...props
+}: AmountProps & {
+  type?: typeof TypeScale.displayMedium | typeof TypeScale.displayLarge;
+  /**
+   * The width it may take, where its column is only as wide as its content: measuring the figure
+   * itself would shrink both in turn. 0 while not measured yet.
+   */
+  room?: number;
+}) {
   const intl = useIntl();
   const { fontScale } = useWindowDimensions();
-  const [width, setWidth] = useState<number>();
+  const [ownWidth, setOwnWidth] = useState<number>();
+  const width = room ?? ownWidth;
   const { display } = amountTexts(intl, props);
-  const { fontSize, lineHeight, fontWeight } = TypeScale.displayMedium;
+  const { fontSize, lineHeight, fontWeight } = type;
   const fitting =
     width && width > 0 ? width / (display.length * CHARACTER_WIDTH * (fontScale || 1)) : fontSize;
   const factor = Math.min(1, fitting / fontSize);
   return (
     <Amount
       {...props}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) => setOwnWidth(event.nativeEvent.layout.width)}
       style={[
         {
           alignSelf: 'stretch',

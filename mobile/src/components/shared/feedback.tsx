@@ -203,6 +203,7 @@ type DialogProps = {
   onDismiss?: () => void;
   focusOnOpen?: () => void;
   contentStyle?: StyleProp<ViewStyle>;
+  /** For content that may be taller than the screen, also at large text: keeps Close reachable. */
   scrollable?: boolean;
 };
 
@@ -223,6 +224,7 @@ export function Dialog({
   const intl = useIntl();
   const bottom = placement === 'bottom';
   const nativeSheet = bottom && Platform.OS !== 'web';
+  // A modal covers the whole screen, so the shell's safe area does not apply inside it.
   const insets = useContext(SafeAreaInsetsContext);
   const reducedMotion = useReducedMotion(visible);
   const requestClose = useCallback(() => {
@@ -279,6 +281,8 @@ export function Dialog({
           justifyContent: bottom ? 'flex-end' : 'center',
           backgroundColor: theme.bgOverlay,
           padding: bottom ? 0 : Spacing.four,
+          paddingTop: bottom ? 0 : Math.max(Spacing.four, insets?.top ?? 0),
+          paddingBottom: bottom ? 0 : Math.max(Spacing.four, insets?.bottom ?? 0),
         }}
       >
         <Surface
@@ -290,7 +294,7 @@ export function Dialog({
               borderTopLeftRadius: Radii.card,
               borderTopRightRadius: Radii.card,
             },
-            !scrollable && contentLayout,
+            scrollable ? { maxHeight: '100%' } : contentLayout,
             contentStyle,
             nativeSheet && {
               paddingBottom: Math.max(insets?.bottom ?? 0, Spacing.four),

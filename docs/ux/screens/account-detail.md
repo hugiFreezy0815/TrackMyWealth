@@ -52,6 +52,22 @@ The header shows "Market value". Below it are the tabs **Positions** (delivered 
 list as in S2's `PositionRow`) and **Activity** (the transaction list of this spec). The
 "Performance" tab is not shown (EPIC 16).
 
+### Depot on the desktop web (W03, 31:441, #752)
+
+- Header: links to the Overview and the portfolio instead of the back arrow, "Import statement", ⋯ and the eye.
+- Value card: market value, unrealised gain, cash in the depot, and the reconciliation as one banner.
+- Tabs **Positions** and **Activity**. "Filter positions" searches name and ISIN.
+- Table: Position | Units | Price | Value | Cost basis | Unrealised gain, then one row per cash
+  currency. Where six columns do not fit, the price moves into the Position cell; beside an open
+  transaction the positions are a list if the table does not fit.
+- "Recent activity": the three newest bookings, with "Voided" and "Reversal" as on the Activity tab.
+  "All activity" opens that tab and moves the focus to it.
+
+The cash comes from the statement the positions come from: `GET /accounts/{accountId}/snapshots`, the
+last created snapshot with holdings whose `snapshotDate` is the positions' `asOf`. Its `balance` is
+the cash in the account currency, `foreignCashBalances` the rest. A statement without cash shows
+none; if it cannot be read, the card says so.
+
 ### Web (W06 layout, scoped to one account)
 
 - Header card across the main column. The transaction list is a table with the columns
@@ -104,7 +120,7 @@ Reconciliation line (FR-REC; the wording is a draft for #379):
 | `reconciliation.status` | Text (EN) | Style |
 |---|---|---|
 | `RECONCILED` | "Reconciled · matches the statement of {asOf}" | success |
-| `OPEN_DIFFERENCE` | "Differs from the statement of {asOf} by {openDifference}" + "Review" (hidden in sprint 7: the reconcile screen M15 is not in scope) | warning |
+| `OPEN_DIFFERENCE` | "Differs from the statement of {asOf} by {openDifference}" + "Review" (hidden: the reconcile screen M15 is not built yet) | warning |
 | `DISMISSED_DIFFERENCE` | "Difference of {openDifference} accepted on {asOf}" | neutral |
 | `NEVER` | "Not yet checked against a statement" | neutral |
 | `NO_OPENING_BALANCE` | "Add an opening balance to check against statements" | neutral |
@@ -160,7 +176,7 @@ Amount sorts show the full calendar date per row, without month headers.
 | Uncategorised banner "Review" | Turns the Uncategorised filter on | |
 | ⋯ → Archive account | Confirmation: "Archive {name}? It stays in your history but no longer counts towards your totals." | `POST /api/v1/accounts/{accountId}/archive` with `If-Match: "{version}"`. Afterwards reload 1–2, and S1/S2 must reload |
 | Archived banner → Restore | | `POST /api/v1/accounts/{accountId}/restore` with `If-Match` |
-| "+" add transaction (M18) | **Hidden** in sprint 7 | |
+| "+" add transaction (M18) | **Hidden** until #769 ships | |
 | ⋯ → Import statement | [S7](import-statement.md) for this account | see S7 |
 | Tap the value | Explanation sheet: value basis, `asOf`, `valueSourceDate`, the status explanation, `warnings[]` | loaded data |
 
@@ -175,7 +191,7 @@ Errors on these actions:
 
 | State | Rule |
 |---|---|
-| No transactions yet (`hasTransactions=true`, empty page 0, no filter) | `EmptyState` with `account.noTransactions`, `account.importHint` and the `account.import` action → [S7](import-statement.md) for this account. (Adding a transaction by hand is not in sprint 7.) |
+| No transactions yet (`hasTransactions=true`, empty page 0, no filter) | `EmptyState` with `account.noTransactions`, `account.importHint` and the `account.import` action → [S7](import-statement.md) for this account. (Adding a transaction by hand comes with #769.) |
 | Filter returns nothing | "No uncategorised transactions" with a "Show all" button. |
 | Account without a ledger (`hasTransactions=false`, e.g. a manually valued property) | No list and no filters. The text reads "The value of this account comes from {valueBasis}" (manual valuation, loan statement…), with the value's date. |
 | Archived (`status = ARCHIVED`) | Archived banner. Changing actions are disabled with the reason "Restore the account to change it". The list stays readable. |
@@ -188,9 +204,17 @@ Errors on these actions:
 |---|---|---|
 | M10 is workspace-wide "Cash flow" with an Account line on every row | S3 is one account; no account line | The workspace-wide list (`GET /api/v1/transactions`) is the Cash flow tab, not in these four specs |
 | M10 chips Transfers / Cards | Only All / Uncategorised | Only `uncategorized` is a filter of the account list |
-| M06 "Invested", "Dividends YTD", "Cash in depot" | Hidden | No source; EPIC 15/16 |
-| M25r header shows only ⋯ | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
-| W06 bulk checkboxes, "Always categorise …", "Apply to 6 earlier" | Hidden | Bulk and rules are not in sprint 7 |
+| M06 "Invested", "Dividends YTD", "Cash in depot" | Hidden | No source; EPIC 15/16. The desktop web shows the cash (W03) |
+| W03 "Invested", TWR, MWR, "Securities total", Performance tab | Hidden | Need #695 |
+| W03 "Dividends YTD" | Hidden | Needs #697 |
+| W03 "Weight" column, allocation card | Hidden | Need #696 |
+| W03 Snapshots tab, "View snapshot" | Hidden | Figma draws no content for them |
+| W03 "Add transaction" | Hidden until #769 ships | The form is planned in #769 |
+| W03 scope menu, Search, bell, "Group: none" | Hidden | No stories yet |
+| W03 "Portfolios / Yuh / Depot" | "Overview / Yuh / Securities account" | There is no Portfolios page |
+| W03 amounts without a currency, ticker and exchange | With the currency; ISIN only | Every amount names its currency; the positions API has neither ticker nor exchange |
+| M25 header draws only "+" | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
+| W06 bulk checkboxes, "Always categorise …", "Apply to 6 earlier" | Hidden | Bulk changes and rules are not built yet |
 
 ## Acceptance checks for the UI story
 

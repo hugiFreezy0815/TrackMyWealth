@@ -35,6 +35,7 @@ In start order. Sizes marked * are estimates; the issue has none.
 | 9 | #756 | US-01-25 Sign-in, setup, More and Settings | M02, M13, M22, M23, W09 | S, 2 d |
 | 10 | #625 | Figma: web category picker dialog | W06 | S* |
 | 11 | #684, #689, #687, #688 | New screens S9, S15, S12 and S7 v2 | M26, M29, M32–M36 | 14 d* |
+| 12 | #769 | US-07-47 Add a transaction by hand | M18, W21 | not estimated |
 
 ## Backend stories
 
@@ -50,12 +51,15 @@ In start order. Sizes marked * are estimates; the issue has none.
 | 8 | #698 | Correct an import preview row | #688 |
 | 9 | #697, #695 | Income per month; performance breakdown | later parts of Investments |
 | 10 | #760 | US-01-26 Name and e-mail in `GET /users/me` and the sidebar | - |
+| 11 | #767 | Spike: choose a market data provider | later parts of #687 |
+| 12 | #768 | Spike: choose a source for fund contents, after #767 | later parts of #687 |
 
 ## Capacity
 
 Assumed as in sprint 8: two frontend developers (about 20 working days) plus backend. The alignment
 stories are about 25 days and the new screens about 14, so **the sprint is over capacity**. Some or
-all of row 11 will probably carry over; the PO decides at sprint end.
+all of row 11 will probably carry over; the PO decides at sprint end. #767, #768 and #769 were added on
+2026-12-04 and are not counted here.
 
 ## Risks
 

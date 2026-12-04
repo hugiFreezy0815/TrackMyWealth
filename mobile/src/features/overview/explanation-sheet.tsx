@@ -4,6 +4,8 @@ import { Text } from 'react-native';
 import { Amount, Dialog } from '@/components/shared';
 import { TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
+import { HistoryReasons } from '@/features/value-history/data-notice';
+import type { ValueHistory } from '@/features/value-history/value-chart';
 import { useTheme } from '@/hooks/use-theme';
 import { dataWarningMessageIds, unknownValuations, type NetWorth } from './overview-model';
 import { InfoText, msg } from './overview-text';
@@ -25,12 +27,15 @@ const PARTS: Record<
 export function ExplanationSheet({
   part,
   data,
+  history,
   hidden,
   close,
   intl,
 }: {
   part: FinancialPart | null;
   data?: NetWorth;
+  /** The history the net-worth card shows. */
+  history?: ValueHistory;
   hidden: boolean;
   close: () => void;
   intl: IntlShape;
@@ -39,7 +44,7 @@ export function ExplanationSheet({
   if (!data || !part) return null;
   const unknown = unknownValuations(data);
   return (
-    <Dialog title={msg(intl, PARTS[part].title)} visible onClose={close}>
+    <Dialog title={msg(intl, PARTS[part].title)} visible scrollable onClose={close}>
       <Amount
         value={data[PARTS[part].value]}
         currency={data.currency}
@@ -74,6 +79,7 @@ export function ExplanationSheet({
           {msg(intl, id)}
         </InfoText>
       ))}
+      {part === 'netWorth' ? <HistoryReasons history={history} hidden={hidden} /> : null}
     </Dialog>
   );
 }

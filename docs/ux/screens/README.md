@@ -20,8 +20,8 @@ variants, localized copy, Figma node IDs and recovery behavior.
 
 These specs come from the PO's getquin screenshots of 2026-11-22. getquin served as inspiration only:
 each spec has a "Design decisions" table that says what TrackMyWealth does differently. They are
-**planned**: nothing here is in sprint 7, and the "hidden until the API sends it" rule applies
-to every element.
+planned for after sprint 7, and some are built by now. The "hidden until the API sends it" rule
+applies to every element.
 
 | # | Screen | Spec | Figma (EN / DE) |
 |---|---|---|---|
@@ -52,9 +52,9 @@ API gaps of the planned screens and their stories. UI stories: #684 (S9), #685 (
 
 **Sprint-7 scope (PO decision 2026-11-05).** S1–S7 are in. They cover the first-run journey:
 add a portfolio, add an account, import a statement or enter an opening balance, see the
-overview. Not in sprint 7 (hidden, never disabled): edit/correct a transaction, add a
-transaction by hand, removed transactions and restore, import history and rollback (M19),
-holdings import (#367), notifications, search, the Cash flow and Investments tabs.
+overview. Not built yet (hidden, never disabled): edit/correct a transaction, add a
+transaction by hand (#769), removed transactions and restore, import history and rollback (M19),
+holdings import (#367), notifications, search, the Cash flow tab.
 
 Figma file: <https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth>. The mockups
 are **binding** for layout and look (PO). **Only the pages "📱 Mobile (EN | DE)" and
@@ -115,7 +115,7 @@ Patterns and checklist: [platform guidelines](../04-platform-guidelines.md).
    | `CURRENT` | none | - | - |
    | `ESTIMATED` | Estimated / Geschätzt | `valueStatus.estimated` | "This value rests on an approximation, for example a rate or transactions before the opening balance." |
    | `STALE` | Price from {date} / Kurs vom {date} | `valueStatus.stale` | "The newest statement, valuation or exchange rate behind this value is older than usual." Uses `valueSourceDate` when sent. |
-   | `UNRECONCILED` | Differs from statement / Weicht vom Auszug ab | `valueStatus.unreconciled` | "The ledger and the bank statement disagree. Review the difference." Links to reconciliation (not in sprint 7: the link is hidden). |
+   | `UNRECONCILED` | Differs from statement / Weicht vom Auszug ab | `valueStatus.unreconciled` | "The ledger and the bank statement disagree. Review the difference." Links to reconciliation (not built yet: the link is hidden). |
    | `UNKNOWN` | Value unknown / Wert unbekannt | `valueStatus.unknown` | The amount is shown as "–", never as 0. |
    | unknown enum value | as `UNKNOWN` | - | The app handles unknown enum values safely (#452/#469). |
 
@@ -142,7 +142,7 @@ Patterns and checklist: [platform guidelines](../04-platform-guidelines.md).
    | Refreshing | pull-to-refresh, or a reload after a change | content stays, with a small spinner in the header |
    | Offline | no connection | M24 offline banner; the last loaded data stays visible with "Last updated {time}"; changing actions are disabled with the reason as accessible text |
    | Error | a request fails | `ErrorBanner` with the message key of the `code` and Retry; the parts that did load stay visible |
-   | Recalculating | after an import (FR-JOB-004, when the server says so) | M24 blue banner; not sent by the API in sprint 7, so not built |
+   | Recalculating | after an import (FR-JOB-004, when the server says so) | M24 blue banner; not sent by the API yet, so not built |
 
 9. **Authorization.** Every workspace member has full access (#389). There is no read-only
    state and no owner field. Admin screens are not part of these specs.
@@ -180,7 +180,7 @@ on the backend.
 | Catalogue: import formats per institution, country filter | S5 | #484 (US-04-10) |
 | Interest rate on a savings account ("2.25% p.a.") | S2 | not in the MVP data model: dropped from the screen |
 | Allocation and Performance sub-tabs of a depot | S2 | EPIC 16/17: later, tabs not shown |
-| "Always categorise as…" merchant rule from the category picker (W06) | S4 | categorisation rules exist in the API but are not in sprint 7's screens; later story |
+| "Always categorise as…" merchant rule from the category picker (W06) | S4 | categorisation rules exist in the API but are not in the app yet; no story |
 
 ## Component use
 

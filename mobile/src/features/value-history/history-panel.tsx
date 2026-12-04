@@ -17,7 +17,7 @@ import { formatDate } from '@/format/date';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { useTheme } from '@/hooks/use-theme';
 import { isHistoryPeriod, periods, selectHistoryPeriod, type HistoryPeriod } from './period';
-import { changeIsUncertain, historyWarningMessageIds, returnIsUncertain } from './warnings';
+import { changeIsUncertain } from './warnings';
 import { ValueChart, type ValueHistory } from './value-chart';
 
 const attribution = [
@@ -75,7 +75,16 @@ function chipRange(
 }
 
 /** "Net saving +CHF 3'635.70 · Market & FX +CHF 3'206.40" on one wrapping line (M03). */
-function ChangeSplit({ data, hidden }: { data: ValueHistory; hidden: boolean }) {
+export function ChangeSplit({
+  data,
+  hidden,
+  named = false,
+}: {
+  data: ValueHistory;
+  hidden: boolean;
+  /** Starts with the period, where no chip above says it (the Portfolio View's sheet). */
+  named?: boolean;
+}) {
   const intl = useIntl();
   const theme = useTheme();
   const parts = attribution.flatMap(([field, label]) => {
@@ -85,6 +94,7 @@ function ChangeSplit({ data, hidden }: { data: ValueHistory; hidden: boolean }) 
   if (parts.length === 0) return null;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 4 }}>
+      {named ? <InfoText small>{msg(intl, `history.range.${data.period}`) + ':'}</InfoText> : null}
       {parts.map(({ field, label, value }, index) => (
         <Fragment key={field}>
           {index > 0 ? (
@@ -110,11 +120,32 @@ function ChangeSplit({ data, hidden }: { data: ValueHistory; hidden: boolean }) 
   );
 }
 
-/** S1 #8: the change chip with the period it covers. */
-export function HistoryChange({ data, hidden }: { data?: ValueHistory; hidden: boolean }) {
+type ChangeProps = { data?: ValueHistory; hidden: boolean };
+
+/** S1 #8: the change chip; W02 sets its period apart (`HistoryRange`). */
+export function HistoryChip({ data, hidden }: ChangeProps) {
   const intl = useIntl();
   if (!data?.points.length) return null;
-  const figure = returnFigure(intl, data, hidden);
+  return (
+    <ChangeChip
+      amount={data.change.amount}
+      currency={data.currency}
+      figure={returnFigure(intl, data, hidden)}
+      uncertain={changeIsUncertain(data.warningCodes ?? [])}
+    />
+  );
+}
+
+/** The period the chip covers, e.g. "past month · return since 17 Oct 2026". */
+export function HistoryRange({ data, hidden }: ChangeProps) {
+  const intl = useIntl();
+  if (!data?.points.length) return null;
+  return <InfoText small>{chipRange(intl, data, returnFigure(intl, data, hidden))}</InfoText>;
+}
+
+/** The change chip with its period beside it. */
+export function HistoryChange({ data, hidden }: ChangeProps) {
+  if (!data?.points.length) return null;
   return (
     <View
       style={{
@@ -126,13 +157,8 @@ export function HistoryChange({ data, hidden }: { data?: ValueHistory; hidden: b
         flexShrink: 1,
       }}
     >
-      <ChangeChip
-        amount={data.change.amount}
-        currency={data.currency}
-        figure={figure}
-        uncertain={changeIsUncertain(data.warningCodes ?? [])}
-      />
-      <InfoText small>{chipRange(intl, data, figure)}</InfoText>
+      <HistoryChip data={data} hidden={hidden} />
+      <HistoryRange data={data} hidden={hidden} />
     </View>
   );
 }
@@ -163,8 +189,8 @@ export function PeriodSwitch({ period }: { period: HistoryPeriod }) {
 }
 
 /**
- * S1 #8–#11 / S2 #9 in the M03 order: change chip with its period, the split, the chart, then the
- * period switch. Warnings and the offline/loading states sit above the switch.
+ * S1 #9–#11 / S2 #9: the split, the chart and the period switch, with the offline and loading
+ * states. The card shows the change and the data notice above it.
  */
 export function HistoryPanel({
   query,
@@ -172,7 +198,9 @@ export function HistoryPanel({
   online,
   period,
   hidden,
-  wide = false,
+  split = true,
+  axes = false,
+  periodSwitch = true,
 }: {
   query: {
     isPending: boolean;
@@ -185,15 +213,15 @@ export function HistoryPanel({
   online: boolean;
   period: HistoryPeriod;
   hidden: boolean;
-  /** W01: the card places the change and the period switch itself, and the chart has axes. */
-  wide?: boolean;
+  /** M05 and W02 have no split; the Portfolio View's explanation sheet shows it. */
+  split?: boolean;
+  /** W01: value and date labels along the chart. */
+  axes?: boolean;
+  /** False when the card places the switch itself (W01). */
+  periodSwitch?: boolean;
 }) {
   const intl = useIntl();
   const unavailableOffline = !online && data?.period !== period;
-  const codes = data?.warningCodes ?? [];
-  const warnings = historyWarningMessageIds(codes);
-  const uncertain = changeIsUncertain(codes);
-  const figure = returnFigure(intl, data, hidden);
   return (
     <>
       {unavailableOffline ? (
@@ -218,36 +246,11 @@ export function HistoryPanel({
       ) : null}
       {data ? (
         <>
-          {data.points.length > 0 ? (
-            <>
-              {wide ? null : <HistoryChange data={data} hidden={hidden} />}
-              {uncertain ? (
-                <InfoText warning>
-                  {msg(
-                    intl,
-                    figure && !returnIsUncertain(codes)
-                      ? 'history.changeUncertainReturn'
-                      : 'history.changeUncertain',
-                  )}
-                </InfoText>
-              ) : null}
-              <ChangeSplit data={data} hidden={hidden} />
-            </>
-          ) : null}
-          <ValueChart data={data} hidden={hidden} axes={wide} />
-          {!data.complete || codes.length > 0 ? (
-            <View role="status" accessibilityLiveRegion="polite" style={{ gap: Spacing.one }}>
-              <InfoText warning>{msg(intl, 'history.incomplete')}</InfoText>
-              {warnings.map((id) => (
-                <InfoText key={id} warning>
-                  {msg(intl, id)}
-                </InfoText>
-              ))}
-            </View>
-          ) : null}
+          {split && data.points.length > 0 ? <ChangeSplit data={data} hidden={hidden} /> : null}
+          <ValueChart data={data} hidden={hidden} axes={axes} />
         </>
       ) : null}
-      {wide ? null : <PeriodSwitch period={period} />}
+      {periodSwitch ? <PeriodSwitch period={period} /> : null}
     </>
   );
 }

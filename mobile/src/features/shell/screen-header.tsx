@@ -1,7 +1,8 @@
-import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { Fragment, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import { IconButton } from '@/components/shared';
+import { linkKeyProps } from '@/components/shared/link-key';
 import { Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { AmountVisibilityToggle } from '@/features/privacy/amount-visibility-toggle';
 import { useTheme } from '@/hooks/use-theme';
@@ -18,6 +19,7 @@ export function ScreenHeader({
   title,
   titleRef,
   context,
+  trail = [],
   back,
   actions,
   privacyToggle = true,
@@ -26,6 +28,8 @@ export function ScreenHeader({
   titleRef?: Ref<ComponentRef<typeof Text>>;
   /** Small line above the title, e.g. "DKB · Current account". */
   context?: string;
+  /** W03: the pages above this one, as links before the context line. Replaces `back`. */
+  trail?: readonly { label: string; onPress: () => void }[];
   back?: { label: string; onPress: () => void; icon?: 'x' };
   actions?: ReactNode;
   /** The eye control (FR-CLI-005). */
@@ -69,7 +73,29 @@ export function ScreenHeader({
           />
         ) : null}
         <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-          {context ? (
+          {trail.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+              {trail.map(({ label, onPress }, index) => (
+                // A portfolio can have the same name as another link.
+                <Fragment key={index}>
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={onPress}
+                    {...linkKeyProps(onPress)}
+                    style={{ minHeight: 24, justifyContent: 'center' }}
+                  >
+                    <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                  <Text aria-hidden style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+                    {' / '}
+                  </Text>
+                </Fragment>
+              ))}
+              <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{context}</Text>
+            </View>
+          ) : context ? (
             <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{context}</Text>
           ) : null}
           <Text
