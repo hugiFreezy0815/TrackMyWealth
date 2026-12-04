@@ -316,6 +316,8 @@ describe('Investments screen', () => {
                   bookingDate: asOf,
                   amount: '5',
                   currency: 'EUR',
+                  voidedAt: '2026-11-21T08:00:00Z',
+                  warnings: [],
                 },
               ],
               0,
@@ -382,6 +384,7 @@ describe('Investments screen', () => {
       expect(screen.getByLabelText(/^Example Fund, /).props.accessibilityLabel).toContain('hidden');
       await fireEvent.press(screen.getByRole('switch', { name: 'Hide amounts' }));
       expect(await screen.findByText('Dividend payer')).toBeOnTheScreen();
+      expect(screen.getByText('Voided')).toBeOnTheScreen();
       await fireEvent.press(screen.getByRole('button', { name: 'See all activity' }));
       expect(onAccount).toHaveBeenCalledWith(depot.accountId, 'activity');
       expect(screen.getByText('+USD 12.34')).toBeOnTheScreen();

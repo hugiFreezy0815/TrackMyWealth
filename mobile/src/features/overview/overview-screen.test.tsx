@@ -318,12 +318,16 @@ describe('Overview S1 (#489)', () => {
     expect(screen.getAllByText('past month')).toHaveLength(2);
     expect(screen.getByText('Net saving')).toBeTruthy();
     expect(screen.queryByText('Market & FX')).toBeNull();
+    // One line on the card; every reason is in the explanation sheet (#752).
+    expect(screen.queryByText('Some historical exchange rates are unavailable.')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Some history data is incomplete' }));
     expect(screen.getByText(/parts of the change are incomplete/)).toBeTruthy();
     expect(screen.getByText('Some historical exchange rates are unavailable.')).toBeTruthy();
     expect(screen.getByText(/Some transactions still need review/)).toBeTruthy();
     expect(screen.getByText('Some history details need a check.')).toBeTruthy();
     expect(screen.queryByText(/Private account|65432[.]10|value unavailable/)).toBeNull();
     expect(screen.queryByText(/This change may be off/)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
 
     await fireEvent.press(screen.getByRole('radio', { name: '1W, Past week' }));
     expect(useNetWorthHistory).toHaveBeenLastCalledWith('CHF', '1W', true);

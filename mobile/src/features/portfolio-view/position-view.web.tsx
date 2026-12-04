@@ -1,11 +1,11 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
-import { Amount, Figure, ValueStatusBadge, Icon } from '@/components/shared';
+import { Amount, Figure, Icon, InstitutionLogo, ValueStatusBadge } from '@/components/shared';
 import { linkKeyProps } from '@/components/shared/link-key';
 import { isValueKnown } from '@/components/shared/value-status';
-import { Spacing, TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { msg } from '@/features/overview/overview-text';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -29,27 +29,41 @@ const SR_ONLY: CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+/**
+ * W03: the widths the depot page's table needs, measured, because an open transaction takes 400 px
+ * beside it. Below the first the price moves into the Position cell, below the second the positions
+ * are a list.
+ */
+const PRICE_COLUMN_MIN_WIDTH = 950;
+const DEPOT_TABLE_MIN_WIDTH = 680;
+
 function PositionCell({
   position,
   currency,
   onOpen,
   depotName,
   asOf,
+  investments,
+  logo,
+  price,
 }: {
   position: Position;
   currency: string;
   onOpen?: () => void;
   depotName?: string;
   asOf?: string | null;
+  investments: boolean;
+  logo: boolean;
+  price: boolean;
 }) {
   const theme = useTheme();
   const intl = useIntl();
-  const label = usePositionLabel(position, currency, asOf, depotName);
+  // The Portfolio View's table links to the account and has no price (W02).
+  const summary = onOpen != null;
+  const label = usePositionLabel(position, currency, asOf, depotName, !summary, investments);
   const content = (
     <>
-      <Text
-        style={{ ...TypeScale.labelMedium, color: onOpen ? theme.brandLink : theme.textPrimary }}
-      >
+      <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
         {position.displayName}
       </Text>
       {position.isin ? (
@@ -60,7 +74,7 @@ function PositionCell({
       ) : null}
       {/* Shown on Investments too, unlike the phone row: W16 puts "price {price}" in this cell
           because the table has no Price column (PO 2026-11-22). */}
-      {position.price != null && position.priceCurrency ? (
+      {price && position.price != null && position.priceCurrency ? (
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.one }}
         >
@@ -77,6 +91,22 @@ function PositionCell({
     </>
   );
   const style = { minHeight: 44, justifyContent: 'center' as const, gap: Spacing.one };
+  const body = logo ? (
+    <>
+      <View aria-hidden>
+        <InstitutionLogo name={position.displayName} size={32} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>{content}</View>
+    </>
+  ) : (
+    content
+  );
+  const logoStyle = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    minHeight: 44,
+  } as const;
   return onOpen ? (
     <Pressable
       accessibilityRole="link"
@@ -84,13 +114,13 @@ function PositionCell({
       accessibilityHint={msg(intl, 'portfolio.position.openHint')}
       onPress={onOpen}
       {...linkKeyProps(onOpen)}
-      style={style}
+      style={logoStyle}
     >
-      {content}
+      {body}
     </Pressable>
   ) : (
-    <View accessible accessibilityLabel={label} style={style}>
-      {content}
+    <View accessible accessibilityLabel={label} style={logo ? logoStyle : style}>
+      {body}
     </View>
   );
 }
@@ -98,18 +128,38 @@ function PositionCell({
 /**
  * W02/W03 and ADR 0007 (Accepted): on web the depot positions are a semantic `<table>` with a
  * caption and `<th scope="col">` headers: Position (name + ISIN) | Units | Value | Unrealised
- * gain (amount + %). Narrow viewports fall back to the native list.
+ * gain (amount + %). The depot page (W03) adds price, cost and the cash held. Narrow viewports fall back to the native list.
  */
 export function PositionView(props: PositionViewProps) {
-  const { positions, currency, accountName, onOpen, investments } = props;
+  const [width, setWidth] = useState<number>();
+  if (!props.depotPage) return <PositionTable {...props} />;
+  return (
+    <View testID="depot-positions" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width !== undefined && width < DEPOT_TABLE_MIN_WIDTH ? (
+        <PositionList {...props} />
+      ) : (
+        <PositionTable {...props} priceColumn={(width ?? 0) >= PRICE_COLUMN_MIN_WIDTH} />
+      )}
+    </View>
+  );
+}
+
+function PositionTable({
+  priceColumn = false,
+  ...props
+}: PositionViewProps & { priceColumn?: boolean }) {
+  const { positions, currency, accountName, onOpen, investments, depotPage } = props;
   const theme = useTheme();
   const intl = useIntl();
   const { width } = useWindowDimensions();
   if (width < POSITION_TABLE_MIN_WIDTH) return <PositionList {...props} />;
+  const framed = onOpen != null || depotPage != null;
+  const line = `1px solid ${theme.borderDefault}`;
   const cell: CSSProperties = {
     padding: `${Spacing.two}px ${Spacing.compact}px`,
-    borderBottom: `1px solid ${theme.borderDefault}`,
-    verticalAlign: 'top',
+    // W02 draws a frame around the table, so its lines only separate the rows.
+    ...(framed ? { borderTop: line } : { borderBottom: line }),
+    verticalAlign: framed ? 'middle' : 'top',
   };
   // Long security names may break anywhere; amounts and units must never break mid-number.
   const nameCell: CSSProperties = { ...cell, overflowWrap: 'anywhere' };
@@ -119,7 +169,7 @@ export function PositionView(props: PositionViewProps) {
     color: theme.textSecondary,
   } as const;
   const numeric: CSSProperties = { textAlign: 'end' };
-  function column(key: PositionSort['key'], labelId: string) {
+  function column(key: PositionSort['key'] | 'price', labelId: string) {
     const label = msg(intl, labelId);
     const onSort = investments?.onSort;
     const direction = investments?.sort?.key === key ? investments.sort.direction : undefined;
@@ -128,12 +178,16 @@ export function PositionView(props: PositionViewProps) {
         key={key}
         scope="col"
         aria-sort={direction}
-        style={{ ...cell, textAlign: key === 'name' ? 'start' : 'end' }}
+        style={{
+          ...cell,
+          ...(framed ? { borderTop: 0, backgroundColor: theme.bgSubtle } : null),
+          textAlign: key === 'name' ? 'start' : 'end',
+        }}
       >
         {onSort ? (
           <button
             type="button"
-            onClick={() => onSort(key)}
+            onClick={() => key !== 'price' && onSort(key)}
             style={{
               ...headerText,
               // A plain DOM element: a unitless line height would multiply the font size.
@@ -163,7 +217,16 @@ export function PositionView(props: PositionViewProps) {
       </th>
     );
   }
-  return (
+  const costCell = (position: Position) => (
+    <td style={{ ...cell, ...numeric }}>
+      <Amount
+        value={position.costBasis}
+        currency={position.costBasisCurrency ?? currency}
+        valueKnown={position.costBasisCurrency != null}
+      />
+    </td>
+  );
+  const table = (
     <table
       data-testid="positions-table"
       style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'auto' }}
@@ -175,8 +238,10 @@ export function PositionView(props: PositionViewProps) {
         <tr>
           {column('name', 'portfolio.positions.column.position')}
           {column('units', 'portfolio.positions.column.units')}
+          {priceColumn ? column('price', 'portfolio.positions.price') : null}
           {investments ? column('costBasis', 'investments.costBasis') : null}
           {column('value', 'portfolio.positions.column.value')}
+          {depotPage ? column('costBasis', 'investments.costBasis') : null}
           {column('gain', 'portfolio.positions.column.gain')}
         </tr>
       </thead>
@@ -189,40 +254,47 @@ export function PositionView(props: PositionViewProps) {
                 currency={currency}
                 onOpen={onOpen}
                 depotName={investments?.showDepotName ? accountName : undefined}
-                asOf={investments?.asOf}
+                asOf={investments?.asOf ?? depotPage?.asOf}
+                investments={investments != null}
+                logo={framed}
+                price={onOpen == null && !priceColumn}
               />
             </td>
             <td style={{ ...cell, ...numeric }}>
               <Figure value={position.quantity} kind="quantity" style={TypeScale.bodyMedium} />
             </td>
-            {investments ? (
+            {priceColumn ? (
               <td style={{ ...cell, ...numeric }}>
                 <Amount
-                  value={position.costBasis}
-                  currency={position.costBasisCurrency ?? currency}
-                  valueKnown={position.costBasisCurrency != null}
+                  value={position.price}
+                  currency={position.priceCurrency ?? currency}
+                  valueKnown={position.priceCurrency != null}
                 />
               </td>
             ) : null}
+            {investments ? costCell(position) : null}
             <td style={{ ...cell, ...numeric }}>
               <View style={{ alignItems: 'flex-end', gap: Spacing.one }}>
                 <Amount
                   value={position.valueInAccountCurrency}
                   currency={currency}
                   valueKnown={isValueKnown(position.valueStatus)}
+                  style={depotPage ? TypeScale.labelMedium : undefined}
                 />
                 <ValueStatusBadge
                   status={position.valueStatus}
-                  valueSourceDate={investments?.asOf}
+                  valueSourceDate={investments?.asOf ?? depotPage?.asOf}
                 />
               </View>
             </td>
+            {depotPage ? costCell(position) : null}
             <td style={{ ...cell, ...numeric }}>
               <View style={{ alignItems: 'flex-end', gap: Spacing.one }}>
                 <GainFigures
                   position={position}
                   currency={currency}
                   omitMissing={Boolean(investments)}
+                  colored={framed}
                 />
                 <NoGainNote
                   position={position}
@@ -234,8 +306,65 @@ export function PositionView(props: PositionViewProps) {
             </td>
           </tr>
         ))}
+        {depotPage?.cash.map((cash) => (
+          <tr key={cash.currency}>
+            <td style={nameCell}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: Spacing.two,
+                  minHeight: 44,
+                }}
+              >
+                <View
+                  style={{
+                    width: 32,
+                    height: 32,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: Radii.control,
+                    backgroundColor: theme.bgSubtle,
+                  }}
+                >
+                  <Icon name="wallet" size={16} color={theme.textSecondary} />
+                </View>
+                <View>
+                  <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
+                    {msg(intl, 'depot.cash')}
+                  </Text>
+                  <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+                    {cash.currency}
+                  </Text>
+                </View>
+              </View>
+            </td>
+            <td style={cell} />
+            {priceColumn ? <td style={cell} /> : null}
+            <td style={{ ...cell, ...numeric }}>
+              <Amount value={cash.amount} currency={cash.currency} />
+            </td>
+            <td style={cell} />
+            <td style={cell} />
+          </tr>
+        ))}
       </tbody>
     </table>
+  );
+  return framed ? (
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: theme.borderDefault,
+        borderRadius: 12,
+        overflow: 'hidden',
+        backgroundColor: theme.bgSurface,
+      }}
+    >
+      {table}
+    </View>
+  ) : (
+    table
   );
 }
 
@@ -247,10 +376,13 @@ function GainFigures({
   position,
   currency,
   omitMissing,
+  colored,
 }: {
   position: Position;
   currency: string;
   omitMissing: boolean;
+  /** W02, W03: the amount too, not only the percentage. */
+  colored: boolean;
 }) {
   const gain = shownGain(position, currency);
   return (
@@ -260,6 +392,7 @@ function GainFigures({
           value={gain.amount}
           currency={gain.currency}
           signRole="change"
+          tone={colored ? 'gainLoss' : undefined}
           style={TypeScale.bodyMedium}
         />
       ) : null}

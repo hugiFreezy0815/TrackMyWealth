@@ -53,7 +53,7 @@ import {
   scopeCurrencies,
   unreconciledAccounts,
 } from './overview-model';
-import { InfoText, SectionHeading, msg } from './overview-text';
+import { InfoText, SectionHeading, greeting, msg } from './overview-text';
 import { PortfoliosView } from './portfolios-view';
 import { SectionTiles } from './section-tiles';
 import { StatusPill } from './status-pill';
@@ -88,17 +88,6 @@ function Columns({ main, side, testID }: { main: ReactNode; side: ReactNode; tes
       </View>
     </View>
   );
-}
-
-const GREETINGS = {
-  morning: 'overview.greeting.morning',
-  afternoon: 'overview.greeting.afternoon',
-  evening: 'overview.greeting.evening',
-} as const;
-
-function greetingId(hour: number): string {
-  if (hour < 12) return GREETINGS.morning;
-  return hour < 18 ? GREETINGS.afternoon : GREETINGS.evening;
 }
 
 /** US-01-15 / S1: independent TanStack queries, no financial arithmetic in the UI. */
@@ -209,13 +198,14 @@ export function OverviewScreen({
           hidden={hidden}
           explain={setExplanation}
           intl={intl}
+          history={showHistory ? historyInScope : undefined}
+          change={showHistory ? <HistoryChange data={historyInScope} hidden={hidden} /> : undefined}
           desktop={
             desktop
               ? {
                   notice,
                   asOf,
                   periodSwitch: showHistory ? <PeriodSwitch period={period} /> : null,
-                  change: <HistoryChange data={historyInScope} hidden={hidden} />,
                 }
               : undefined
           }
@@ -227,7 +217,8 @@ export function OverviewScreen({
               online={online}
               period={period}
               hidden={hidden}
-              wide={desktop}
+              axes={desktop}
+              periodSwitch={!desktop}
             />
           ) : null}
         </NetWorthCard>
@@ -308,7 +299,7 @@ export function OverviewScreen({
     >
       <ScreenHeader
         title={msg(intl, 'nav.overview')}
-        context={msg(intl, greetingId(new Date().getHours()))}
+        context={greeting(intl)}
         // The eye is in the net-worth card (M03); the header keeps it while that card is missing.
         privacyToggle={!netWorth.data}
         actions={
@@ -392,6 +383,7 @@ export function OverviewScreen({
       <ExplanationSheet
         part={explanation}
         data={netWorth.data}
+        history={showHistory ? historyInScope : undefined}
         hidden={hidden}
         close={() => setExplanation(null)}
         intl={intl}

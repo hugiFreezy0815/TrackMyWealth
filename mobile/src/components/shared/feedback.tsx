@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import {
   ActivityIndicator,
@@ -12,6 +12,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
 import { problemReaction, type ClientReaction, type ProblemReaction } from '@/api/problems';
@@ -199,6 +200,7 @@ type DialogProps = {
   onDismiss?: () => void;
   focusOnOpen?: () => void;
   contentStyle?: StyleProp<ViewStyle>;
+  /** For content that may be taller than the screen, also at large text: keeps Close reachable. */
   scrollable?: boolean;
 };
 
@@ -218,6 +220,8 @@ export function Dialog({
   const theme = useTheme();
   const intl = useIntl();
   const bottom = placement === 'bottom';
+  // A modal covers the whole screen, so the shell's safe area does not apply inside it.
+  const insets = useContext(SafeAreaInsetsContext);
   const requestClose = () => {
     if (!closeDisabled) onClose();
   };
@@ -262,6 +266,8 @@ export function Dialog({
           justifyContent: bottom ? 'flex-end' : 'center',
           backgroundColor: theme.bgOverlay,
           padding: bottom ? 0 : Spacing.four,
+          paddingTop: bottom ? 0 : Math.max(Spacing.four, insets?.top ?? 0),
+          paddingBottom: bottom ? 0 : Math.max(Spacing.four, insets?.bottom ?? 0),
         }}
       >
         <View
@@ -273,7 +279,7 @@ export function Dialog({
               borderTopLeftRadius: Radii.card,
               borderTopRightRadius: Radii.card,
             },
-            !scrollable && contentLayout,
+            scrollable ? { maxHeight: '100%' } : contentLayout,
             contentStyle,
           ]}
         >

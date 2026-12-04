@@ -2,11 +2,13 @@ import type { ReactNode } from 'react';
 import type { IntlShape } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
 
-import { Amount, SectionCard, ValueStatusBadge } from '@/components/shared';
+import { Amount, SectionCard } from '@/components/shared';
 import { amountTexts } from '@/components/shared/amount';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { MainAmount } from '@/components/shared/main-amount';
 import { AmountVisibilityToggle } from '@/features/privacy/amount-visibility-toggle';
+import { DataNotice } from '@/features/value-history/data-notice';
+import type { ValueHistory } from '@/features/value-history/value-chart';
 import { useTheme } from '@/hooks/use-theme';
 import { barWeights, isNegativeAmount, largestLiabilities, type NetWorth } from './overview-model';
 import { InfoText, msg } from './overview-text';
@@ -50,17 +52,22 @@ function spokenTotal(
 /**
  * S1 #6/#7: net worth with its status. A negative figure keeps its sign and the loss colour. The eye
  * sits beside the label (M03). On a desktop (W01) the card also holds the notice, the date and the
- * period switch, and shows the change beside the figure.
+ * period switch, and shows the change beside the figure; a phone shows it below.
  */
 export function NetWorthCard({
   data,
   hidden,
   explain,
   intl,
+  history,
+  change,
   desktop,
   children,
 }: CardProps & {
-  desktop?: { notice: ReactNode; asOf: ReactNode; periodSwitch: ReactNode; change: ReactNode };
+  /** The displayed value history: its data quality belongs to the card's one notice. */
+  history?: ValueHistory;
+  change?: ReactNode;
+  desktop?: { notice: ReactNode; asOf: ReactNode; periodSwitch: ReactNode };
   children?: ReactNode;
 }) {
   const theme = useTheme();
@@ -123,22 +130,21 @@ export function NetWorthCard({
       {desktop ? (
         <View style={{ ...ROW, justifyContent: 'flex-start' }}>
           {figure}
-          {desktop.change}
+          {change}
         </View>
       ) : (
-        figure
+        <>
+          {figure}
+          {change}
+        </>
       )}
-      {data.approximate ? <ValueStatusBadge status="ESTIMATED" /> : null}
-      {!data.complete ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={msg(intl, 'overview.explain')}
-          onPress={() => explain('netWorth')}
-          style={{ minHeight: 44, justifyContent: 'center' }}
-        >
-          <InfoText warning>{msg(intl, 'total.incomplete')}</InfoText>
-        </Pressable>
-      ) : null}
+      <DataNotice
+        status={data.approximate ? 'ESTIMATED' : undefined}
+        complete={data.complete}
+        history={history}
+        hidden={hidden}
+        onExplain={() => explain('netWorth')}
+      />
       {children}
     </SectionCard>
   );

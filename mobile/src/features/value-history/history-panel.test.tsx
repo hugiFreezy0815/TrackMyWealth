@@ -4,7 +4,8 @@ import * as SecureStore from 'expo-secure-store';
 
 import de from '@/i18n/de.json';
 import en from '@/i18n/en.json';
-import { HistoryPanel, historyForDisplay } from './history-panel';
+import { DataNotice, HistoryReasons } from './data-notice';
+import { HistoryChange, HistoryPanel, historyForDisplay } from './history-panel';
 import { HISTORY_PERIOD_KEY, historyPeriodWrites, resetHistoryPeriodForTests } from './period';
 import type { ValueHistory } from './value-chart';
 
@@ -88,6 +89,9 @@ async function renderPanel({
 } = {}) {
   await render(
     <IntlProvider locale={locale} messages={locale === 'de' ? de : en}>
+      {/* As a card puts them together; the reasons are in its explanation sheet. */}
+      <HistoryChange data={data ?? undefined} hidden={hidden} />
+      <HistoryReasons history={data ?? undefined} hidden={hidden} />
       <HistoryPanel
         query={query}
         data={data ?? undefined}
@@ -302,5 +306,45 @@ describe('historyForDisplay', () => {
     expect(historyForDisplay({ data: undefined, isPlaceholderData: false }, '1M', false)).toBe(
       undefined,
     );
+  });
+});
+
+describe('DataNotice (#752)', () => {
+  const renderNotice = (props: Partial<Parameters<typeof DataNotice>[0]>) => {
+    const onExplain = jest.fn();
+    return render(
+      <IntlProvider locale="en" messages={en}>
+        <DataNotice complete history={history()} onExplain={onExplain} {...props} />
+      </IntlProvider>,
+    ).then(() => onExplain);
+  };
+
+  it('shows nothing for a current, complete value', async () => {
+    await renderNotice({ status: 'CURRENT' });
+    expect(screen.toJSON()).toBeNull();
+  });
+
+  it('says once that something is missing and opens the explanation', async () => {
+    const onExplain = await renderNotice({
+      complete: false,
+      history: history({ complete: false, warningCodes: ['VALUE_UNKNOWN'] }),
+    });
+    expect(texts()).toEqual(['Not all values are included']);
+    await fireEvent.press(screen.getByRole('button', { name: 'Not all values are included' }));
+    expect(onExplain).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'INCEPTION_UNCERTAIN',
+    // Every past value is complete: only the split of the change is affected.
+    'ATTRIBUTION_PENDING_REVIEW',
+  ] as const)('mentions the history when the total itself is complete (%s)', async (code) => {
+    await renderNotice({ history: history({ warningCodes: [code] }) });
+    expect(texts()).toEqual(['Some history data is incomplete']);
+  });
+
+  it('keeps the status badge of a complete but estimated value', async () => {
+    await renderNotice({ status: 'ESTIMATED' });
+    expect(texts()).toEqual(['Estimated']);
   });
 });

@@ -31,11 +31,11 @@ afterEach(() => {
   mockWindow.width = 1440;
 });
 
-async function mount() {
+async function mount(onAddAccount?: () => void) {
   const onImport = jest.fn();
   await render(
     <IntlProvider locale="en" messages={en}>
-      <GlobalImportAction onImport={onImport} />
+      <GlobalImportAction onImport={onImport} onAddAccount={onAddAccount} />
     </IntlProvider>,
   );
   return onImport;
@@ -67,4 +67,20 @@ describe('global Import entry (#702)', () => {
     // The menu closes behind the import.
     expect(screen.queryByRole('button', { name: 'Import statement' })).toBeNull();
   });
+
+  it.each([
+    ['web', 'as a header button (W02)'],
+    ['ios', 'in the "+" menu'],
+  ] as const)(
+    'offers "Add account" on %s where the screen has a portfolio, %s',
+    async (os, _place) => {
+      Platform.OS = os;
+      const onAddAccount = jest.fn();
+      const onImport = await mount(onAddAccount);
+      if (os === 'ios') await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Add account' }));
+      expect(onAddAccount).toHaveBeenCalledTimes(1);
+      expect(onImport).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -5,6 +5,10 @@ import { Amount, Dialog, ValueStatusBadge } from '@/components/shared';
 import { TypeScale } from '@/constants/theme';
 import { dataWarningMessageIds } from '@/features/overview/overview-model';
 import { InfoText, msg } from '@/features/overview/overview-text';
+import { useAmountsHidden } from '@/features/privacy/amount-visibility';
+import { HistoryReasons } from '@/features/value-history/data-notice';
+import { ChangeSplit } from '@/features/value-history/history-panel';
+import type { ValueHistory } from '@/features/value-history/value-chart';
 import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -27,15 +31,19 @@ export function PortfolioExplanation({
   explained,
   data,
   view,
+  history,
   onClose,
 }: {
   explained: Explained | null;
   data: HeaderData;
   view: PortfolioView | undefined;
+  /** The history the header shows: the total's sheet also explains it. */
+  history: ValueHistory | undefined;
   onClose: () => void;
 }) {
   const intl = useIntl();
   const theme = useTheme();
+  const hidden = useAmountsHidden();
   if (!explained) return null;
   const isTotal = explained === 'total';
   const section = isTotal ? null : explained;
@@ -51,7 +59,7 @@ export function PortfolioExplanation({
   const unknown = unknownAccounts(section ? [section] : (view?.sections ?? []));
   const known = status !== 'UNKNOWN';
   return (
-    <Dialog title={title} visible onClose={onClose}>
+    <Dialog title={title} visible scrollable onClose={onClose}>
       <Amount
         value={amount}
         currency={data.currency}
@@ -103,6 +111,12 @@ export function PortfolioExplanation({
           {msg(intl, id)}
         </InfoText>
       ))}
+      {isTotal ? (
+        <>
+          <HistoryReasons history={history} hidden={hidden} />
+          {history?.points.length ? <ChangeSplit data={history} hidden={hidden} named /> : null}
+        </>
+      ) : null}
     </Dialog>
   );
 }

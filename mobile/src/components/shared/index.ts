@@ -31,6 +31,7 @@ export {
   RefreshingIndicator,
 } from './feedback';
 export { ActionButton, IconButton, type ButtonVariant } from './button';
+export { Badge, type BadgeTone } from './badge';
 export { Banner, type BannerTone } from './banner';
 export { Icon, IconText, type IconName } from './icon';
 export {
