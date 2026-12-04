@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import {
   ActionButton,
@@ -27,6 +27,7 @@ import {
   isUnsupportedHoldings,
   reviewableBatch,
 } from './model';
+import { NativeImportBackGuard } from './native-import-back-guard';
 import { OpenBatches } from './open-batches';
 import { ReviewStep } from './review-step';
 import { useText } from './statement-text';
@@ -38,6 +39,7 @@ type Props = {
   initialBatchId?: string;
   onShowAccount: (id: string) => void;
   onExit: () => void;
+  guardNativeBack?: boolean;
   /** S7 v2 "Create account from this statement" when no portfolio fits yet. */
   onAddPortfolio?: () => void;
 };
@@ -51,13 +53,17 @@ export function StatementImportScreen({
   initialBatchId,
   onShowAccount,
   onExit,
+  guardNativeBack = false,
   onAddPortfolio,
 }: Props) {
   const t = useText();
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const desktop = layoutFor(width) === 'desktop';
-  const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit });
+  const guarded = guardNativeBack && Platform.OS !== 'web';
+  const [exitRequested, setExitRequested] = useState(false);
+  const exit = guarded ? () => setExitRequested(true) : onExit;
+  const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit: exit });
   usePageDropGuard(flow.routed);
   const { batch } = flow;
   const reviewable = reviewableBatch(batch);
@@ -206,7 +212,17 @@ export function StatementImportScreen({
           variant="secondary"
           label={t('statement.cancel')}
           disabled={flow.busy}
-          onPress={batch ? flow.askDiscard : onExit}
+          onPress={batch ? flow.askDiscard : exit}
+        />
+      ) : null}
+      {guarded ? (
+        <NativeImportBackGuard
+          blocked={flow.busy || (batch != null && !isDone && batch.status !== 'DISCARDED')}
+          busy={flow.busy}
+          confirming={flow.dialog === 'discard'}
+          exitRequested={exitRequested}
+          onConfirmNeeded={flow.askDiscard}
+          onExit={onExit}
         />
       ) : null}
       <Dialog

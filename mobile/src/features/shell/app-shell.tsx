@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Navigator, Slot, usePathname, useRouter } from 'expo-router';
+import { useEffect, type ReactNode } from 'react';
+import { Navigator, Slot, Stack, usePathname, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { useIntl } from 'react-intl';
 
 import { Icon } from '@/components/shared';
 import { TypeScale } from '@/constants/theme';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { ContentLoading, OverviewSetupGate } from '@/features/overview-name/setup-gate';
 import { type Identity, isAdministrator } from '@/features/auth/session';
@@ -16,7 +17,7 @@ import { useAppSwitcherProtection } from '@/features/privacy/screen-protection';
 
 import { OfflineBanner } from './offline-banner';
 import { ToastHost } from './toast';
-import { isCurrentRoute, layoutFor, navigationFor } from './navigation';
+import { isCurrentRoute, isFormRoute, layoutFor, navigationFor } from './navigation';
 
 /** W01: the 248 px desktop sidebar. */
 export const SIDEBAR_WIDTH = 248;
@@ -35,7 +36,10 @@ export function AppShell({
 }) {
   const { width } = useWindowDimensions();
   const layout = layoutFor(width);
-  const desktop = layout === 'desktop';
+  const web = Platform.OS === 'web';
+  const desktop = web && layout === 'desktop';
+  const administrator = isAdministrator(identity);
+  const reduceMotion = useReducedMotion();
   const router = useRouter();
   const pathname = usePathname();
   const intl = useIntl();
@@ -48,7 +52,6 @@ export function AppShell({
 
   // Web gets a navigation landmark of links (aria-current marks the page); native gets the
   // platform's tab semantics.
-  const web = Platform.OS === 'web';
   const menu = (
     <View
       role={web ? 'navigation' : 'tablist'}
@@ -62,7 +65,7 @@ export function AppShell({
             ]
       }
     >
-      {navigationFor(layout, isAdministrator(identity)).map((item) => {
+      {navigationFor(web ? layout : 'phone', administrator).map((item) => {
         const selected = isCurrentRoute(pathname, item.href);
         const label = intl.formatMessage({ id: item.labelKey });
         const color = selected ? theme.brandLink : theme.textSecondary;
@@ -93,6 +96,16 @@ export function AppShell({
     </View>
   );
 
+  // Keep navigation state alive while identity verification or setup hides the route (#553).
+  const gate = (children: ReactNode) =>
+    identity && !administrator ? (
+      <OverviewSetupGate userId={identity.userId}>{children}</OverviewSetupGate>
+    ) : !identity && verifyingIdentity ? (
+      <ContentLoading />
+    ) : (
+      children
+    );
+
   return (
     <SafeAreaView
       style={[styles.root, { backgroundColor: theme.background }]}
@@ -114,30 +127,28 @@ export function AppShell({
         <View style={styles.main}>
           <OfflineBanner />
           <View style={styles.content}>
-            {/*
-              The navigator owns the route (also a deep link opened before sign-in), so the
-              placeholder and the gate can hide it without losing it (#553). Same router and
-              threshold as a plain layout <Slot />. Navigator is marked @hidden in expo-router 58:
-              deep-link.test.tsx fails if an upgrade changes how it keeps the route.
-              Without an identity after verification (server unreachable), the route shows
-              ungated rather than locking the member out.
-            */}
             <RepaymentHistoryProvider resetKey={identity?.userId}>
-              <Navigator activityDefaultThreshold={1}>
-                {identity && !isAdministrator(identity) ? (
-                  <OverviewSetupGate userId={identity.userId}>
-                    <Slot />
-                  </OverviewSetupGate>
-                ) : !identity && verifyingIdentity ? (
-                  <ContentLoading />
-                ) : (
-                  <Slot />
-                )}
-              </Navigator>
+              {web ? (
+                <Navigator activityDefaultThreshold={1}>{gate(<Slot />)}</Navigator>
+              ) : (
+                <Stack
+                  layout={({ children }) => <>{gate(children)}</>}
+                  screenOptions={({ route }) => ({
+                    headerShown: false,
+                    contentStyle: { backgroundColor: theme.background },
+                    animation: reduceMotion ? 'none' : 'default',
+                    presentation: isFormRoute('/' + route.name)
+                      ? Platform.OS === 'ios'
+                        ? 'modal'
+                        : 'fullScreenModal'
+                      : 'card',
+                  })}
+                />
+              )}
             </RepaymentHistoryProvider>
             <ToastHost />
           </View>
-          {!desktop && menu}
+          {!desktop && (web || !isFormRoute(pathname)) && menu}
         </View>
       </View>
     </SafeAreaView>

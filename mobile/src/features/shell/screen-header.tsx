@@ -26,7 +26,7 @@ export function ScreenHeader({
   titleRef?: Ref<ComponentRef<typeof Text>>;
   /** Small line above the title, e.g. "DKB · Current account". */
   context?: string;
-  back?: { label: string; onPress: () => void };
+  back?: { label: string; onPress: () => void; icon?: 'x' };
   actions?: ReactNode;
   /** The eye control (FR-CLI-005). */
   privacyToggle?: boolean;
@@ -62,7 +62,7 @@ export function ScreenHeader({
       >
         {back ? (
           <IconButton
-            icon="chevron-left"
+            icon={back.icon ?? 'chevron-left'}
             label={back.label}
             onPress={back.onPress}
             outlined={false}

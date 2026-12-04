@@ -6,14 +6,14 @@ import { useWorkspace } from '@/api/queries/resources';
 import { ErrorBanner, LoadingSkeleton } from '@/components/shared';
 import { Spacing } from '@/constants/theme';
 import { PortfolioForm } from '@/features/add-flow/portfolio-form';
-import { ShellScreen } from '@/features/shell/screen';
+import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 
 export default function AddPortfolioRoute() {
   const router = useRouter();
   const intl = useIntl();
   const workspace = useWorkspace();
   return (
-    <ShellScreen title={intl.formatMessage({ id: 'addPortfolio.title' })}>
+    <ModalFormScreen title={intl.formatMessage({ id: 'addPortfolio.title' })}>
       <View style={{ width: '100%', maxWidth: 720, alignSelf: 'center', padding: Spacing.three }}>
         {workspace.isPending ? <LoadingSkeleton count={4} /> : null}
         {workspace.isError ? (
@@ -32,6 +32,6 @@ export default function AddPortfolioRoute() {
           />
         ) : null}
       </View>
-    </ShellScreen>
+    </ModalFormScreen>
   );
 }

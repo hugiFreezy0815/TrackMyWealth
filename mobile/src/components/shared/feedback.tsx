@@ -1,7 +1,9 @@
-import { type ReactNode } from 'react';
+import { useCallback, useContext, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
+  Animated,
   Modal,
   Platform,
   Pressable,
@@ -15,13 +17,15 @@ import {
 
 import { ApiError } from '@/api/client';
 import { problemReaction, type ClientReaction, type ProblemReaction } from '@/api/problems';
-import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { formatDate, formatDateTime } from '@/format/date';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 
 import { Banner } from './banner';
 import { ActionButton } from './button';
 import { useEscapeKey } from './escape-key';
+import { useSheetDrag } from './sheet-drag';
 
 export function EmptyState({
   title,
@@ -218,9 +222,18 @@ export function Dialog({
   const theme = useTheme();
   const intl = useIntl();
   const bottom = placement === 'bottom';
-  const requestClose = () => {
+  const nativeSheet = bottom && Platform.OS !== 'web';
+  const insets = useContext(SafeAreaInsetsContext);
+  const reducedMotion = useReducedMotion(visible);
+  const requestClose = useCallback(() => {
     if (!closeDisabled) onClose();
-  };
+  }, [closeDisabled, onClose]);
+  const { offset, ...grabberHandlers } = useSheetDrag(
+    nativeSheet && visible && !closeDisabled,
+    reducedMotion,
+    requestClose,
+  );
+  const Surface = nativeSheet ? Animated.View : View;
   useEscapeKey(visible, requestClose);
   const contentLayout = { padding: Spacing.four, gap: Spacing.three };
   const content = (
@@ -237,7 +250,11 @@ export function Dialog({
         disabled={closeDisabled}
         aria-disabled={closeDisabled}
         onPress={requestClose}
-        style={{ minHeight: 44, justifyContent: 'center', opacity: closeDisabled ? 0.5 : 1 }}
+        style={{
+          minHeight: TouchTarget,
+          justifyContent: 'center',
+          opacity: closeDisabled ? 0.5 : 1,
+        }}
       >
         <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
           {closeLabel ?? intl.formatMessage({ id: 'ui.close' })}
@@ -251,7 +268,7 @@ export function Dialog({
       accessibilityLabel={Platform.OS === 'web' ? title : undefined}
       transparent
       visible={visible}
-      animationType={bottom ? 'slide' : 'fade'}
+      animationType={reducedMotion ? 'none' : bottom ? 'slide' : 'fade'}
       onRequestClose={requestClose}
       onDismiss={onDismiss}
       onShow={focusOnOpen}
@@ -264,7 +281,7 @@ export function Dialog({
           padding: bottom ? 0 : Spacing.four,
         }}
       >
-        <View
+        <Surface
           accessibilityViewIsModal
           style={[
             {
@@ -275,8 +292,28 @@ export function Dialog({
             },
             !scrollable && contentLayout,
             contentStyle,
+            nativeSheet && {
+              paddingBottom: Math.max(insets?.bottom ?? 0, Spacing.four),
+              transform: [{ translateY: offset }],
+            },
           ]}
         >
+          {nativeSheet ? (
+            <View
+              {...grabberHandlers}
+              accessible={false}
+              style={{ minHeight: TouchTarget, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <View
+                style={{
+                  width: 32,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: theme.borderDefault,
+                }}
+              />
+            </View>
+          ) : null}
           {scrollable ? (
             <ScrollView
               testID="shared-dialog-scroll"
@@ -298,7 +335,7 @@ export function Dialog({
           ) : (
             content
           )}
-        </View>
+        </Surface>
       </View>
     </Modal>
   );

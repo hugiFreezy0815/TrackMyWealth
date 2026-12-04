@@ -262,7 +262,8 @@ it.each(['ios', 'web'] as const)(
     await waitFor(() => expect(view.getPathname()).toBe(loanPath));
     expect(await screen.findByRole('button', { name: 'Show recent repayments' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Debt repayment' })).toBeTruthy();
-    expect(accountRouteMounted).toHaveBeenCalledTimes(2);
+    // The native stack keeps the loan screen mounted behind the paying transaction.
+    expect(accountRouteMounted).toHaveBeenCalledTimes(os === 'ios' ? 1 : 2);
   },
 );
 

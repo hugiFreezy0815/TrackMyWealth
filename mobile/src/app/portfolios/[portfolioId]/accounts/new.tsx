@@ -8,7 +8,7 @@ import { Spacing } from '@/constants/theme';
 import { AccountForm } from '@/features/add-flow/account-form';
 import { isNotFound } from '@/features/add-flow/model';
 import { usePortfolio } from '@/features/add-flow/use-create';
-import { ShellScreen } from '@/features/shell/screen';
+import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 import { showToast } from '@/features/shell/toast';
 
 function leaveRemovedPortfolio(router: ReturnType<typeof useRouter>) {
@@ -30,7 +30,7 @@ export default function AddAccountRoute() {
   }, [gone, router]);
 
   return (
-    <ShellScreen title={intl.formatMessage({ id: 'addAccount.title' })}>
+    <ModalFormScreen title={intl.formatMessage({ id: 'addAccount.title' })}>
       <View style={{ width: '100%', maxWidth: 720, alignSelf: 'center', padding: Spacing.three }}>
         {portfolio.isPending ? <LoadingSkeleton count={4} /> : null}
         {portfolio.isError && !gone ? (
@@ -51,6 +51,6 @@ export default function AddAccountRoute() {
           />
         ) : null}
       </View>
-    </ShellScreen>
+    </ModalFormScreen>
   );
 }
