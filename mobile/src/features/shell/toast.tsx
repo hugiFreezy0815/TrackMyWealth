@@ -12,6 +12,8 @@ type Toast = { id: number; messageId: string; values?: Record<string, string> };
 
 let current: Toast | null = null;
 let nextId = 1;
+/** A toast can move to another host when its form closes; it is read out once. */
+let announcedId = 0;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
@@ -35,8 +37,8 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Renders the current toast; mounted once in the signed-in shell. Tap to dismiss. */
-export function ToastHost() {
+/** Renders the current toast; one host is on screen at a time (shell or iOS page sheet). */
+export function ToastHost({ bottomInset = 0 }: { bottomInset?: number }) {
   const toast = useSyncExternalStore(
     subscribe,
     () => current,
@@ -49,7 +51,10 @@ export function ToastHost() {
   useEffect(() => {
     if (!toast || !text) return;
     // iOS has no live regions; Android and web announce the polite region below themselves.
-    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text);
+    if (Platform.OS === 'ios' && announcedId !== toast.id) {
+      announcedId = toast.id;
+      AccessibilityInfo.announceForAccessibility(text);
+    }
     const timer = setTimeout(() => {
       if (current?.id === toast.id) dismissToast();
     }, TOAST_DURATION_MS);
@@ -68,7 +73,7 @@ export function ToastHost() {
       style={{
         // Bottom of the content area, above the phone tab bar: never over the screen's header.
         position: 'absolute',
-        bottom: Spacing.three,
+        bottom: Spacing.three + bottomInset,
         alignSelf: 'center',
         maxWidth: 480,
         marginHorizontal: Spacing.three,

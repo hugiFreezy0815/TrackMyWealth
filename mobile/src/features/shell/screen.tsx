@@ -15,6 +15,7 @@ import { ActionButton } from '@/components/shared';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 
+import { returnTo } from './leave';
 import { layoutFor } from './navigation';
 import { ScreenHeader } from './screen-header';
 import { ShellScrollProvider, useShellScrollEvents } from './scroll-events';
@@ -41,6 +42,8 @@ type Props = {
   virtualizedNative?: boolean;
   /** The content lays out its own side column (W01), so it gets the full width. */
   wide?: boolean;
+  /** Room for the home indicator where the shell's safe area does not apply (iOS page sheets). */
+  bottomInset?: number;
 };
 
 export function ShellScreen({
@@ -54,6 +57,7 @@ export function ShellScreen({
   detailWidth = DETAIL_PANEL_WIDTH,
   virtualizedNative = false,
   wide = false,
+  bottomInset = 0,
 }: Props) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -119,6 +123,7 @@ export function ShellScreen({
         styles.scroll,
         layout === 'phone' && styles.scrollPhone,
         layout === 'desktop' && desktopPadding,
+        bottomInset > 0 && { paddingBottom: bottomInset + 16 },
       ]}
     >
       {frame}
@@ -139,7 +144,7 @@ export function UnavailableScreen() {
       <View style={styles.button}>
         <ActionButton
           label={intl.formatMessage({ id: 'nav.overview' })}
-          onPress={() => router.replace('/overview')}
+          onPress={() => returnTo(router, '/overview')}
         />
       </View>
     </ShellScreen>

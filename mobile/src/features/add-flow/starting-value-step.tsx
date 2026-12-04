@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text } from 'react-native';
 
@@ -6,6 +6,7 @@ import type { DecimalString } from '@/api/decimal';
 import { ActionButton, AmountField, DateField, ErrorBanner } from '@/components/shared';
 import { localDateToIso } from '@/components/shared/date-field';
 import { TypeScale } from '@/constants/theme';
+import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useTheme } from '@/hooks/use-theme';
 
 import { hasProblemCode, startingStep, validationErrors, type Account } from './model';
@@ -20,11 +21,13 @@ export function StartingValueStep({
   online,
   onDone,
   onImport,
+  onDraft,
 }: {
   account: Account;
   online: boolean;
   onDone: () => void;
   onImport?: (accountId: string) => void;
+  onDraft?: (draft: DraftState) => void;
 }) {
   const intl = useIntl();
   const theme = useTheme();
@@ -36,6 +39,12 @@ export function StartingValueStep({
   const [amount, setAmount] = useState<DecimalString | null>(null);
   const [amountInvalid, setAmountInvalid] = useState(false);
   const [date, setDate] = useState(() => localDateToIso(new Date()));
+  const draftState = mutation.isPending
+    ? 'saving'
+    : amount !== null || amountInvalid
+      ? 'unsaved'
+      : 'clean';
+  useEffect(() => onDraft?.(draftState), [draftState, onDraft]);
   // A second tap can arrive before the pending state re-renders the button (web double-click).
   const busy = useRef(false);
   const errors = validationErrors(mutation.error);

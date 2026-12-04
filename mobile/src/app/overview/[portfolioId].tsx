@@ -1,9 +1,10 @@
-import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { Redirect, useIsFocused, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
 import { useWorkspace } from '@/api/queries/resources';
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
 import { PortfolioScreen } from '@/features/portfolio-view/portfolio-screen';
+import { returnTo } from '@/features/shell/leave';
 import { homeFor } from '@/features/shell/navigation';
 import { ShellScreen } from '@/features/shell/screen';
 
@@ -12,6 +13,7 @@ export default function PortfolioRoute() {
   const router = useRouter();
   const identity = useIdentity();
   const workspace = useWorkspace();
+  const focused = useIsFocused();
   const { portfolioId } = useLocalSearchParams<{ portfolioId: string }>();
   if (isAdministrator(identity)) return <Redirect href={homeFor(true)} />;
   return (
@@ -19,9 +21,10 @@ export default function PortfolioRoute() {
       <PortfolioScreen
         portfolioId={portfolioId ?? ''}
         overviewName={workspace.data?.name ?? null}
-        onOverview={() => router.replace('/overview')}
+        focused={focused}
+        onOverview={() => returnTo(router, '/overview')}
         onMissing={() =>
-          router.replace({ pathname: '/overview', params: { portfolioMissing: '1' } } as Href)
+          returnTo(router, { pathname: '/overview', params: { portfolioMissing: '1' } } as Href)
         }
         onPortfolio={(id) =>
           router.replace({

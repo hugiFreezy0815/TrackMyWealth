@@ -236,7 +236,7 @@ function setData(
   } as unknown as ReturnType<typeof usePortfolioView>);
 }
 
-async function mount(locale: AppLocale = 'en', client = new QueryClient()) {
+async function mount(locale: AppLocale = 'en', client = new QueryClient(), focused = true) {
   const handlers = {
     onAccount: jest.fn(),
     onPortfolio: jest.fn(),
@@ -249,6 +249,7 @@ async function mount(locale: AppLocale = 'en', client = new QueryClient()) {
     <QueryClientProvider client={client}>
       <PortfolioScreen
         portfolioId="p-1"
+        focused={focused}
         overviewName="All portfolios"
         onAddPortfolio={jest.fn()}
         {...handlers}
@@ -1321,6 +1322,13 @@ describe('S2 states and navigation', () => {
     const { onMissing } = await mount();
     expect(screen.getByText('This portfolio no longer exists.')).toBeTruthy();
     await waitFor(() => expect(onMissing).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not redirect while another screen covers it', async () => {
+    setData(undefined, new ApiError('not found', 404, { code: 'NOT_FOUND' }));
+    const { onMissing } = await mount('en', new QueryClient(), false);
+    expect(screen.getByText('This portfolio no longer exists.')).toBeTruthy();
+    expect(onMissing).not.toHaveBeenCalled();
   });
 
   it('switches tabs: the first tab opens S1, another portfolio tab opens its S2', async () => {

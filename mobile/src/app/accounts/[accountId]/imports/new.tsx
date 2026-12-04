@@ -2,25 +2,27 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useIntl } from 'react-intl';
 
 import { StatementImportScreen } from '@/features/statement-import/statement-screen';
-import { ShellScreen } from '@/features/shell/screen';
+import { leaveScreen, returnTo } from '@/features/shell/leave';
+import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 
 export default function AccountImportRoute() {
   const intl = useIntl();
   const router = useRouter();
   const { accountId, batchId } = useLocalSearchParams<{ accountId: string; batchId?: string }>();
   return (
-    <ShellScreen title={intl.formatMessage({ id: 'statement.title' })}>
+    <ModalFormScreen title={intl.formatMessage({ id: 'statement.title' })}>
       <StatementImportScreen
+        guardNativeBack
         accountId={accountId}
         initialBatchId={batchId}
-        onExit={() => router.replace('/overview')}
+        onExit={() => leaveScreen(router)}
         onShowAccount={(id) =>
-          router.replace({
+          returnTo(router, {
             pathname: '/accounts/[accountId]',
             params: { accountId: id },
           })
         }
       />
-    </ShellScreen>
+    </ModalFormScreen>
   );
 }

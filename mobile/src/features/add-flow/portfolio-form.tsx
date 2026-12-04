@@ -15,6 +15,7 @@ import {
   Icon,
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 import { countryName, countryOptions, currencyOptions } from '@/i18n/iso';
@@ -44,10 +45,13 @@ export function PortfolioForm({
   workspaceCurrency,
   onCreated,
   onCancel,
+  onDraft,
 }: {
   workspaceCurrency: string;
   onCreated: (portfolio: Portfolio) => void;
   onCancel: () => void;
+  /** What closing the form now would lose. */
+  onDraft?: (draft: DraftState) => void;
 }) {
   const intl = useIntl();
   const theme = useTheme();
@@ -78,6 +82,9 @@ export function PortfolioForm({
   useEffect(() => {
     if (sheetFor) moveAccessibilityFocus(sheetHeading.current);
   }, [sheetFor]);
+
+  const draftState = create.isPending ? 'saving' : own || selected ? 'unsaved' : 'clean';
+  useEffect(() => onDraft?.(draftState), [draftState, onDraft]);
 
   const list = useInstitutionCatalogue(debounced, countryFilter);
   const rows = list.data?.pages.flatMap((page) => page.content) ?? [];

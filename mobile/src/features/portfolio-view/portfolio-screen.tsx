@@ -42,6 +42,8 @@ const SIDE_COLUMN_WIDTH = 340;
 
 type Props = {
   portfolioId: string;
+  /** False while another screen covers this one (native stack): no redirect from below it. */
+  focused?: boolean;
   overviewName: string | null;
   onOverview: () => void;
   onPortfolio: (id: string) => void;
@@ -56,6 +58,7 @@ type Props = {
 /** S2: server-ordered sections. Header survives a failed view query via the cached S1 item. */
 export function PortfolioScreen({
   portfolioId,
+  focused = true,
   overviewName,
   onOverview,
   onPortfolio,
@@ -95,11 +98,11 @@ export function PortfolioScreen({
   const missing = viewQuery.error instanceof ApiError && viewQuery.error.status === 404;
   const missingHandled = useRef(false);
   useEffect(() => {
-    if (missing && !missingHandled.current) {
+    if (missing && focused && !missingHandled.current) {
       missingHandled.current = true;
       onMissing();
     }
-  }, [missing, onMissing]);
+  }, [focused, missing, onMissing]);
 
   // Beside the sections on a wide desktop, otherwise below them; a phone has no details card (M05).
   const side = view ? (
