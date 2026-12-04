@@ -233,35 +233,42 @@ class ImportSnapshotCompletionServiceTest {
             List.of(ImportSnapshotValues.PART_BALANCE, ImportSnapshotValues.PART_HOLDINGS),
             List.of());
 
-    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 0, false, Locale.ENGLISH))
+    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 0, 0, false, Locale.ENGLISH))
         .isEqualTo(
             "This statement adds the cash balance to the snapshot of Dec 31, 2031 you"
                 + " imported before from “positionen.xlsx”.");
     // German needs the accusative after "hinzufügen" and the dative after "mit".
-    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 0, false, Locale.GERMAN))
+    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 0, 0, false, Locale.GERMAN))
         .isEqualTo(
             "Dieser Auszug fügt dem zuvor importierten Stand vom 31.12.2031 (aus"
                 + " „positionen.xlsx“) den Kontostand hinzu.");
-    assertThat(explanations.explain("NEW", created, DATE, 0, 0, false, Locale.GERMAN))
+    assertThat(explanations.explain("NEW", created, DATE, 0, 0, 0, false, Locale.GERMAN))
         .isEqualTo(
             "Dieser Auszug erfasst einen neuen Stand vom 31.12.2031 mit den Positionen und"
                 + " dem Kontostand.");
+    // #779: the securities the commit adds, unless something keeps it back.
+    assertThat(explanations.explain("NEW", created, DATE, 0, 0, 1, false, Locale.ENGLISH))
+        .endsWith(" It also adds one new security.");
+    assertThat(explanations.explain("NEW", created, DATE, 0, 0, 2, false, Locale.GERMAN))
+        .endsWith(" Außerdem werden 2 neue Wertpapiere angelegt.");
+    assertThat(explanations.explain("NEW", created, DATE, 0, 1, 2, false, Locale.ENGLISH))
+        .doesNotContain("also adds");
     // What keeps the commit back comes first, in the singular or the plural.
-    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 2, false, Locale.ENGLISH))
+    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 2, 0, false, Locale.ENGLISH))
         .isEqualTo(
             "2 positions are securities not yet recorded in your overview. Add them, then"
                 + " import the statement.");
-    assertThat(explanations.explain("COMPLETES", completes, DATE, 1, 0, false, Locale.GERMAN))
+    assertThat(explanations.explain("COMPLETES", completes, DATE, 1, 0, 0, false, Locale.GERMAN))
         .startsWith("Eine Zeile dieses Auszugs ist nicht lesbar.");
-    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 1, false, Locale.ENGLISH))
+    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 1, 0, false, Locale.ENGLISH))
         .isEqualTo(
             "One position is a security not yet recorded in your overview. Add it, then"
                 + " import the statement.");
-    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 1, false, Locale.GERMAN))
+    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 1, 0, false, Locale.GERMAN))
         .isEqualTo(
             "Eine Position ist ein Wertpapier, das in deiner Übersicht noch fehlt. Lege es an und"
                 + " importiere dann den Auszug.");
-    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 2, false, Locale.GERMAN))
+    assertThat(explanations.explain("COMPLETES", completes, DATE, 0, 2, 0, false, Locale.GERMAN))
         .isEqualTo(
             "2 Positionen sind Wertpapiere, die in deiner Übersicht noch fehlen. Lege sie an und"
                 + " importiere dann den Auszug.");
@@ -272,7 +279,7 @@ class ImportSnapshotCompletionServiceTest {
                 UUID.randomUUID(), UUID.randomUUID(), null, BigDecimal.ONE, 0, UUID.randomUUID()),
             List.of(ImportSnapshotValues.PART_HOLDINGS),
             List.of());
-    assertThat(explanations.explain("COMPLETES", decided, DATE, 0, 0, false, Locale.ENGLISH))
+    assertThat(explanations.explain("COMPLETES", decided, DATE, 0, 0, 0, false, Locale.ENGLISH))
         .startsWith("A reconciliation decision covers the snapshot of Dec 31, 2031 as it is.");
     // Without a file name, the snapshot is named by its date alone.
     ImportSnapshotPlan conflicting =
@@ -289,7 +296,8 @@ class ImportSnapshotCompletionServiceTest {
                     null,
                     BigDecimal.ONE,
                     BigDecimal.TEN)));
-    assertThat(explanations.explain("CONFLICTING", conflicting, DATE, 0, 0, false, Locale.ENGLISH))
+    assertThat(
+            explanations.explain("CONFLICTING", conflicting, DATE, 0, 0, 0, false, Locale.ENGLISH))
         .startsWith(
             "This statement differs from the snapshot of Dec 31, 2031 you imported before in one"
                 + " place.");

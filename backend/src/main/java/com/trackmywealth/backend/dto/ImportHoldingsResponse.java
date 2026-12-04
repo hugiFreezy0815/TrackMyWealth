@@ -10,7 +10,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * US-07-13 (#273): a holdings statement's batch - what its file holds and what its commit makes of
  * it. Positions are resolved afresh on every read: a security created (or a ticker mapped) since
- * the upload counts at once.
+ * the upload counts at once. #779: while no security has a position's ISIN, it {@code
+ * addsSecurity}: the commit adds it to the security master, so it keeps nothing back. {@code
+ * unresolvedCount} counts only the other positions that match no security: without an ISIN or a
+ * valid currency.
  *
  * <p>US-07-31 (#366): the preview says exactly what the commit will do to the imported snapshot of
  * the statement's date. {@code snapshot} before the commit: {@code NEW}, {@code COMPLETES} (adds
@@ -18,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * discard it), {@code CONFLICTING} (differs as {@code conflicts} lists; nothing is overwritten) or
  * {@code OUT_OF_RANGE}; afterwards {@code RECORDED} or {@code COMPLETED}, and after a rollback
  * {@code DELETED}, {@code WITHDRAWN} or {@code REMOVED} (its parts taken out of a snapshot another
- * import keeps). {@code explanation} is one sentence to show above the preview, in the caller's
+ * import keeps). {@code explanation} is a short text to show above the preview, in the caller's
  * language; what keeps the commit back comes first. {@code readyToCommit} is whether a commit would
  * succeed now: {@code existingSnapshot.reconciliationResultId} names a reconciliation decision that
  * keeps a {@code COMPLETES} statement back until it is reopened.
@@ -94,6 +97,11 @@ public record ImportHoldingsResponse(
       @Schema(description = "US-15-08: the currency of reportedCostBasis.")
           @Nullable String reportedCostBasisCurrency,
       @Schema(allowableValues = {"RESOLVED", "UNRESOLVED"}) String resolution,
+      @Schema(
+              description =
+                  "No security has this ISIN yet: the commit adds it to the security master."
+                      + " Otherwise create an UNRESOLVED position's security before the commit.")
+          boolean addsSecurity,
       @Nullable UUID securityId,
       List<ImportRowErrorResponse> warnings) {
 

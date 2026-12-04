@@ -27930,6 +27930,11 @@ components:
           enum:
           - RESOLVED
           - UNRESOLVED
+        addsSecurity:
+          type: boolean
+          description: "No security has this ISIN yet: the commit adds it to the security\
+            \ master. Otherwise create an UNRESOLVED position's security before the\
+            \ commit."
         securityId:
           type:
           - string
@@ -27940,6 +27945,7 @@ components:
           items:
             $ref: "#/components/schemas/ImportRowErrorResponse"
       required:
+      - addsSecurity
       - isin
       - name
       - quantity
@@ -28519,9 +28525,10 @@ components:
         reportedCostBasisCurrency:
           type: string
           description: "Currency of reportedCostBasis. Defaults to the account currency\
-            \ when the security or reportedCurrency is in it. On a replace, an unchanged\
-            \ cost basis whose currency is unknown may be sent back without one and\
-            \ stays unknown. Required otherwise (400)."
+            \ when the security or reportedCurrency is in it; a security's currency\
+            \ that was only taken from an imported statement does not count. On a\
+            \ replace, an unchanged cost basis whose currency is unknown may be sent\
+            \ back without one and stays unknown. Required otherwise (400)."
         costBasisInAccountCurrency:
           type: string
           format: decimal

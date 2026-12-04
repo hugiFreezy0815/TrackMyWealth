@@ -24,7 +24,10 @@ public final class ImportHoldingsValues {
   /** A position's security: found by its ISIN, or by a ticker the workspace mapped. */
   public static final String RESOLVED = "RESOLVED";
 
-  /** A position no security matches yet: create it (with its ticker) before the commit. */
+  /**
+   * A position no security matches yet. With an ISIN and a valid currency, the commit adds it to
+   * the master (#779); otherwise the member creates it (with its ticker) before the commit.
+   */
   public static final String UNRESOLVED = "UNRESOLVED";
 
   /** Line error: the date, quantity, price, value or amount cannot be read. */

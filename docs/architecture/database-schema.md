@@ -385,7 +385,9 @@ discoverable by another workspace. Rules that follow from the table being global
 - **Existing wins, visibly.** A second caller supplying a different name, currency or type for a
   known ISIN gets the existing row back unchanged, with an `X-Security-Ignored-Fields` header
   naming which supplied values differed (absent when nothing differed). Shared rows are never
-  edited by a caller. A workspace-specific change is an override
+  edited by a caller, with one exception: on a record an import added (#779), the first caller to
+  supply a value that nobody has given yet fills it in. These are the fields without provenance and
+  those marked `IMPORT`/`DERIVED`. A workspace-specific change is an override
   (`workspace_security_override`, US-12-04); note that a wrong `denominationCurrency` or
   `instrumentType` on the shared row therefore cannot be corrected by the workspace that
   introduced it, only overridden per workspace - US-12-04 must cover those fields.
@@ -1537,10 +1539,14 @@ balance.
 
 **Resolution.** A position is the security of its ISIN in the shared master, else the security its
 symbol means in the workspace (`workspace_security_ticker`, set by `POST /api/v1/securities` with
-`ticker`, for the caller's workspace only). Tickers are per workspace on purpose: they repeat across
+`ticker`, for the caller's workspace only), unless that security has another ISIN. Tickers are per workspace on purpose: they repeat across
 exchanges, and a shared mapping would let one workspace decide what another's statement holds, or
 discover another workspace's hand-entered security by its ticker (NFR-LIC-007). Positions are
-resolved again on every read and at the commit; the import never creates a security.
+resolved again on every read and at the commit. An ISIN no security has yet is added to the master by
+the commit (#779), with the statement's name and currency and the provenance `IMPORT`; the preview
+only announces it (`addsSecurity`). A position without an ISIN, or whose currency is
+no ISO 4217 code (`GBX`), waits for the member. A rollback keeps the added securities. The currency a
+statement quotes is marked `DERIVED`: a manual cost basis never defaults to it.
 
 **Commit.** Refused while a line is unreadable (422 `IMPORT_HOLDINGS_UNREADABLE`, `rowNumbers`), a
 position resolves to nothing (422 `IMPORT_HOLDINGS_UNRESOLVED`, `unresolved`), two positions resolve
