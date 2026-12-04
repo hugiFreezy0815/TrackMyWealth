@@ -15,6 +15,8 @@ iOS and Android apps follow Apple's and Google's guidelines.
   #689) and their APIs stay in the sprint and start afterwards.
 - Native apps follow the platform guidelines where possible, but the UX must not differ much from
   the web UI. Where that changes a design, Figma is updated first.
+- **2026-12-04:** screens follow only the Figma pages "📱 Mobile (EN | DE)" and "🖥 Web (EN | DE)". Where a
+  screen was drawn twice, see [the screen specs](../ux/screens/README.md).
 
 ## Frontend stories
 
@@ -27,9 +29,9 @@ In start order. Sizes marked * are estimates; the issue has none.
 | 3 | #751 | US-01-20 Native navigation: stack, tab bar, back gestures, sheets | #749 | L, 4 d |
 | 4 | #745 | US-01-18 Overview | M03, W01 | L, 4 d* |
 | 5 | #752 | US-01-21 Portfolio View | M05, W02, W03 | M, 3 d |
-| 6 | #753 | US-01-22 Account, loan, card and transaction detail | M25r, M27, M27b, M21, W06 | M, 3 d |
+| 6 | #753 | US-01-22 Account, loan, card and transaction detail | M25, M27, M27b, M21, W06 | M, 3 d |
 | 7 | #754 | US-01-23 Investments, with chart (#694) and allocation (#696) | M28, M30, W16 | M, 2 d |
-| 8 | #755 | US-01-24 Add portfolio, add account, import | M14, M16, M17, M32, W11, W17 | M, 3 d |
+| 8 | #755 | US-01-24 Add portfolio, add account, import | M14, M16, M17, M32, M34, W11, W17 | M, 3 d |
 | 9 | #756 | US-01-25 Sign-in, setup, More and Settings | M02, M13, M22, M23, W09 | S, 2 d |
 | 10 | #625 | Figma: web category picker dialog | W06 | S* |
 | 11 | #684, #689, #687, #688 | New screens S9, S15, S12 and S7 v2 | M26, M29, M32–M36 | 14 d* |

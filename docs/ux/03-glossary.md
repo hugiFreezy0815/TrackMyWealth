@@ -41,7 +41,7 @@ Use these terms on the [Sprint 7 screens](screens/README.md). German addresses t
 
 | EN | DE-DE | DE-CH where different | Definition |
 |---|---|---|---|
-| Section / By type | Bereich / Nach Art | | One account type across all portfolios (Cash & savings, Depot, …), and the overview list grouped that way. |
+| Section | Bereich | | One account type across all portfolios (Cash & savings, Depot, …). |
 | Owed | Offen | | The amount still owed on a liability, shown as a magnitude. |
 | Principal / Interest | Tilgung / Zinsen | Amortisation / Zinsen | The part of a loan payment that reduces the debt, and the part that pays for the loan. |
 | Repayment schedule / Next payment | Tilgungsplan / Nächste Rate | Amortisationsplan / Nächste Rate | The dated payments of a loan with their split and the debt left afterwards. |
