@@ -27,6 +27,8 @@ import {
   ActionButton,
   Amount,
   amountTexts,
+  Badge,
+  Banner,
   BottomSheet,
   ConflictDialog,
   Dialog,
@@ -37,10 +39,12 @@ import {
   KeyValueList,
   LoadingSkeleton,
   OfflineBanner,
+  SectionCard,
   IconText,
   Icon,
 } from '@/components/shared';
-import { Fonts, Spacing, TypeScale, Radii } from '@/constants/theme';
+import { Fonts, Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
+import { MainAmount } from '@/components/shared/main-amount';
 import { moveAccessibilityFocus } from '@/components/shared/accessibility-focus';
 import { linkKeyProps } from '@/components/shared/link-key';
 import { copyTransactionPurpose } from '@/features/account-detail/copy-purpose';
@@ -563,6 +567,24 @@ export function TransactionDetail({
       ? figureTexts(intl, { kind: 'rate', value: transaction.fxRateToAccountCurrency })
       : null;
   const name = transactionHeading(transaction, intl);
+  const typeLabel = transactionTypeLabel(transaction.transactionType, intl);
+  const dateAndType = [date(transaction.bookingDate), typeLabel]
+    .filter((part) => part !== name)
+    .join(' · ');
+  const badges = [
+    ['CSV', 'PDF', 'DOCUMENT', 'SPREADSHEET', 'CAMT'].includes(transaction.source)
+      ? 'txn.source.imported'
+      : transaction.source === 'MANUAL'
+        ? 'txn.source.manual'
+        : ['API', 'AGGREGATOR'].includes(transaction.source)
+          ? 'txn.source.bank'
+          : 'txn.source.unknown',
+    transaction.fxRateEstimated && 'txn.fxEstimated',
+    transaction.replacesTransactionId && 'txn.reversal',
+    transaction.correctsTransactionId && 'txn.corrected',
+    transaction.restoresTransactionId && 'txn.restored',
+    transaction.reconciliationAdjustment && 'txn.adjustment',
+  ].filter((id): id is string => !!id);
   const purpose = transactionPurpose(transaction);
   const purposeInHeading = purpose?.trim() === name;
   const copyPurposeButton = purpose ? (
@@ -587,6 +609,7 @@ export function TransactionDetail({
   const pendingLabel = pendingCategory
     ? categoryLabel(pendingCategory, pendingParent, german)
     : intl.formatMessage({ id: 'txn.category.fallback' });
+  const historyEntries = history.data?.pages.flatMap((page) => page.content) ?? [];
   const changeable = canChangeCategory(transaction, archived);
   const removable = canRemove(transaction, archived);
   const categoryEditExplanation = archived
@@ -665,20 +688,34 @@ export function TransactionDetail({
       label: intl.formatMessage({ id: 'txn.account' }),
       value: [transaction.portfolioName, transaction.accountName].filter(Boolean).join(' · '),
     },
-    {
-      key: 'date',
-      label: intl.formatMessage({ id: 'txn.bookingDate' }),
-      value: date(transaction.bookingDate),
-    },
+    ...(transaction.categoryId !== null && !transaction.internalTransfer
+      ? [
+          {
+            key: 'category',
+            label: intl.formatMessage({ id: 'txn.category' }),
+            value: `${categoryText} · ${intl.formatMessage({
+              id:
+                transaction.categoryAssignedBy === 'USER'
+                  ? 'txn.category.member'
+                  : 'txn.category.automatic',
+            })}`,
+          },
+        ]
+      : []),
     ...(transaction.internalTransfer
       ? [
           {
-            key: 'transfer',
+            key: 'category',
             label: intl.formatMessage({ id: 'txn.category' }),
             value: intl.formatMessage({ id: 'txn.internalTransfer' }),
           },
         ]
       : []),
+    {
+      key: 'date',
+      label: intl.formatMessage({ id: 'txn.bookingDate' }),
+      value: date(transaction.bookingDate),
+    },
     ...(transaction.counterpartyName
       ? [
           {
@@ -737,50 +774,33 @@ export function TransactionDetail({
           {intl.formatMessage({ id: notice })}
         </Text>
       ) : null}
-      <View
-        style={{
-          backgroundColor: theme.bgSurface,
-          borderRadius: Radii.card,
-          padding: Spacing.three,
-          gap: Spacing.two,
-        }}
-      >
-        <Amount
+      <SectionCard>
+        <MainAmount
           value={transaction.amount}
           currency={transaction.currency}
           signRole="change"
-          style={{
-            ...TypeScale.headingLarge,
-            color: theme.textPrimary,
-            textDecorationLine: transaction.voidedAt ? 'line-through' : 'none',
-          }}
+          style={{ textDecorationLine: transaction.voidedAt ? 'line-through' : 'none' }}
         />
         <Text
           ref={detailHeading}
           accessibilityRole="header"
           tabIndex={-1}
           selectable={Platform.OS === 'web'}
-          style={{ ...TypeScale.headingMedium, color: theme.textPrimary }}
+          style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}
         >
-          {name}
+          {purposeInHeading ? name : `${name} · ${dateAndType}`}
         </Text>
-        {purposeInHeading ? copyPurposeButton : null}
-        <DetailLabel>
-          {date(transaction.bookingDate)} ·{' '}
-          {transactionTypeLabel(transaction.transactionType, intl)}
-        </DetailLabel>
-        <Text style={{ color: theme.textSecondary }}>
-          {intl.formatMessage({
-            id: ['CSV', 'PDF', 'DOCUMENT', 'SPREADSHEET', 'CAMT'].includes(transaction.source)
-              ? 'txn.source.imported'
-              : transaction.source === 'MANUAL'
-                ? 'txn.source.manual'
-                : ['API', 'AGGREGATOR'].includes(transaction.source)
-                  ? 'txn.source.bank'
-                  : 'txn.source.unknown',
-          })}
-          {transaction.fxRateEstimated ? ' · ' + intl.formatMessage({ id: 'txn.fxEstimated' }) : ''}
-        </Text>
+        {purposeInHeading ? (
+          <>
+            {copyPurposeButton}
+            <DetailLabel>{dateAndType}</DetailLabel>
+          </>
+        ) : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one }}>
+          {badges.map((id) => (
+            <Badge key={id} label={intl.formatMessage({ id })} />
+          ))}
+        </View>
         {transaction.voidedAt ? (
           <Text style={{ color: theme.statusWarning }}>
             {intl.formatMessage(
@@ -792,32 +812,14 @@ export function TransactionDetail({
             )}
           </Text>
         ) : null}
-        {transaction.replacesTransactionId ? (
-          <DetailLabel>{intl.formatMessage({ id: 'txn.reversal' })}</DetailLabel>
-        ) : null}
-        {transaction.correctsTransactionId ? (
-          <DetailLabel>{intl.formatMessage({ id: 'txn.corrected' })}</DetailLabel>
-        ) : null}
-        {transaction.restoresTransactionId ? (
-          <DetailLabel>{intl.formatMessage({ id: 'txn.restored' })}</DetailLabel>
-        ) : null}
-        {transaction.reconciliationAdjustment ? (
-          <DetailLabel>{intl.formatMessage({ id: 'txn.adjustment' })}</DetailLabel>
-        ) : null}
         {transactionWarningTexts(transaction.warnings, intl).map((warning) => (
           <IconText key={warning} icon="alert" color={theme.statusWarning}>
             {warning}
           </IconText>
         ))}
-      </View>
-      <View
-        style={{
-          backgroundColor: theme.bgSurface,
-          borderRadius: Radii.card,
-          padding: Spacing.three,
-          gap: Spacing.two,
-        }}
-      >
+      </SectionCard>
+      <SectionCard>
+        <KeyValueList items={rows} />
         {purpose && !purposeInHeading ? (
           <View style={{ gap: Spacing.one }}>
             <DetailLabel>{intl.formatMessage({ id: 'txn.purpose' })}</DetailLabel>
@@ -830,7 +832,6 @@ export function TransactionDetail({
             {copyPurposeButton}
           </View>
         ) : null}
-        <KeyValueList items={rows} />
         {transaction.counterpartyAccountId && onAccount ? (
           <ActionButton
             variant="secondary"
@@ -840,16 +841,6 @@ export function TransactionDetail({
         ) : null}
         {transaction.categoryId !== null && !transaction.internalTransfer ? (
           <View style={{ gap: Spacing.one }}>
-            <DetailLabel>{intl.formatMessage({ id: 'txn.category' })}</DetailLabel>
-            <Text style={{ color: theme.textPrimary }}>
-              {categoryText} ·{' '}
-              {intl.formatMessage({
-                id:
-                  transaction.categoryAssignedBy === 'USER'
-                    ? 'txn.category.member'
-                    : 'txn.category.automatic',
-              })}
-            </Text>
             {!changeable && showCategoryEditExplanation && !pendingReview ? (
               <Text accessibilityRole="alert" style={{ color: theme.statusWarning }}>
                 {intl.formatMessage({ id: categoryEditExplanation })}
@@ -872,9 +863,20 @@ export function TransactionDetail({
                   setReviewVersion(null);
                   setPicker(true);
                 }}
-                style={{ minHeight: 44, justifyContent: 'center' }}
+                // W06: a secondary button.
+                style={{
+                  minHeight: TouchTarget,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderWidth: 1,
+                  borderColor: theme.borderInteractive,
+                  borderRadius: Radii.control,
+                  opacity: locked ? 0.5 : 1,
+                }}
               >
-                <Text style={{ color: theme.brandLink }}>
+                <Text
+                  style={{ ...TypeScale.labelMedium, fontWeight: '600', color: theme.textPrimary }}
+                >
                   {intl.formatMessage({ id: 'txn.changeCategory' })}
                 </Text>
               </Pressable>
@@ -1036,11 +1038,11 @@ export function TransactionDetail({
             ]}
           />
         ) : null}
-      </View>
+      </SectionCard>
       <View style={{ gap: Spacing.two }}>
         <Text
           accessibilityRole="header"
-          style={{ ...TypeScale.headingMedium, color: theme.textPrimary }}
+          style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}
         >
           {intl.formatMessage({ id: 'txn.history.title' })}
         </Text>
@@ -1048,39 +1050,40 @@ export function TransactionDetail({
         {history.isError ? (
           <ErrorBanner error={history.error} onRetry={() => void history.refetch()} />
         ) : null}
-        {history.data?.pages
-          .flatMap((page) => page.content)
-          .map((entry, index) => {
-            const message = historyDescription(entry, allCategories, intl.locale);
-            const relatedId = entry.relatedTransactionId;
-            return (
-              <View
-                key={`${entry.occurredAt}-${index}`}
-                style={{
-                  paddingVertical: Spacing.two,
-                  borderBottomWidth: 1,
-                  borderBottomColor: theme.borderDefault,
-                }}
-              >
-                <Text style={{ color: theme.textPrimary }}>
-                  {intl.formatMessage({ id: message.key }, message.values)}
-                </Text>
-                <DetailLabel>{formatDateTime(entry.occurredAt, intl.locale)}</DetailLabel>
-                {relatedId && entry.kind === 'CORRECTED' && onRelatedTransaction ? (
-                  <Pressable
-                    accessibilityRole="link"
-                    onPress={() => onRelatedTransaction(relatedId)}
-                    {...linkKeyProps(() => onRelatedTransaction(relatedId))}
-                    style={{ minHeight: 44, justifyContent: 'center' }}
-                  >
-                    <Text style={{ color: theme.brandLink }}>
-                      {intl.formatMessage({ id: 'txn.history.openCorrected' })}
+        {historyEntries.length ? (
+          <SectionCard>
+            {historyEntries.map((entry, index) => {
+              const message = historyDescription(entry, allCategories, intl.locale);
+              const relatedId = entry.relatedTransactionId;
+              return (
+                <View
+                  key={`${entry.occurredAt}-${index}`}
+                  style={{ flexDirection: 'row', gap: Spacing.two }}
+                >
+                  <Icon name="clock" size={18} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>
+                      {intl.formatMessage({ id: message.key }, message.values)}
                     </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            );
-          })}
+                    <DetailLabel>{formatDateTime(entry.occurredAt, intl.locale)}</DetailLabel>
+                    {relatedId && entry.kind === 'CORRECTED' && onRelatedTransaction ? (
+                      <Pressable
+                        accessibilityRole="link"
+                        onPress={() => onRelatedTransaction(relatedId)}
+                        {...linkKeyProps(() => onRelatedTransaction(relatedId))}
+                        style={{ minHeight: TouchTarget, justifyContent: 'center' }}
+                      >
+                        <Text style={{ color: theme.brandLink }}>
+                          {intl.formatMessage({ id: 'txn.history.openCorrected' })}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })}
+          </SectionCard>
+        ) : null}
         {history.hasNextPage ? (
           <ActionButton
             variant="secondary"
@@ -1095,15 +1098,22 @@ export function TransactionDetail({
       </View>
       {removable ? (
         <View style={{ gap: Spacing.two }}>
-          <Text style={{ color: theme.textSecondary }}>
-            {intl.formatMessage({ id: 'txn.correctionInfo' })}
-          </Text>
+          <Banner tone="info">
+            <Text style={{ ...TypeScale.caption, color: theme.textPrimary }}>
+              {intl.formatMessage({ id: 'txn.correctionInfo' })}
+            </Text>
+          </Banner>
           <ActionButton
             variant="destructive"
             label={intl.formatMessage({ id: 'txn.delete' })}
             disabled={locked}
             onPress={() => setConfirmRemove(true)}
           />
+          {transaction.removal === 'VOID' ? (
+            <Text style={{ ...TypeScale.caption, color: theme.textSecondary, textAlign: 'center' }}>
+              {intl.formatMessage({ id: 'txn.deleteVoidNote' })}
+            </Text>
+          ) : null}
         </View>
       ) : transaction.reconciliationAdjustment ? (
         <Text style={{ color: theme.textSecondary }}>

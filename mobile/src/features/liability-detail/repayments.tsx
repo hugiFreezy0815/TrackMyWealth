@@ -12,7 +12,7 @@ import {
   RefreshingIndicator,
 } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
-import { formatDate, localDay } from '@/format/date';
+import { formatDate, formatShortDate, localDay } from '@/format/date';
 import { isAccessFailure } from '@/features/account-detail/access';
 import { transactionTypeLabel } from '@/features/account-detail/model';
 import { InfoText, msg } from '@/features/overview/overview-text';
@@ -20,7 +20,7 @@ import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
-import { LiabilityBadge, LiabilityLink, LiabilityPanel } from './panel';
+import { EstimatedSplitBadge, LiabilityLink, LiabilityPanel } from './panel';
 import {
   type Repayment,
   useRecentRepayments,
@@ -63,6 +63,7 @@ export function RepaymentsPanel({
   const canExpand = showAll || (recent.data?.page.totalPages ?? 0) > 1;
   return (
     <LiabilityPanel
+      above
       title={msg(intl, 'loan.repayments')}
       // With the full history open, the way back to the recent rows must survive an error.
       action={
@@ -234,7 +235,7 @@ function InterestThisYear({ accountId, unavailable }: { accountId: string; unava
         {splitEstimated ? (
           // The wrapper takes the row's centering; the badge itself keeps `alignSelf`.
           <View>
-            <LiabilityBadge tone="warning" label={msg(intl, 'loan.estimatedSplit')} />
+            <EstimatedSplitBadge />
           </View>
         ) : null}
       </View>
@@ -278,8 +279,13 @@ function RepaymentRow({
   const theme = useTheme();
   const { currency, amount, bookingDate, principalAmount, interestAmount } = repayment;
   const date = formatDate(bookingDate, intl.locale);
-  const principal = <Amount key="principal" value={principalAmount} currency={currency} />;
-  const interest = <Amount key="interest" value={interestAmount} currency={currency} />;
+  const muted = { color: theme.textSecondary };
+  const principal = (
+    <Amount key="principal" value={principalAmount} currency={currency} style={muted} />
+  );
+  const interest = (
+    <Amount key="interest" value={interestAmount} currency={currency} style={muted} />
+  );
   const split = intl.formatMessage(
     {
       id:
@@ -311,56 +317,52 @@ function RepaymentRow({
       style={{
         borderTopWidth: 1,
         borderColor: theme.borderDefault,
-        paddingTop: Spacing.two,
-        gap: Spacing.one,
+        paddingTop: Spacing.compact,
+        flexDirection: 'row',
+        gap: Spacing.compact,
       }}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          gap: Spacing.two,
-        }}
-      >
-        <InfoText>{date}</InfoText>
-        <Amount value={amount} currency={currency} />
+      <Text style={{ ...TypeScale.caption, color: theme.textSecondary, minWidth: 44 }}>
+        {formatShortDate(bookingDate, localDay(new Date()), intl.locale)}
+      </Text>
+      <View style={{ flex: 1, minWidth: 0, gap: Spacing.one }}>
+        <Amount value={amount} currency={currency} style={TypeScale.numberMedium} />
+        <InfoText small>{split}</InfoText>
+        {repayment.splitEstimated === true ? (
+          <>
+            <EstimatedSplitBadge />
+            <InfoText small>{msg(intl, explanation)}</InfoText>
+          </>
+        ) : null}
+        {transactions.length > 0 && onTransaction ? (
+          <>
+            <LiabilityLink
+              label={msg(intl, 'loan.repaymentTransactions', { date })}
+              expanded={expanded}
+              onPress={onToggle}
+            />
+            {expanded
+              ? transactions.map((transaction) => (
+                  <View
+                    key={transaction.id}
+                    style={{
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: Spacing.two,
+                    }}
+                  >
+                    <LiabilityLink
+                      label={transactionTypeLabel(transaction.transactionType, intl)}
+                      onPress={() => onTransaction(transaction.id, transaction.accountId)}
+                    />
+                    <Amount value={transaction.amount} currency={transaction.currency} />
+                  </View>
+                ))
+              : null}
+          </>
+        ) : null}
       </View>
-      <InfoText>{split}</InfoText>
-      {repayment.splitEstimated === true ? (
-        <>
-          <LiabilityBadge tone="warning" label={msg(intl, 'loan.estimatedSplit')} />
-          <InfoText>{msg(intl, explanation)}</InfoText>
-        </>
-      ) : null}
-      {transactions.length > 0 && onTransaction ? (
-        <>
-          <LiabilityLink
-            label={msg(intl, 'loan.repaymentTransactions', { date })}
-            expanded={expanded}
-            onPress={onToggle}
-          />
-          {expanded
-            ? transactions.map((transaction) => (
-                <View
-                  key={transaction.id}
-                  style={{
-                    flexDirection: 'row',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: Spacing.two,
-                  }}
-                >
-                  <LiabilityLink
-                    label={transactionTypeLabel(transaction.transactionType, intl)}
-                    onPress={() => onTransaction(transaction.id, transaction.accountId)}
-                  />
-                  <Amount value={transaction.amount} currency={transaction.currency} />
-                </View>
-              ))
-            : null}
-        </>
-      ) : null}
     </View>
   );
 }

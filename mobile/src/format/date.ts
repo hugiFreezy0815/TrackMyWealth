@@ -49,13 +49,11 @@ export function formatDayMonth(date: string, locale: string): string {
   return utc ? dateText(utc, locale, 'UTC', true) : unreadable(date);
 }
 
-export function formatBookingMonth(month: string, locale: string): string {
-  const utc = parseCalendarDate(`${month}-01`);
-  return utc
-    ? new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-        utc,
-      )
-    : unreadable(month);
+/** "28 Oct", or with the year when that is not the year of `reference` (YYYY-MM-DD). */
+export function formatShortDate(date: string, reference: string, locale: string): string {
+  return date.slice(0, 4) === reference.slice(0, 4)
+    ? formatDayMonth(date, locale)
+    : formatDate(date, locale);
 }
 
 /** An instant (ISO 8601 with offset) in the device's time zone, 24-hour time. */
@@ -102,16 +100,9 @@ export function formatRelativeDay(date: string, intl: DateIntl, today = new Date
   return relativeDay(date, intl, today) ?? formatDate(date, intl.locale);
 }
 
-/** Use a compact calendar date under a month heading, retaining the local relative labels. */
-export function formatBookingDay(
-  date: string,
-  intl: DateIntl,
-  withinMonth: boolean,
-  today = new Date(),
-): string {
-  if (!withinMonth) return formatDate(date, intl.locale);
+/** The heading of one day's bookings (M25): "Today · 20 Oct", "18 Oct", or with another year. */
+export function formatDayHeading(date: string, intl: DateIntl, today = new Date()): string {
+  const day = formatShortDate(date, localDay(today), intl.locale);
   const relative = relativeDay(date, intl, today);
-  if (relative) return relative;
-  const utc = parseCalendarDate(date);
-  return utc ? dateText(utc, intl.locale, 'UTC', true) : unreadable(date);
+  return relative ? `${relative} · ${day}` : day;
 }

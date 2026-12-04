@@ -1,23 +1,15 @@
 import { useIntl } from 'react-intl';
-import { Fragment, memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useWindowDimensions, View } from 'react-native';
 
-import { Amount, Icon, type IconName } from '@/components/shared';
-import { Fonts } from '@/constants/theme';
+import { Amount, Badge, Icon, type IconName } from '@/components/shared';
+import { Fonts, Radii, Spacing, TypeScale } from '@/constants/theme';
 import { layoutFor } from '@/features/shell/navigation';
-import { useAmountsHidden } from '@/features/privacy/amount-visibility';
-import { formatBookingDay, formatBookingMonth, formatDate } from '@/format/date';
+import { formatDate, formatShortDate } from '@/format/date';
 import { useLocalDay } from '@/hooks/use-local-day';
 import { useTheme } from '@/hooks/use-theme';
 
-import {
-  groupedTransactions,
-  presentTransaction,
-  reversalOf,
-  transactionDirection,
-  type RowContext,
-  type Transaction,
-} from './model';
+import { presentTransaction, reversalOf, type RowContext, type Transaction } from './model';
 import { transactionElementId } from './row-focus';
 import { TransactionResults as PhoneResults } from './transaction-results.native';
 import { focusAdjacentTransaction, revealFocusedRow } from './transaction-keyboard.web';
@@ -36,18 +28,46 @@ export type TransactionResultsProps = {
   onEndReached?: () => void;
 };
 
+/** Below this width the four columns of W06 no longer fit: category names would break in a word. */
+const TABLE_MIN_WIDTH = 560;
+
 /**
- * ADR 0007 Option B: a real semantic table on web (W06), not a div-based imitation. At phone
- * width the web build shows the M25 list, like the native app, so four columns never squeeze.
+ * ADR 0007 Option B: a real semantic table on web (W06), not a div-based imitation. Where its
+ * columns do not fit (a phone, or the room an open transaction leaves) it is the M25 list.
  */
 export function TransactionResults(props: TransactionResultsProps) {
-  const { width } = useWindowDimensions();
-  return layoutFor(width) === 'phone' ? (
-    // Web pages with "Load more" only. Inside the page's scroll view this list is never
-    // height-bound, so every row counts as viewable and infinite scroll would load all pages.
-    <PhoneResults {...props} onEndReached={undefined} />
-  ) : (
-    <TransactionTable {...props} />
+  const { width: windowWidth } = useWindowDimensions();
+  const [width, setWidth] = useState<number>();
+  const list =
+    layoutFor(windowWidth) === 'phone' || (width !== undefined && width < TABLE_MIN_WIDTH);
+  const focusedRow = useRef<string | null>(null);
+  // The list and the table have different elements for a row: keep the focus on the same row.
+  useLayoutEffect(() => {
+    const id = focusedRow.current;
+    focusedRow.current = null;
+    if (id) document.getElementById(id)?.focus();
+  }, [list]);
+  if (props.transactions.length === 0) return null;
+  return (
+    <View
+      onLayout={(event) => {
+        const next = event.nativeEvent.layout.width;
+        const id = document.activeElement?.id;
+        focusedRow.current = id?.startsWith(transactionElementId('')) ? id : null;
+        setWidth(next);
+      }}
+    >
+      {list ? (
+        // Web pages with "Load more" only. Inside the page's scroll view this list is never
+        // height-bound, so every row counts as viewable and infinite scroll would load all pages.
+        // The first day heading brings its own room above.
+        <View style={{ marginTop: props.byDate ? -Spacing.three : 0 }}>
+          <PhoneResults {...props} onEndReached={undefined} />
+        </View>
+      ) : (
+        <TransactionTable {...props} />
+      )}
+    </View>
   );
 }
 
@@ -62,15 +82,24 @@ function TransactionTable({
 }: TransactionResultsProps) {
   const intl = useIntl();
   const theme = useTheme();
-  // Memoised rows re-render when the day changes, so their relative day labels stay current.
   const today = useLocalDay();
-  const headerStyle = {
-    padding: '8px',
-    color: theme.textSecondary,
-    fontSize: 12,
-    fontWeight: 600,
-    borderBottom: `1px solid ${theme.borderDefault}`,
-  };
+  const header = (id: string, style?: CSSProperties) => (
+    <th
+      scope="col"
+      style={{
+        padding: '10px 8px',
+        textAlign: 'left',
+        color: theme.textSecondary,
+        background: theme.bgSubtle,
+        fontSize: 12,
+        lineHeight: '16px',
+        fontWeight: 500,
+        ...style,
+      }}
+    >
+      {intl.formatMessage({ id })}
+    </th>
+  );
   // W06: the web category cell shows "{parent} › {name}".
   const webContext = { ...context, includeParent: true };
   // Stable handlers, so appending a page re-renders only the new rows (memoised TableRow).
@@ -82,7 +111,15 @@ function TransactionTable({
   const [categoryRow] = useState(() => (row: Transaction) => handlers.current.onCategory(row));
   const [actionRow] = useState(() => (row: Transaction) => handlers.current.onActions?.(row));
   return (
-    <div style={{ width: '100%', overflowX: 'auto' }}>
+    <div
+      style={{
+        overflowX: 'auto',
+        containerType: 'inline-size',
+        background: theme.bgSurface,
+        border: `1px solid ${theme.borderDefault}`,
+        borderRadius: Radii.card,
+      }}
+    >
       <table
         style={{
           width: '100%',
@@ -97,46 +134,32 @@ function TransactionTable({
       >
         <thead>
           <tr>
-            <th scope="col" style={{ ...headerStyle, textAlign: 'left' }}>
-              {intl.formatMessage({ id: 'account.date' })}
-            </th>
-            <th scope="col" style={{ ...headerStyle, textAlign: 'left' }}>
-              {intl.formatMessage({ id: 'account.description' })}
-            </th>
-            <th scope="col" style={{ ...headerStyle, textAlign: 'left' }}>
-              {intl.formatMessage({ id: 'account.category' })}
-            </th>
-            <th scope="col" style={{ ...headerStyle, textAlign: 'right' }}>
-              {intl.formatMessage({ id: 'account.amount' })}
-            </th>
+            {header('account.date', { paddingLeft: 20 })}
+            {header('account.description')}
+            {header('account.category')}
+            {header('account.amount', { textAlign: 'right' })}
+            {onActions ? (
+              <th scope="col" style={{ width: 44, background: theme.bgSubtle }}>
+                <span style={visuallyHidden}>
+                  {intl.formatMessage({ id: 'account.actionsColumn' })}
+                </span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
-          {groupedTransactions(transactions, byDate).map(({ month, rows }) => (
-            <Fragment key={month ?? 'amount'}>
-              {month ? (
-                <tr data-transaction-month>
-                  <td colSpan={4} style={headerStyle}>
-                    <span role="heading" aria-level={3}>
-                      {formatBookingMonth(month, intl.locale)}
-                    </span>
-                  </td>
-                </tr>
-              ) : null}
-              {rows.map((transaction) => (
-                <TableRow
-                  key={transaction.id}
-                  transaction={transaction}
-                  context={webContext}
-                  selected={selectedTransactionId === transaction.id}
-                  byDate={byDate}
-                  today={today}
-                  onOpen={onOpen ? openRow : undefined}
-                  onCategory={categoryRow}
-                  onActions={onActions ? actionRow : undefined}
-                />
-              ))}
-            </Fragment>
+          {transactions.map((transaction) => (
+            <TableRow
+              key={transaction.id}
+              transaction={transaction}
+              context={webContext}
+              selected={selectedTransactionId === transaction.id}
+              byDate={byDate}
+              today={today}
+              onOpen={onOpen ? openRow : undefined}
+              onCategory={categoryRow}
+              onActions={onActions ? actionRow : undefined}
+            />
           ))}
         </tbody>
       </table>
@@ -149,7 +172,7 @@ type TableRowProps = {
   context: RowContext;
   selected: boolean;
   byDate: boolean;
-  /** Local day (YYYY-MM-DD); a new day re-renders the row so "Today" moves on. */
+  /** Local day (YYYY-MM-DD); a new year adds the year to older dates. */
   today: string;
   onOpen?: (id: string) => void;
   onCategory: (transaction: Transaction) => void;
@@ -184,36 +207,35 @@ const TableRow = memo(function TableRow({
   context,
   selected,
   byDate,
+  today,
   onOpen,
   onCategory,
   onActions,
 }: TableRowProps) {
   const intl = useIntl();
   const theme = useTheme();
-  const hidden = useAmountsHidden();
-  const cellStyle = {
-    padding: '12px 8px',
-    verticalAlign: 'top',
-    overflowWrap: 'anywhere' as const,
-    borderBottom: `1px solid ${theme.borderDefault}`,
-  };
   const view = presentTransaction(transaction, context, intl);
-  const categoryColor = view.uncategorized ? theme.statusWarning : theme.brandLink;
-  const direction = hidden ? null : transactionDirection(transaction.amount);
+  const cell: CSSProperties = {
+    padding: '6px 8px',
+    borderTop: `1px solid ${theme.borderDefault}`,
+  };
+  const small: CSSProperties = { fontSize: 12, lineHeight: '16px', color: theme.textSecondary };
+  const date = formatDate(transaction.bookingDate, intl.locale);
   return (
     <tr className="account-transaction-row" onFocus={revealFocusedRow}>
-      <td style={cellStyle}>
-        <span aria-hidden="true">{formatBookingDay(transaction.bookingDate, intl, byDate)}</span>
-        <span style={visuallyHidden}>{formatDate(transaction.bookingDate, intl.locale)}</span>
-        {direction ? (
-          <>
-            {' '}
-            <InlineIcon name={direction.icon} color={theme.textSecondary} />
-            <span style={visuallyHidden}> {intl.formatMessage({ id: direction.messageId })}</span>
-          </>
-        ) : null}
+      <td
+        style={{
+          ...cell,
+          paddingLeft: 20,
+          whiteSpace: 'nowrap',
+          // A bar, not a fill: a fill would hide a category badge of the same colour.
+          boxShadow: selected ? `inset 3px 0 0 ${theme.brandPrimary}` : undefined,
+        }}
+      >
+        {byDate ? formatShortDate(transaction.bookingDate, today, intl.locale) : date}
       </td>
-      <td style={cellStyle}>
+      {/* Takes the room the other columns leave; long texts are cut, S4 has them in full. */}
+      <td style={{ ...cell, width: '100%', maxWidth: 0 }}>
         <button
           type="button"
           id={transactionElementId(transaction.id)}
@@ -224,6 +246,7 @@ const TableRow = memo(function TableRow({
             color: 'inherit',
             textAlign: 'left',
             cursor: onOpen ? 'pointer' : 'default',
+            width: '100%',
             minHeight: 44,
             font: 'inherit',
             padding: 0,
@@ -240,25 +263,11 @@ const TableRow = memo(function TableRow({
               : undefined
           }
         >
-          {view.title}
+          <span style={{ ...oneLine, fontWeight: 500 }}>{view.title}</span>
+          <span style={{ ...oneLine, ...small }}>{view.subtitle}</span>
         </button>
-        {view.purpose ? (
-          <div
-            style={{
-              color: theme.textSecondary,
-              display: '-webkit-box',
-              WebkitBoxOrient: 'vertical',
-              WebkitLineClamp: 2,
-              overflow: 'hidden',
-              whiteSpace: 'pre-line',
-            }}
-          >
-            {view.purpose}
-          </div>
-        ) : null}
-        <div style={{ color: theme.textSecondary }}>{view.typeLabel}</div>
         {view.voided ? (
-          <div style={{ color: theme.statusWarning }}>
+          <div style={{ ...small, color: theme.statusWarning }}>
             {intl.formatMessage({ id: 'account.voided' })}
             <span style={visuallyHidden}>
               {` (${intl.formatMessage({ id: 'account.voidedA11y' })})`}
@@ -266,30 +275,32 @@ const TableRow = memo(function TableRow({
           </div>
         ) : null}
         {view.lifecycle.map((note) => (
-          <div key={note} style={{ color: theme.textSecondary }}>
+          <div key={note} style={small}>
             {note}
           </div>
         ))}
         {view.warnings.map((warning) => (
-          <div key={warning} style={{ color: theme.statusWarning }}>
+          <div key={warning} style={{ ...small, color: theme.statusWarning }}>
             <InlineIcon name="alert" color={theme.statusWarning} /> {warning}
           </div>
         ))}
       </td>
-      <td style={cellStyle}>
-        {view.categoryLabel ? (
-          view.canCategorize ? (
+      <td style={cell}>
+        {/* On one line where there is room: the share of the table's width a name may take. */}
+        <div style={{ width: 'max-content', maxWidth: '28cqw' }}>
+          {view.categoryLabel && view.canCategorize ? (
             <button
               type="button"
               style={{
                 minHeight: 44,
-                padding: '4px 10px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: 0,
+                border: 0,
                 font: 'inherit',
                 cursor: 'pointer',
-                color: view.uncategorized ? theme.statusWarning : theme.brandLink,
                 background: 'transparent',
-                border: '1px solid currentColor',
-                borderRadius: 8,
               }}
               onClick={() => onCategory(transaction)}
               aria-label={intl.formatMessage(
@@ -297,39 +308,44 @@ const TableRow = memo(function TableRow({
                 { category: view.categoryLabel },
               )}
             >
-              {view.uncategorized ? <InlineIcon name="alert" color={categoryColor} /> : null}{' '}
-              {view.categoryLabel} <InlineIcon name="chevron-down" color={categoryColor} />
+              <View>
+                <Badge label={view.categoryLabel} tone={view.categoryTone} />
+              </View>
+              <Icon name="chevron-down" size={14} color={theme.textSecondary} />
             </button>
-          ) : (
-            <span
-              style={{
-                color: view.uncategorized ? theme.statusWarning : theme.brandLink,
-              }}
-            >
-              {view.uncategorized ? <InlineIcon name="alert" color={categoryColor} /> : null}{' '}
-              {view.categoryLabel}
-            </span>
-          )
-        ) : null}
+          ) : view.categoryLabel ? (
+            <Badge label={view.categoryLabel} tone={view.categoryTone} />
+          ) : null}
+        </div>
       </td>
-      <td style={{ ...cellStyle, textAlign: 'right' }}>
-        <span
-          style={{
-            textDecoration: view.voided ? 'line-through' : undefined,
-            whiteSpace: 'normal',
-          }}
-        >
-          <Amount value={transaction.amount} currency={transaction.currency} signRole="change" />
-        </span>
+      <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
+        <Amount
+          value={transaction.amount}
+          currency={transaction.currency}
+          signRole="change"
+          tone={view.voided ? 'neutral' : 'income'}
+          style={[
+            TypeScale.numberMedium,
+            view.excluded && { color: theme.textSecondary },
+            view.voided && { textDecorationLine: 'line-through' },
+          ]}
+        />
         {view.converted ? (
-          <div style={{ color: theme.textSecondary }}>
-            <Amount value={view.converted.value} currency={view.converted.currency} approx />
+          <div style={small}>
+            <Amount
+              value={view.converted.value}
+              currency={view.converted.currency}
+              approx
+              style={{ ...TypeScale.caption, color: theme.textSecondary }}
+            />
             {view.converted.estimated
               ? ` · ${intl.formatMessage({ id: 'account.estimated' })}`
               : ''}
           </div>
         ) : null}
-        {onActions ? (
+      </td>
+      {onActions ? (
+        <td style={{ ...cell, padding: 0 }}>
           <button
             className="account-transaction-actions"
             type="button"
@@ -340,9 +356,7 @@ const TableRow = memo(function TableRow({
               minWidth: 44,
               border: 0,
               background: 'transparent',
-              color: theme.brandLink,
               cursor: 'pointer',
-              font: 'inherit',
             }}
             onClick={(event) => {
               event.currentTarget.focus();
@@ -351,11 +365,18 @@ const TableRow = memo(function TableRow({
           >
             <InlineIcon name="more" size={20} color={theme.textSecondary} />
           </button>
-        ) : null}
-      </td>
+        </td>
+      ) : null}
     </tr>
   );
 }, sameRow);
+
+const oneLine: CSSProperties = {
+  display: 'block',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
 
 /** An icon within a line of DOM text. */
 function InlineIcon({ name, color, size = 16 }: { name: IconName; color: string; size?: number }) {

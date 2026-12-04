@@ -44,7 +44,7 @@ export function EmptyState({
     <View style={{ padding: Spacing.four, gap: Spacing.two, alignItems: 'center' }}>
       <Text
         accessibilityRole="header"
-        style={{ ...TypeScale.headingMedium, color: theme.textPrimary }}
+        style={{ ...TypeScale.headingMedium, color: theme.textPrimary, textAlign: 'center' }}
       >
         {title ?? intl.formatMessage({ id: 'ui.empty' })}
       </Text>

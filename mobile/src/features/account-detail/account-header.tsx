@@ -25,7 +25,7 @@ type HeaderProps = {
   onExplainValue: () => void;
 };
 
-/** S3 header card: value, conversion, status, as-of line and reconciliation (rows 3–8). */
+/** S3 header card: value, conversion, status and as-of line (rows 3–7). */
 export function AccountHeaderCard({
   summary,
   value,
@@ -38,7 +38,7 @@ export function AccountHeaderCard({
   return (
     <View
       style={{
-        padding: Spacing.three,
+        padding: 20,
         backgroundColor: theme.bgSurface,
         borderRadius: Radii.card,
         borderWidth: 1,
@@ -99,8 +99,35 @@ export function AccountHeaderCard({
       ) : (
         valueFeedback
       )}
-      <ReconciliationText summary={summary} />
     </View>
+  );
+}
+
+/** M25: the reconciliation below the value card, as a banner where it needs attention or passed. */
+export function ReconciliationBanner({ summary }: { summary: AccountSummary }) {
+  const intl = useIntl();
+  const theme = useTheme();
+  const line = reconciliationLine(summary.reconciliation);
+  if (!line) return null;
+  if (line.tone === 'neutral') return <ReconciliationText summary={summary} />;
+  return (
+    <Banner tone={line.tone}>
+      {line.tone === 'success' ? (
+        <View testID="account-reconciliation">
+          <Text style={{ ...TypeScale.labelMedium, color: theme.statusGain }}>
+            {intl.formatMessage({ id: 'account.reconciled.title' })}
+          </Text>
+          <Text style={{ ...TypeScale.caption, color: theme.textPrimary }}>
+            {intl.formatMessage(
+              { id: 'account.reconciled.detail' },
+              { date: line.date ? formatDate(line.date, intl.locale) : '–' },
+            )}
+          </Text>
+        </View>
+      ) : (
+        <ReconciliationText summary={summary} icon={false} />
+      )}
+    </Banner>
   );
 }
 

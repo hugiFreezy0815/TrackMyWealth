@@ -354,7 +354,7 @@ it('opens a loan activity row through the URL on the desktop repayment link rout
 it('loads the recent repayments again after access to the full history was denied', async () => {
   await renderRoute(loanPath, 'ios', 390);
   expect(await screen.findByRole('button', { name: 'See all' })).toBeTruthy();
-  expect(await screen.findByText('4 Oct 2026')).toBeTruthy();
+  expect(await screen.findByText(/^4 Oct/)).toBeTruthy();
   expect(screen.queryByLabelText(/^Interest paid in \d{4}: not available$/)).toBeNull();
 
   accessRevoked = true;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import {
   Amount,
@@ -11,7 +11,7 @@ import {
   LoadingSkeleton,
   RefreshingIndicator,
 } from '@/components/shared';
-import { Spacing } from '@/constants/theme';
+import { TypeScale } from '@/constants/theme';
 import { formatDate, localDay } from '@/format/date';
 import { isPlainDecimal } from '@/format/decimal-parts';
 import { isAccessFailure } from '@/features/account-detail/access';
@@ -20,11 +20,12 @@ import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { chartPoints, ValueLine } from '@/features/value-history/value-chart';
 import { useTheme } from '@/hooks/use-theme';
 
-import { LiabilityPanel } from './panel';
+import { LiabilityPanel, PanelRow } from './panel';
 import { type ScheduleEntry, useLoanSchedule } from './queries';
 
 export function LoanSchedulePanel({ accountId }: { accountId: string }) {
   const intl = useIntl();
+  const theme = useTheme();
   const loaded = useLoanSchedule(accountId);
   const schedule = loaded.query;
   const pages = isAccessFailure(schedule.error) ? undefined : loaded.pages;
@@ -59,19 +60,14 @@ export function LoanSchedulePanel({ accountId }: { accountId: string }) {
       {complete && !entries.length ? <InfoText>{msg(intl, 'loan.noSchedule')}</InfoText> : null}
       {next ? (
         <>
-          <View
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              gap: Spacing.two,
-            }}
-          >
-            <InfoText>{date(next.dueDate)}</InfoText>
+          <PanelRow>
+            <Text style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}>
+              {date(next.dueDate)}
+            </Text>
             {/* The payment total is the entry's amount as sent, never principal + interest. */}
-            <Amount value={next.amount} currency={next.currency} />
-          </View>
-          <InfoText>
+            <Amount value={next.amount} currency={next.currency} style={TypeScale.headingSmall} />
+          </PanelRow>
+          <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>
             {intl.formatMessage(
               { id: 'loan.split' },
               {
@@ -87,17 +83,15 @@ export function LoanSchedulePanel({ accountId }: { accountId: string }) {
                 ),
               },
             )}
-          </InfoText>
-          <InfoText>
-            {intl.formatMessage(
-              { id: 'loan.remainingAfter' },
-              {
-                amount: (
-                  <Amount key="remaining" value={next.remainingBalance} currency={next.currency} />
-                ),
-              },
-            )}
-          </InfoText>
+          </Text>
+          <PanelRow>
+            <InfoText>{msg(intl, 'loan.remainingAfter')}</InfoText>
+            <Amount
+              value={next.remainingBalance}
+              currency={next.currency}
+              style={TypeScale.numberMedium}
+            />
+          </PanelRow>
         </>
       ) : null}
       {entries.length ? (
@@ -105,7 +99,7 @@ export function LoanSchedulePanel({ accountId }: { accountId: string }) {
       ) : null}
       {pages && !complete ? <InfoText>{msg(intl, 'loan.schedulePartial')}</InfoText> : null}
       {usableEnd ? (
-        <InfoText>
+        <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
           {paidOff
             ? msg(intl, 'loan.paidOffOn', { date: date(last.dueDate) })
             : intl.formatMessage(
@@ -121,7 +115,7 @@ export function LoanSchedulePanel({ accountId }: { accountId: string }) {
                   ),
                 },
               )}
-        </InfoText>
+        </Text>
       ) : null}
     </LiabilityPanel>
   );
@@ -167,18 +161,19 @@ function ScheduleChart({
   const currency = entries[0].currency;
   const from = formatDate(first.date, intl.locale);
   const to = formatDate(last.date, intl.locale);
-  const amountLabel = (value: string) => amountTexts(intl, { value, currency }).label;
-  const summary = hidden
-    ? msg(intl, 'loan.chartHidden')
-    : coordinates.length === 1
-      ? msg(intl, 'loan.chartPointSummary', { date: from, amount: amountLabel(first.value) })
-      : msg(intl, 'loan.chartSummary', {
-          from,
-          to,
-          start: amountLabel(first.value),
-          end: amountLabel(last.value),
-          trend: balanceTrend(first.value, last.value),
-        });
+  const summarize = (amountText: (value: string) => string) =>
+    hidden
+      ? msg(intl, 'loan.chartHidden')
+      : coordinates.length === 1
+        ? msg(intl, 'loan.chartPointSummary', { date: from, amount: amountText(first.value) })
+        : msg(intl, 'loan.chartSummary', {
+            from,
+            to,
+            start: amountText(first.value),
+            end: amountText(last.value),
+            trend: balanceTrend(first.value, last.value),
+          });
+  const summary = summarize((value) => amountTexts(intl, { value, currency }).label);
   const chartLabel = complete ? summary : msg(intl, 'loan.chartPartial', { summary });
 
   return (
@@ -199,8 +194,10 @@ function ScheduleChart({
             <InfoText>{summary}</InfoText>
           ) : (
             <>
-              <InfoText>{msg(intl, 'loan.chartTitle')}</InfoText>
               <ValueLine coordinates={coordinates} color={theme.statusLoss} markEnd={paidOff} />
+              <InfoText small>
+                {summarize((value) => amountTexts(intl, { value, currency }).display)}
+              </InfoText>
             </>
           )}
         </View>

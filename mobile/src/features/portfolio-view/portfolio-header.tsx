@@ -20,10 +20,10 @@ import { DataNotice } from '@/features/value-history/data-notice';
 import { HistoryChange, HistoryChip, HistoryRange } from '@/features/value-history/history-panel';
 import type { ValueHistory } from '@/features/value-history/value-chart';
 import { MainAmount } from '@/components/shared/main-amount';
+import { formatShortDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 import { countryName } from '@/i18n/iso';
 
-import { shortDate } from './account-parts';
 import { typeMessageKey, type PortfolioListItem, type PortfolioView } from './model';
 
 /**
@@ -135,7 +135,7 @@ function ConvertedTotal({
             <Text style={caption}>
               {msg(intl, 'portfolio.fx.rateTo', {
                 to: data.workspaceCurrency,
-                date: shortDate(view.conversionRateDate, view.asOf, intl.locale),
+                date: formatShortDate(view.conversionRateDate, view.asOf, intl.locale),
               })}
             </Text>
             {marker ? (
