@@ -132,7 +132,11 @@ export function PortfolioAccountRow({
                 .join(', ')
         }
         aria-describedby={web ? descriptionId : undefined}
-        onPress={() => onAccount(account.accountId)}
+        onPress={() =>
+          account.positionsCount != null
+            ? onAccount(account.accountId, 'positions')
+            : onAccount(account.accountId)
+        }
         style={{
           minHeight: 56,
           paddingVertical: Spacing.compact,

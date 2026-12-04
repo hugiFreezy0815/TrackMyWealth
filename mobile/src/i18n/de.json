@@ -951,5 +951,11 @@
   "import.card.choosePortfolio": "Zu welchem Portfolio gehört das Konto?",
   "import.card.addPortfolio": "Portfolio hinzufügen",
   "import.card.changeTitle": "In ein anderes Konto importieren",
-  "import.card.changeHint": "Diese Vorschau wird verworfen und die Datei für das gewählte Konto neu gelesen."
+  "import.card.changeHint": "Diese Vorschau wird verworfen und die Datei für das gewählte Konto neu gelesen.",
+  "depot.cash": "Bargeld",
+  "depot.cashInDepot": "Bargeld im Depot",
+  "depot.filter": "Positionen filtern",
+  "depot.filter.empty": "Keine Position passt.",
+  "depot.recentActivity": "Letzte Buchungen",
+  "depot.allActivity": "Alle Buchungen"
 }

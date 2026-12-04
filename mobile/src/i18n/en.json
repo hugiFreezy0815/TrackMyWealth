@@ -951,5 +951,11 @@
   "import.card.choosePortfolio": "Which portfolio does the account belong to?",
   "import.card.addPortfolio": "Add portfolio",
   "import.card.changeTitle": "Import into another account",
-  "import.card.changeHint": "This preview is discarded and the file is read again for the account you choose."
+  "import.card.changeHint": "This preview is discarded and the file is read again for the account you choose.",
+  "depot.cash": "Cash",
+  "depot.cashInDepot": "Cash in depot",
+  "depot.filter": "Filter positions",
+  "depot.filter.empty": "No position matches.",
+  "depot.recentActivity": "Recent activity",
+  "depot.allActivity": "All activity"
 }

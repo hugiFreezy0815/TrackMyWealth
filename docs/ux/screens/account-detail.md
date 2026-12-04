@@ -52,6 +52,19 @@ The header shows "Market value". Below it are the tabs **Positions** (delivered 
 list as in S2's `PositionRow`) and **Activity** (the transaction list of this spec). The
 "Performance" tab is not shown (EPIC 16).
 
+### Depot on the desktop web (W03, 31:441, #752)
+
+- Header: links to the Overview and the portfolio instead of the back arrow, "Import statement", ⋯ and the eye.
+- Value card: market value, unrealised gain, cash in the depot, and the reconciliation as one banner.
+- Tabs **Positions** and **Activity**. "Filter positions" searches name and ISIN.
+- Table: Position | Units | Price | Value | Cost basis | Unrealised gain, then one row per cash
+  currency. Below 1280 px the price moves into the Position cell.
+- "Recent activity": the three newest bookings. "All activity" opens the Activity tab.
+
+The cash comes from the statement the positions come from: `GET /accounts/{accountId}/snapshots`, the
+snapshot with holdings whose `snapshotDate` is the positions' `asOf`. Its `balance` is the cash in the
+account currency, `foreignCashBalances` the rest. A statement without cash shows none.
+
 ### Web (W06 layout, scoped to one account)
 
 - Header card across the main column. The transaction list is a table with the columns
@@ -188,7 +201,14 @@ Errors on these actions:
 |---|---|---|
 | M10 is workspace-wide "Cash flow" with an Account line on every row | S3 is one account; no account line | The workspace-wide list (`GET /api/v1/transactions`) is the Cash flow tab, not in these four specs |
 | M10 chips Transfers / Cards | Only All / Uncategorised | Only `uncategorized` is a filter of the account list |
-| M06 "Invested", "Dividends YTD", "Cash in depot" | Hidden | No source; EPIC 15/16 |
+| M06 "Invested", "Dividends YTD", "Cash in depot" | Hidden | No source; EPIC 15/16. The desktop web shows the cash (W03) |
+| W03 "Invested", TWR, MWR, "Securities total", Performance tab | Hidden | Need #695 |
+| W03 "Dividends YTD" | Hidden | Needs #697 |
+| W03 "Weight" column, allocation card | Hidden | Need #696 |
+| W03 Snapshots tab, "View snapshot" | Hidden | Figma draws no content for them |
+| W03 "Add transaction", scope menu, Search, bell, "Group: none" | Hidden | No stories yet |
+| W03 "Portfolios / Yuh / Depot" | "Overview / Yuh / Securities account" | There is no Portfolios page |
+| W03 amounts without a currency, ticker and exchange | With the currency; ISIN only | Every amount names its currency; the positions API has neither ticker nor exchange |
 | M25r header shows only ⋯ | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
 | W06 bulk checkboxes, "Always categorise …", "Apply to 6 earlier" | Hidden | Bulk and rules are not in sprint 7 |
 

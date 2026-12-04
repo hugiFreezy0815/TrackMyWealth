@@ -296,6 +296,19 @@ export const accountPositionsQuery = (accountId: string, enabled = true) =>
 export const useAccountPositions = (accountId: string, enabled = true) =>
   useQuery(accountPositionsQuery(accountId, enabled));
 
+/** The newest statements of an account, e.g. for the cash in a depot. */
+export const useAccountSnapshots = (accountId: string, enabled = true) =>
+  useQuery({
+    queryKey: queryKeys.accountSnapshots(accountId),
+    queryFn: ({ signal }) =>
+      typedApi.get('/api/v1/accounts/{accountId}/snapshots', {
+        params: { accountId },
+        query: { size: 20, sort: ['snapshotDate,desc'] },
+        signal,
+      }),
+    enabled: !!accountId && enabled,
+  });
+
 /** Every write sends the exact version read from the server. */
 export function useAccountArchiveAction(accountId: string) {
   const client = useQueryClient();

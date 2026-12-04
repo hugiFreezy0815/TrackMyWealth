@@ -13,7 +13,11 @@ was also checked on a 500 px high screen. The Overview check of #745 still passe
 - `phone-m05-vs-app.png`, `web-w02-vs-app.png`: the Figma frame, then the app (EN light, DE dark)
 - `gaps-de-light-320.png`: the narrowest width with missing values
 
-The remaining differences are in `docs/ux/screens/portfolio-view.md`, "Differences from Figma". The
+**Depot page (W03, `depot-web.mjs`, 2026-12-04):** same languages and colour schemes at 390, 1024, 1100,
+1280 and 1440 px, same result. `depot-w03-vs-app.png` shows the frame, then the app.
+
+The remaining differences are in `portfolio-view.md` and `account-detail.md` in `docs/ux/screens/`,
+"Differences from Figma". The
 mock has no logos, so every institution shows initials.
 
 ## Native (release builds, English, `native-api.mjs`)

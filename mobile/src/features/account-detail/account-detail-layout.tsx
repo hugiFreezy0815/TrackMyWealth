@@ -105,6 +105,7 @@ export function AccountDetailLayout({
     <ShellScreen
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       detailWidth={400}
+      wide={desktop && !!summary?.holdsPositions}
       virtualizedNative
       aside={
         selected || hasLiabilityPanels ? (
@@ -142,6 +143,10 @@ export function AccountDetailLayout({
         onTransaction={openActivity}
         onRepaymentTransaction={openRepayment}
         liabilityInAside={desktop}
+        desktop={desktop}
+        onPortfolio={(portfolioId) =>
+          router.push({ pathname: '/overview/[portfolioId]', params: { portfolioId } })
+        }
         selectedTransactionId={selected?.accountId === accountId ? selected.transactionId : null}
         onImport={() =>
           router.push({

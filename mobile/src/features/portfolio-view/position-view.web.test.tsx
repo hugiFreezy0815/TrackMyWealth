@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { renderWithIntl } from '@/i18n/test-utils';
@@ -238,4 +239,59 @@ it('shows "–" in an Investments gain cell that has neither a gain nor a note',
   );
   const gainCell = host('td')[4];
   expect(textOf(gainCell).trim()).toBe('–');
+});
+
+describe('the depot page table (W03)', () => {
+  const renderDepot = () =>
+    renderWithIntl(
+      <PositionView
+        positions={positions}
+        currency="EUR"
+        accountName="DKB Depot"
+        depotPage={{
+          asOf: '2026-09-30',
+          cash: [
+            { currency: 'EUR', amount: '2065.65' },
+            { currency: 'USD', amount: '10.00' },
+          ],
+        }}
+      />,
+    );
+
+  it('adds price and cost columns and one row per cash currency', async () => {
+    await renderDepot();
+    expect(host('th').map(textOf)).toEqual([
+      'Position',
+      'Units',
+      'Price',
+      'Value',
+      'Cost basis',
+      'Unrealised gain',
+    ]);
+    const cash = host('tr').slice(-2).map(textOf);
+    expect(cash[0]).toMatch(/EUR\s2'065\.65/);
+    expect(cash[1]).toMatch(/USD\s10\.00/);
+    for (const row of host('tr').slice(1)) {
+      expect(row.children).toHaveLength(6);
+    }
+  });
+
+  it('moves the price into the Position cell where six columns do not fit', async () => {
+    mockWindow.width = 1100;
+    await renderDepot();
+    expect(host('th').map(textOf)).not.toContain('Price');
+    expect(textOf(host('td')[0])).toContain('Price');
+    expect(host('tr').at(-1)?.children).toHaveLength(5);
+  });
+
+  it('colours a gain amount by its sign, but not while amounts are hidden', async () => {
+    const colorOf = (node: { props: { style?: unknown } }) =>
+      (StyleSheet.flatten(node.props.style as object) as { color: string }).color;
+    await renderDepot();
+    const shown = colorOf(screen.getByText("+EUR 3'073.55"));
+    expect(shown).not.toBe(colorOf(screen.getByText("EUR 2'065.65")));
+    jest.mocked(useAmountsHidden).mockReturnValue(true);
+    await renderDepot();
+    expect(screen.getAllByText('••••').map(colorOf)).not.toContain(shown);
+  });
 });

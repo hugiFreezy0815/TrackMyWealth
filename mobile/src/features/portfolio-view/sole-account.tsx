@@ -127,7 +127,7 @@ function SoleDepot({ account, section, onAccount, onInvestments }: Props) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={open + ', ' + account.name}
-            onPress={() => onAccount(account.accountId)}
+            onPress={() => onAccount(account.accountId, 'positions')}
             style={{
               minHeight: TouchTarget,
               flexDirection: 'row',

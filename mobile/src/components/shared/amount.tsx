@@ -38,7 +38,14 @@ export function amountTexts(
   }
 }
 
-export type AmountProps = AmountValue & Omit<TextProps, 'children'>;
+export type AmountProps = AmountValue &
+  Omit<TextProps, 'children'> & {
+    /**
+     * Colour by the displayed sign, as on `Figure`: a gain green and a loss red, or with `income`
+     * only money in. Neutral while masked.
+     */
+    tone?: 'neutral' | 'gainLoss' | 'income';
+  };
 
 /**
  * The one component that renders money (#488, FR-CLI-005): "Hide amounts" (#487) masks it on
@@ -51,6 +58,7 @@ export function Amount({
   approx,
   valueKnown,
   masked,
+  tone = 'neutral',
   style,
   accessibilityLabel,
   ...textProps
@@ -66,12 +74,18 @@ export function Amount({
     valueKnown,
     masked: hidden,
   });
+  const color =
+    tone !== 'neutral' && display.startsWith('+')
+      ? theme.statusGain
+      : tone === 'gainLoss' && display.startsWith('−')
+        ? theme.statusLoss
+        : theme.textPrimary;
   return (
     <Text
       {...textProps}
       // Masking wins over any caller-provided label: private digits cannot leak.
       accessibilityLabel={hidden ? label : (accessibilityLabel ?? label)}
-      style={[{ color: theme.textPrimary, fontVariant: ['tabular-nums'], flexShrink: 1 }, style]}
+      style={[{ color, fontVariant: ['tabular-nums'], flexShrink: 1 }, style]}
     >
       {display}
     </Text>

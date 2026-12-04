@@ -30,6 +30,8 @@ export type PositionViewProps = {
    * show positions read-only until a position-detail route exists.
    */
   onOpen?: () => void;
+  /** The depot page's table on the desktop web (W03): price, cost and the cash held. */
+  depotPage?: { asOf: string | null; cash: readonly { currency: string; amount: string }[] };
   investments?: {
     asOf: string | null;
     showDepotName: boolean;

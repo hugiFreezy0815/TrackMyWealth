@@ -71,6 +71,13 @@ import {
 } from './account-dialogs';
 import { AccountHeaderCard, ArchivedBanner } from './account-header';
 import {
+  DepotPositionsTable,
+  DepotRecentActivity,
+  DepotTabs,
+  DepotValueCard,
+  useDepotCash,
+} from './depot-page';
+import {
   accountTypeLabel,
   accountValuation,
   valueBasisExplanation,
@@ -97,6 +104,9 @@ export type AccountDetailProps = {
   onTransaction?: (id: string) => void;
   onRepaymentTransaction?: OpenRepaymentTransaction;
   liabilityInAside?: boolean;
+  /** Desktop web: a depot shows the W03 page. */
+  desktop?: boolean;
+  onPortfolio?: (portfolioId: string) => void;
   /** The selected transaction in a desktop S4 panel, if any. */
   selectedTransactionId?: string | null;
   onImport: () => void;
@@ -144,6 +154,8 @@ export function AccountDetail({
   onTransaction,
   onRepaymentTransaction,
   liabilityInAside = false,
+  desktop = false,
+  onPortfolio,
   selectedTransactionId,
   initialTab = 'activity',
   onImport,
@@ -157,6 +169,7 @@ export function AccountDetail({
   const [uncategorized, setUncategorized] = useState(false);
   const [sort, setSort] = useState<TransactionSort>('bookingDate,desc');
   const [tab, setTab] = useState(initialTab);
+  const [positionFilter, setPositionFilter] = useState('');
   const [actionRowId, setActionRowId] = useState<string | null>(null);
   const deferredRowAction = useRef<(() => void) | null>(null);
   const [categoryTarget, setCategoryTarget] = useState<Transaction | null>(null);
@@ -181,12 +194,14 @@ export function AccountDetail({
   const archived = summary?.status === 'ARCHIVED';
   // PO 2026-11-23: S3 loads the S2 view itself when it is not cached (cold start, deep link).
   const portfolioView = usePortfolioView(summary?.portfolioId ?? '', { enabled: !archived });
-  const maskedIdentifier =
+  const portfolioRow =
     !archived && !isAccessFailure(portfolioView.error)
       ? portfolioView.data?.sections
           .flatMap((section) => section.accounts)
-          .find((row) => row.accountId === accountId)?.maskedIdentifier
-      : null;
+          .find((row) => row.accountId === accountId)
+      : undefined;
+  const maskedIdentifier = portfolioRow?.maskedIdentifier;
+  const depotPage = desktop && !!summary?.holdsPositions;
   const hasLedger = !!summary?.hasTransactions;
   const showingPositions = !!summary?.holdsPositions && tab === 'positions';
   const showingTransactions = hasLedger && !showingPositions;
@@ -206,6 +221,7 @@ export function AccountDetail({
   const count = useUncategorizedCount(accountId, hasLedger);
   const transactions = useAccountTransactions(accountId, uncategorized, sort, hasLedger);
   const positions = useAccountPositions(accountId, !!summary?.holdsPositions);
+  const cash = useDepotCash(accountId, depotPage ? positions.data?.asOf : null);
   const categoryWrite = useChangeTransactionCategory(accountId);
   const archiveWrite = useAccountArchiveAction(accountId);
   const openingDateWrite = useUpdateAccountOpeningDate(accountId);
@@ -540,21 +556,53 @@ export function AccountDetail({
       <ScreenHeader
         title={summary.name}
         titleRef={headingRef}
-        context={intl.formatMessage(
-          { id: maskedIdentifier ? 'account.contextMasked' : 'account.context' },
-          {
-            portfolio: value?.portfolioName ?? '–',
-            type: accountTypeLabel(summary.accountType, intl),
-            identifier: maskedIdentifier ?? '',
-          },
-        )}
-        back={back}
+        context={
+          depotPage
+            ? [accountTypeLabel(summary.accountType, intl), maskedIdentifier]
+                .filter(Boolean)
+                .join(' · ')
+            : intl.formatMessage(
+                { id: maskedIdentifier ? 'account.contextMasked' : 'account.context' },
+                {
+                  portfolio: value?.portfolioName ?? '–',
+                  type: accountTypeLabel(summary.accountType, intl),
+                  identifier: maskedIdentifier ?? '',
+                },
+              )
+        }
+        back={depotPage ? undefined : back}
+        trail={
+          depotPage
+            ? [
+                { label: intl.formatMessage({ id: 'nav.overview' }), onPress: onBack },
+                ...(value && onPortfolio
+                  ? [
+                      {
+                        label: value.portfolioName,
+                        onPress: () => onPortfolio(summary.portfolioId),
+                      },
+                    ]
+                  : []),
+              ]
+            : undefined
+        }
         actions={
-          <IconButton
-            icon="more"
-            label={intl.formatMessage({ id: 'account.actions' })}
-            onPress={() => setDialog('actions')}
-          />
+          <>
+            {depotPage ? (
+              <ActionButton
+                variant="secondary"
+                icon="upload"
+                label={intl.formatMessage({ id: 'import.entry.statement' })}
+                disabled={archived || !online}
+                onPress={onImport}
+              />
+            ) : null}
+            <IconButton
+              icon="more"
+              label={intl.formatMessage({ id: 'account.actions' })}
+              onPress={() => setDialog('actions')}
+            />
+          </>
         }
       />
       {!online ? (
@@ -578,13 +626,25 @@ export function AccountDetail({
       {writeError && dialog !== 'openingDate' ? (
         <ErrorBanner error={writeError} onRetry={() => retryWrite.current?.()} />
       ) : null}
-      <AccountHeaderCard
-        summary={summary}
-        value={value}
-        valuePending={valuePending}
-        valueFeedback={valueFeedback}
-        onExplainValue={() => setDialog('value')}
-      />
+      {depotPage ? (
+        <DepotValueCard
+          summary={summary}
+          value={value}
+          row={portfolioRow}
+          cash={cash}
+          valuePending={valuePending}
+          valueFeedback={valueFeedback}
+          onExplainValue={() => setDialog('value')}
+        />
+      ) : (
+        <AccountHeaderCard
+          summary={summary}
+          value={value}
+          valuePending={valuePending}
+          valueFeedback={valueFeedback}
+          onExplainValue={() => setDialog('value')}
+        />
+      )}
       {summary.openedAt ? (
         <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
           {intl.formatMessage(
@@ -605,7 +665,14 @@ export function AccountDetail({
       {!liabilityInAside ? (
         <LiabilityDetail account={summary} onTransaction={onRepaymentTransaction} />
       ) : null}
-      {summary.holdsPositions ? (
+      {depotPage ? (
+        <DepotTabs
+          selected={tab}
+          onSelect={setTab}
+          filter={positionFilter}
+          onFilter={setPositionFilter}
+        />
+      ) : summary.holdsPositions ? (
         <ChipGroup
           options={[
             { value: 'positions', label: intl.formatMessage({ id: 'account.positions' }) },
@@ -620,6 +687,18 @@ export function AccountDetail({
           <LoadingSkeleton count={3} />
         ) : inlineError(positions.error) ? (
           <ErrorBanner error={positions.error} onRetry={() => void positions.refetch()} />
+        ) : positions.data?.positions.length && depotPage ? (
+          <>
+            <DepotPositionsTable
+              data={positions.data}
+              accountName={summary.name}
+              cash={cash}
+              filter={positionFilter}
+            />
+            {hasLedger ? (
+              <DepotRecentActivity accountId={accountId} onAll={() => setTab('activity')} />
+            ) : null}
+          </>
         ) : positions.data?.positions.length ? (
           <PositionView
             positions={positions.data.positions}

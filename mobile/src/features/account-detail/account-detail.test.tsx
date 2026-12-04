@@ -172,6 +172,7 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     rows: Transaction[];
     holdings?: PositionsResponse;
     portfolioView?: unknown;
+    snapshots?: unknown[];
     schedulePages?: ScheduleEntry[][];
     repayments?: Repayment[];
     yearlyTotals?: components['schemas']['LoanRepaymentYearlyTotalsResponse'];
@@ -201,6 +202,7 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     '/api/v1/accounts/{cardAccountId}/statement': () => state.statement,
     '/api/v1/accounts/{cardAccountId}/statement-config': () => state.statementConfig,
     '/api/v1/accounts/{accountId}/positions': () => state.holdings,
+    '/api/v1/accounts/{accountId}/snapshots': () => collectionPage(state.snapshots ?? []),
     '/api/v1/portfolios/{portfolioId}/view': () => state.portfolioView ?? { sections: [] },
     '/api/v1/accounts/{accountId}/transactions/{transactionId}': ({ params }) =>
       state.rows.find((row) => row.id === params?.transactionId) ?? null,
@@ -208,7 +210,7 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     '/api/v1/categories': () => collectionPage(CATEGORIES),
     '/api/v1/accounts/{accountId}/transactions': ({ query = {} }) => {
       const size = Number(query.size);
-      const number = Number(query.page);
+      const number = Number(query.page ?? 0);
       const matching = query.uncategorized ? state.rows.filter(counted) : state.rows;
       return {
         content: matching.slice(number * size, (number + 1) * size),
@@ -266,6 +268,8 @@ async function renderDetail(
     initialTab?: 'positions' | 'activity';
     staleTime?: number;
     locale?: 'en' | 'de';
+    desktop?: boolean;
+    onPortfolio?: (portfolioId: string) => void;
   } = {},
 ) {
   const client = new QueryClient({
@@ -288,6 +292,8 @@ async function renderDetail(
           onTransaction={onTransaction}
           onRepaymentTransaction={onRepaymentTransaction}
           onImport={jest.fn()}
+          desktop={props.desktop}
+          onPortfolio={props.onPortfolio}
         />
       </IntlProvider>
     </QueryClientProvider>,
@@ -308,6 +314,94 @@ beforeEach(() => {
   api.post.mockReset();
   api.put.mockReset();
   jest.mocked(showToast).mockReset();
+});
+
+describe('depot page on the desktop web (#752, W03)', () => {
+  const depotSnapshot = (overrides: object = {}) => ({
+    id: 's1',
+    snapshotDate: '2026-10-20',
+    balance: '2065.65',
+    currency: 'EUR',
+    holdings: [{ id: 'h1' }],
+    foreignCashBalances: [],
+    ...overrides,
+  });
+  const depot = (...rows: Transaction[]) => {
+    const state = fakeServer(
+      summary({ name: 'Yuh Depot', accountType: 'SECURITIES', holdsPositions: true }),
+      rows,
+      positionSnapshot(holding('1', { isin: 'CH0012005267' }), holding('2')),
+    );
+    state.snapshots = [depotSnapshot()];
+    return state;
+  };
+
+  it('links to the overview and the portfolio instead of a back arrow', async () => {
+    depot(txn(0));
+    const onPortfolio = jest.fn();
+    const { onBack } = await renderDetail({ initialTab: 'positions', desktop: true, onPortfolio });
+    await fireEvent.press(await screen.findByRole('link', { name: 'Main' }));
+    expect(onPortfolio).toHaveBeenCalledWith('p1');
+    expect(screen.queryByRole('button', { name: 'Back to overview' })).toBeNull();
+    await fireEvent.press(screen.getByRole('link', { name: 'Overview' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the cash of the statement the positions come from', async () => {
+    const state = depot(txn(0));
+    state.snapshots = [
+      // A newer balance without holdings is not where the positions come from.
+      depotSnapshot({ id: 's2', snapshotDate: '2026-10-25', balance: '1.00', holdings: [] }),
+      depotSnapshot({ foreignCashBalances: [{ currency: 'USD', amount: '10.00' }] }),
+    ];
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const cash = within(await screen.findByTestId('depot-cash'));
+    expect(cash.getByText("EUR 2'065.65")).toBeTruthy();
+    expect(cash.getByText('USD 10.00')).toBeTruthy();
+  });
+
+  it('shows no cash when the statement has none', async () => {
+    const state = depot(txn(0));
+    state.snapshots = [depotSnapshot({ balance: null })];
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    await screen.findByText('Fund 1');
+    expect(screen.queryByTestId('depot-cash')).toBeNull();
+  });
+
+  it('filters the positions by name or ISIN', async () => {
+    depot(txn(0));
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    await screen.findByText('Fund 2');
+    const filter = screen.getByLabelText('Filter positions');
+    await fireEvent.changeText(filter, 'ch00120');
+    expect(screen.getByText('Fund 1')).toBeTruthy();
+    expect(screen.queryByText('Fund 2')).toBeNull();
+    await fireEvent.changeText(filter, 'nothing');
+    expect(screen.getByText('No position matches.')).toBeTruthy();
+  });
+
+  it('shows the three newest bookings and opens them all', async () => {
+    // Their only text is the heading, so it must not repeat below.
+    depot(txn(0), txn(1), txn(2), txn(3));
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    expect(await screen.findByText('Shop 002')).toBeTruthy();
+    expect(screen.queryByText('Shop 003')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'All activity' }));
+    expect(await screen.findByText('Showing 4 of 4')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Activity', selected: true })).toBeTruthy();
+    expect(screen.queryByLabelText('Filter positions')).toBeNull();
+  });
+
+  it('leaves other accounts and the phone as they are', async () => {
+    depot(txn(0));
+    await renderDetail({ initialTab: 'positions' });
+    expect(await screen.findByRole('button', { name: 'Back to overview' })).toBeTruthy();
+    await screen.findByText('Fund 1');
+    expect(screen.queryByLabelText('Filter positions')).toBeNull();
+    expect(api.get.mock.calls.map(([path]) => path)).not.toContain(
+      '/api/v1/accounts/{accountId}/snapshots',
+    );
+  });
 });
 
 describe('S10 liability detail (#685)', () => {

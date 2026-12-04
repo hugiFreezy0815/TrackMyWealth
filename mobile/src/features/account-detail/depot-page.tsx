@@ -1,0 +1,342 @@
+import type { ReactNode } from 'react';
+import { useIntl } from 'react-intl';
+import { Pressable, Text, TextInput, View } from 'react-native';
+
+import { useAccountSnapshots, useRecentAccountActivity } from '@/api/queries/resources';
+import {
+  Amount,
+  Banner,
+  ErrorBanner,
+  LoadingSkeleton,
+  SectionCard,
+  ValueStatusBadge,
+} from '@/components/shared';
+import { tabKeyProps } from '@/components/shared/tab-key';
+import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
+import { InfoText, msg } from '@/features/overview/overview-text';
+import { HoldingsReturn } from '@/features/portfolio-view/account-parts';
+import type { PortfolioAccount, PositionsResponse } from '@/features/portfolio-view/model';
+import { PositionView } from '@/features/portfolio-view/position-view';
+import { formatDate, formatDayMonth } from '@/format/date';
+import { useTheme } from '@/hooks/use-theme';
+
+import { ReconciliationText } from './account-header';
+import {
+  reconciliationLine,
+  transactionHeading,
+  transactionPurpose,
+  type AccountListItem,
+  type AccountSummary,
+} from './model';
+
+const RECENT_ROWS = 3;
+
+export type DepotCash = { currency: string; amount: string };
+
+/**
+ * The cash in the statement the positions come from, in the account currency first. A depot's
+ * snapshot balance is its cash; without one, the statement says nothing about cash.
+ */
+export function useDepotCash(accountId: string, asOf: string | null | undefined): DepotCash[] {
+  const snapshots = useAccountSnapshots(accountId, asOf != null);
+  const snapshot = snapshots.data?.content.find(
+    ({ snapshotDate, holdings }) => snapshotDate === asOf && holdings.length > 0,
+  );
+  if (!snapshot) return [];
+  return [
+    ...(snapshot.balance != null
+      ? [{ currency: snapshot.currency, amount: snapshot.balance }]
+      : []),
+    ...snapshot.foreignCashBalances,
+  ];
+}
+
+/** W03 value card: market value with its gain, the cash, and the reconciliation as one banner. */
+export function DepotValueCard({
+  summary,
+  value,
+  row,
+  cash,
+  valuePending,
+  valueFeedback,
+  onExplainValue,
+}: {
+  summary: AccountSummary;
+  value: AccountListItem | undefined;
+  /** The depot's row in the Portfolio View, which has its gain. */
+  row: PortfolioAccount | undefined;
+  cash: readonly DepotCash[];
+  valuePending: boolean;
+  valueFeedback: ReactNode;
+  onExplainValue: () => void;
+}) {
+  const intl = useIntl();
+  const theme = useTheme();
+  const reconciliation = reconciliationLine(summary.reconciliation);
+  return (
+    <SectionCard padding={Spacing.four}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.wide }}>
+        <View style={{ gap: Spacing.one, flexShrink: 1 }}>
+          <Text
+            style={{
+              ...TypeScale.overline,
+              color: theme.textSecondary,
+              textTransform: 'uppercase',
+            }}
+          >
+            {msg(intl, 'account.marketValue')}
+          </Text>
+          {value ? (
+            <Pressable
+              testID="account-value"
+              onPress={onExplainValue}
+              accessibilityRole="button"
+              accessibilityHint={msg(intl, 'account.explain')}
+              style={{ minHeight: TouchTarget, justifyContent: 'center', gap: Spacing.one }}
+            >
+              <Amount
+                value={value.balance}
+                currency={value.currency}
+                valueKnown={value.valueKnown}
+                style={TypeScale.displayLarge}
+              />
+              {value.currency !== value.workspaceCurrency &&
+              value.balanceInWorkspaceCurrency !== null ? (
+                <Amount
+                  value={value.balanceInWorkspaceCurrency}
+                  currency={value.workspaceCurrency}
+                  approx
+                  style={{ color: theme.textSecondary }}
+                />
+              ) : null}
+              <ValueStatusBadge
+                status={value.valueStatus}
+                valueSourceDate={value.valueSourceDate}
+                interactive={false}
+              />
+              <InfoText small>
+                {msg(intl, 'account.asOf', { date: formatDate(value.asOf, intl.locale) })}
+              </InfoText>
+            </Pressable>
+          ) : valuePending ? (
+            <LoadingSkeleton count={2} />
+          ) : (
+            valueFeedback
+          )}
+          {row ? <HoldingsReturn account={row} /> : null}
+        </View>
+        {cash.length > 0 ? (
+          <View testID="depot-cash" style={{ gap: Spacing.one }}>
+            <InfoText small>{msg(intl, 'depot.cashInDepot')}</InfoText>
+            {cash.map(({ currency, amount }) => (
+              <Amount
+                key={currency}
+                value={amount}
+                currency={currency}
+                style={TypeScale.headingSmall}
+              />
+            ))}
+          </View>
+        ) : null}
+      </View>
+      {reconciliation ? (
+        reconciliation.tone === 'neutral' ? (
+          <ReconciliationText summary={summary} />
+        ) : (
+          <Banner tone={reconciliation.tone}>
+            <ReconciliationText summary={summary} icon={false} />
+          </Banner>
+        )
+      ) : null}
+    </SectionCard>
+  );
+}
+
+/** W03: underlined tabs, with the positions filter at the end of the row. */
+export function DepotTabs({
+  selected,
+  onSelect,
+  filter,
+  onFilter,
+}: {
+  selected: 'positions' | 'activity';
+  onSelect: (tab: 'positions' | 'activity') => void;
+  filter: string;
+  onFilter: (text: string) => void;
+}) {
+  const intl = useIntl();
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: Spacing.three,
+      }}
+    >
+      <View
+        accessibilityRole="tablist"
+        style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.four }}
+      >
+        {(['positions', 'activity'] as const).map((tab) => (
+          <Pressable
+            key={tab}
+            accessibilityRole="tab"
+            aria-selected={tab === selected}
+            onPress={() => onSelect(tab)}
+            {...tabKeyProps()}
+            style={{
+              minHeight: TouchTarget,
+              justifyContent: 'center',
+              borderTopWidth: 2,
+              borderTopColor: 'transparent',
+              borderBottomWidth: 2,
+              borderBottomColor: tab === selected ? theme.brandPrimary : 'transparent',
+            }}
+          >
+            <Text
+              style={{
+                ...TypeScale.labelMedium,
+                color: tab === selected ? theme.textPrimary : theme.textSecondary,
+              }}
+            >
+              {msg(intl, `account.${tab}`)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {selected === 'positions' ? (
+        <TextInput
+          accessibilityLabel={msg(intl, 'depot.filter')}
+          placeholder={msg(intl, 'depot.filter')}
+          placeholderTextColor={theme.textSecondary}
+          value={filter}
+          onChangeText={onFilter}
+          style={{
+            ...TypeScale.bodyMedium,
+            width: 240,
+            maxWidth: '100%',
+            minHeight: TouchTarget,
+            paddingHorizontal: Spacing.compact,
+            color: theme.textPrimary,
+            backgroundColor: theme.bgSurface,
+            borderWidth: 1,
+            borderColor: theme.borderInteractive,
+            borderRadius: Radii.control,
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** W03: the positions whose name or ISIN matches the filter, and the cash the depot holds. */
+export function DepotPositionsTable({
+  data,
+  accountName,
+  cash,
+  filter,
+}: {
+  data: PositionsResponse;
+  accountName: string;
+  filter: string;
+  cash: readonly DepotCash[];
+}) {
+  const intl = useIntl();
+  const text = filter.trim().toLocaleLowerCase(intl.locale);
+  const shown = data.positions.filter(({ displayName, isin }) =>
+    `${displayName} ${isin ?? ''}`.toLocaleLowerCase(intl.locale).includes(text),
+  );
+  return (
+    <>
+      {shown.length > 0 ? (
+        <PositionView
+          positions={shown}
+          currency={data.currency}
+          accountName={accountName}
+          depotPage={{ asOf: data.asOf, cash: text ? [] : cash }}
+        />
+      ) : (
+        <View role="status">
+          <InfoText>{msg(intl, 'depot.filter.empty')}</InfoText>
+        </View>
+      )}
+    </>
+  );
+}
+
+/** W03: the newest bookings below the positions. */
+export function DepotRecentActivity({
+  accountId,
+  onAll,
+}: {
+  accountId: string;
+  onAll: () => void;
+}) {
+  const intl = useIntl();
+  const theme = useTheme();
+  const activity = useRecentAccountActivity(accountId, true);
+  const rows = activity.data?.content.slice(0, RECENT_ROWS);
+  return (
+    <SectionCard padding={Spacing.four}>
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          columnGap: Spacing.three,
+        }}
+      >
+        <Text
+          accessibilityRole="header"
+          style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}
+        >
+          {msg(intl, 'depot.recentActivity')}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onAll}
+          style={{ minHeight: TouchTarget, justifyContent: 'center' }}
+        >
+          <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
+            {msg(intl, 'depot.allActivity')}
+          </Text>
+        </Pressable>
+      </View>
+      {activity.isPending ? <LoadingSkeleton count={RECENT_ROWS} /> : null}
+      {activity.isError ? (
+        <ErrorBanner error={activity.error} onRetry={() => void activity.refetch()} />
+      ) : null}
+      {rows?.length === 0 ? <InfoText>{msg(intl, 'investments.activity.empty')}</InfoText> : null}
+      {rows?.map((row) => {
+        const heading = transactionHeading(row, intl);
+        const purpose = transactionPurpose(row);
+        return (
+          <View
+            key={row.id}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}
+          >
+            <Text style={{ ...TypeScale.caption, width: 52, color: theme.textSecondary }}>
+              {formatDayMonth(row.bookingDate, intl.locale)}
+            </Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>{heading}</Text>
+              {purpose && purpose !== heading ? (
+                <Text
+                  numberOfLines={1}
+                  style={{ ...TypeScale.caption, color: theme.textSecondary }}
+                >
+                  {purpose}
+                </Text>
+              ) : null}
+            </View>
+            <Amount value={row.amount} currency={row.currency} signRole="change" tone="income" />
+          </View>
+        );
+      })}
+    </SectionCard>
+  );
+}

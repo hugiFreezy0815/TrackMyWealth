@@ -118,7 +118,7 @@ Every section is a `SectionCard`:
 The section header already shows the amount, so there is no account row that repeats it:
 
 - **Card:** one line with name, identifier, statement date and due chip. It opens the card's S3.
-- **Depot, crypto:** gain and positions, then "Open depot" ("Open account" for crypto), which opens S3.
+- **Depot, crypto:** gain and positions, then "Open depot" ("Open account" for crypto), which opens S3 on its positions (W03).
 
 The account keeps its row when the section has several accounts, when its currency or value status
 differs from the section's, or when a depot has no positions.
@@ -221,12 +221,10 @@ No last import: "No import yet" + the button.
 | W02 subtitle "… · file import" | Not in the subtitle | The data source card shows it |
 | "IE00B4L5Y983 · XETRA" | ISIN only | The API has no exchange |
 | Gain without a currency | With its currency | It may differ from the depot's (#527) |
-| Gain amount in green or red | Only the percentage is coloured | Same as Investments |
 | No link to Investments | "View investments" stays | Planned update U1 |
 | No chevrons on the web rows | Chevrons | Rows look the same on every platform |
 | Icons for three sections only | One for every section | Same icon set (`14:5`) |
 | Bell and Search (W02) | Hidden | No stories yet (PO 2026-12-02) |
-| W03 is a page of its own | Table style only; the depot opens S3 | Depot page: see [Investments](investments.md) |
 | "1 EUR = 0.9362 CHF · 20 Oct" | Rate and valuation date shown when resolvable, marked when carried forward or stale (#482) | Accounts in a third currency use their own rate |
 
 ## Acceptance checks for the UI story

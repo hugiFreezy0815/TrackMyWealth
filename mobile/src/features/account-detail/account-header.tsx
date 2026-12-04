@@ -104,20 +104,28 @@ export function AccountHeaderCard({
   );
 }
 
-function ReconciliationText({ summary }: { summary: AccountSummary }) {
+export function ReconciliationText({
+  summary,
+  icon = true,
+}: {
+  summary: AccountSummary;
+  /** False inside a banner, which has its own icon. */
+  icon?: boolean;
+}) {
   const intl = useIntl();
   const theme = useTheme();
   const line = reconciliationLine(summary.reconciliation);
   if (!line) return null;
-  const color =
-    line.tone === 'success'
+  const color = !icon
+    ? theme.textPrimary
+    : line.tone === 'success'
       ? theme.statusGain
       : line.tone === 'warning'
         ? theme.statusWarning
         : theme.textSecondary;
   return (
     <View style={{ flexDirection: 'row', gap: Spacing.one }}>
-      {line.icon ? <Icon name={line.icon} color={color} /> : null}
+      {icon && line.icon ? <Icon name={line.icon} color={color} /> : null}
       <Text testID="account-reconciliation" style={{ color, flexShrink: 1 }}>
         {intl.formatMessage(
           { id: line.messageId },

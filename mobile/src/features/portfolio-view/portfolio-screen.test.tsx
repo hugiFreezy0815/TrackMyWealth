@@ -816,7 +816,7 @@ describe('S2 depot positions (#478)', () => {
     expect(onAccount.mock.calls).toEqual([
       ['depot', 'positions'],
       ['depot', 'positions'],
-      ['depot'],
+      ['depot', 'positions'],
     ]);
   });
 
