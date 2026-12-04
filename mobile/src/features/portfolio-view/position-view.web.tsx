@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
@@ -29,8 +29,13 @@ const SR_ONLY: CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-/** W03: below this window width the price moves into the Position cell. */
-const PRICE_COLUMN_MIN_WIDTH = 1280;
+/**
+ * W03: the widths the depot page's table needs, measured, because an open transaction takes 400 px
+ * beside it. Below the first the price moves into the Position cell, below the second the positions
+ * are a list.
+ */
+const PRICE_COLUMN_MIN_WIDTH = 950;
+const DEPOT_TABLE_MIN_WIDTH = 680;
 
 function PositionCell({
   position,
@@ -38,6 +43,7 @@ function PositionCell({
   onOpen,
   depotName,
   asOf,
+  investments,
   logo,
   price,
 }: {
@@ -46,6 +52,7 @@ function PositionCell({
   onOpen?: () => void;
   depotName?: string;
   asOf?: string | null;
+  investments: boolean;
   logo: boolean;
   price: boolean;
 }) {
@@ -53,7 +60,7 @@ function PositionCell({
   const intl = useIntl();
   // The Portfolio View's table links to the account and has no price (W02).
   const summary = onOpen != null;
-  const label = usePositionLabel(position, currency, asOf, depotName, !summary);
+  const label = usePositionLabel(position, currency, asOf, depotName, !summary, investments);
   const content = (
     <>
       <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
@@ -124,13 +131,29 @@ function PositionCell({
  * gain (amount + %). The depot page (W03) adds price, cost and the cash held. Narrow viewports fall back to the native list.
  */
 export function PositionView(props: PositionViewProps) {
+  const [width, setWidth] = useState<number>();
+  if (!props.depotPage) return <PositionTable {...props} />;
+  return (
+    <View testID="depot-positions" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width !== undefined && width < DEPOT_TABLE_MIN_WIDTH ? (
+        <PositionList {...props} />
+      ) : (
+        <PositionTable {...props} priceColumn={(width ?? 0) >= PRICE_COLUMN_MIN_WIDTH} />
+      )}
+    </View>
+  );
+}
+
+function PositionTable({
+  priceColumn = false,
+  ...props
+}: PositionViewProps & { priceColumn?: boolean }) {
   const { positions, currency, accountName, onOpen, investments, depotPage } = props;
   const theme = useTheme();
   const intl = useIntl();
   const { width } = useWindowDimensions();
   if (width < POSITION_TABLE_MIN_WIDTH) return <PositionList {...props} />;
   const framed = onOpen != null || depotPage != null;
-  const priceColumn = depotPage != null && width >= PRICE_COLUMN_MIN_WIDTH;
   const line = `1px solid ${theme.borderDefault}`;
   const cell: CSSProperties = {
     padding: `${Spacing.two}px ${Spacing.compact}px`,
@@ -232,6 +255,7 @@ export function PositionView(props: PositionViewProps) {
                 onOpen={onOpen}
                 depotName={investments?.showDepotName ? accountName : undefined}
                 asOf={investments?.asOf ?? depotPage?.asOf}
+                investments={investments != null}
                 logo={framed}
                 price={onOpen == null && !priceColumn}
               />

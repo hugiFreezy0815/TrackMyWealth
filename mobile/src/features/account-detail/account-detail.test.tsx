@@ -202,7 +202,7 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     '/api/v1/accounts/{cardAccountId}/statement': () => state.statement,
     '/api/v1/accounts/{cardAccountId}/statement-config': () => state.statementConfig,
     '/api/v1/accounts/{accountId}/positions': () => state.holdings,
-    '/api/v1/accounts/{accountId}/snapshots': () => collectionPage(state.snapshots ?? []),
+    '/api/v1/accounts/{accountId}/snapshots': ({ query }) => paginate(state.snapshots ?? [], query),
     '/api/v1/portfolios/{portfolioId}/view': () => state.portfolioView ?? { sections: [] },
     '/api/v1/accounts/{accountId}/transactions/{transactionId}': ({ params }) =>
       state.rows.find((row) => row.id === params?.transactionId) ?? null,
@@ -322,6 +322,7 @@ describe('depot page on the desktop web (#752, W03)', () => {
     snapshotDate: '2026-10-20',
     balance: '2065.65',
     currency: 'EUR',
+    createdAt: '2026-10-21T08:00:00Z',
     holdings: [{ id: 'h1' }],
     foreignCashBalances: [],
     ...overrides,
@@ -358,6 +359,78 @@ describe('depot page on the desktop web (#752, W03)', () => {
     const cash = within(await screen.findByTestId('depot-cash'));
     expect(cash.getByText("EUR 2'065.65")).toBeTruthy();
     expect(cash.getByText('USD 10.00')).toBeTruthy();
+  });
+
+  it.each([
+    ['first', ['2026-10-21T08:00:00.5Z', '2026-10-21T08:00:00Z']],
+    ['last', ['2026-10-21T08:00:00Z', '2026-10-21T08:00:00.5Z']],
+  ])('takes the cash of the last created of two same-day statements, listed %s', async (_, at) => {
+    const state = depot(txn(0));
+    state.snapshots = at.map((createdAt, index) =>
+      depotSnapshot({
+        id: `s${index}`,
+        createdAt,
+        balance: createdAt.endsWith('.5Z') ? '20.00' : '10.00',
+      }),
+    );
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const cash = within(await screen.findByTestId('depot-cash'));
+    expect(cash.getByText('EUR 20.00')).toBeTruthy();
+    expect(cash.queryByText('EUR 10.00')).toBeNull();
+  });
+
+  it('finds the statement behind many newer ones without holdings', async () => {
+    const state = depot(txn(0));
+    state.snapshots = [
+      ...Array.from({ length: 45 }, (_, index) =>
+        depotSnapshot({ id: `n${index}`, snapshotDate: '2026-10-25', holdings: [] }),
+      ),
+      depotSnapshot(),
+      ...Array.from({ length: 45 }, (_, index) =>
+        depotSnapshot({ id: `o${index}`, snapshotDate: '2026-09-25' }),
+      ),
+    ];
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const cash = within(await screen.findByTestId('depot-cash'));
+    expect(cash.getByText("EUR 2'065.65")).toBeTruthy();
+    // It stops at the first older statement instead of reading all 91.
+    const reads = api.get.mock.calls.filter(([path]) => String(path).endsWith('/snapshots'));
+    expect(reads).toHaveLength(3);
+  });
+
+  it('says that the cash could not be read, and reads it again', async () => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path) => {
+      if (failing && path.endsWith('/snapshots')) throw new ApiError('failed', 500);
+    };
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const cash = within(await screen.findByTestId('depot-cash'));
+    failing = false;
+    await fireEvent.press(cash.getByRole('button', { name: 'Try again' }));
+    expect(await cash.findByText("EUR 2'065.65")).toBeTruthy();
+    expect(cash.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('reports one failure for the cash and the recent activity, and retries both', async () => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path, { query }) => {
+      if (failing && (path.endsWith('/snapshots') || query?.size === 10)) {
+        throw new ApiError('failed', 500);
+      }
+    };
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    await screen.findByText('Recent activity');
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1),
+    );
+    expect(screen.queryByTestId('depot-cash')).toBeNull();
+    failing = false;
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('depot-cash')).toBeTruthy();
+    expect(await screen.findByText('Shop 000')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('shows no cash when the statement has none', async () => {

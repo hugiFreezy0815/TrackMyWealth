@@ -125,6 +125,8 @@ export function usePositionLabel(
   asOf?: string | null,
   depotName?: string,
   showPrice = true,
+  /** Investments words a missing gain differently (noGainReason). */
+  investments = false,
 ): string {
   const intl = useIntl();
   const hidden = useAmountsHidden();
@@ -135,7 +137,7 @@ export function usePositionLabel(
     masked: hidden,
   }).label;
   const units = figureTexts(intl, { value: position.quantity, kind: 'quantity', masked: hidden });
-  const reason = noGainReason(position, currency, asOf !== undefined);
+  const reason = noGainReason(position, currency, investments);
   const shown = shownGain(position, currency);
   const gain = reason
     ? msg(intl, reason.id, reason.values)
@@ -203,6 +205,7 @@ function PositionRow({
     investments?.asOf,
     depotName,
     !investments && !summary,
+    investments != null,
   );
   const gain = shownGain(position, currency);
   const rowStyle = {

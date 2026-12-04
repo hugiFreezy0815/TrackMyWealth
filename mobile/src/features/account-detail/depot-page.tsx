@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
-import { useAccountSnapshots, useRecentAccountActivity } from '@/api/queries/resources';
+import type { useHoldingsSnapshot, useRecentAccountActivity } from '@/api/queries/resources';
 import {
   Amount,
   Banner,
@@ -37,11 +37,7 @@ export type DepotCash = { currency: string; amount: string };
  * The cash in the statement the positions come from, in the account currency first. A depot's
  * snapshot balance is its cash; without one, the statement says nothing about cash.
  */
-export function useDepotCash(accountId: string, asOf: string | null | undefined): DepotCash[] {
-  const snapshots = useAccountSnapshots(accountId, asOf != null);
-  const snapshot = snapshots.data?.content.find(
-    ({ snapshotDate, holdings }) => snapshotDate === asOf && holdings.length > 0,
-  );
+export function depotCash(snapshot: ReturnType<typeof useHoldingsSnapshot>['data']): DepotCash[] {
   if (!snapshot) return [];
   return [
     ...(snapshot.balance != null
@@ -57,6 +53,8 @@ export function DepotValueCard({
   value,
   row,
   cash,
+  cashError,
+  onRetryCash,
   valuePending,
   valueFeedback,
   onExplainValue,
@@ -66,6 +64,9 @@ export function DepotValueCard({
   /** The depot's row in the Portfolio View, which has its gain. */
   row: PortfolioAccount | undefined;
   cash: readonly DepotCash[];
+  /** Why the cash could not be read; without it, no cash would look like none held. */
+  cashError: unknown;
+  onRetryCash: () => void;
   valuePending: boolean;
   valueFeedback: ReactNode;
   onExplainValue: () => void;
@@ -125,8 +126,8 @@ export function DepotValueCard({
           )}
           {row ? <HoldingsReturn account={row} /> : null}
         </View>
-        {cash.length > 0 ? (
-          <View testID="depot-cash" style={{ gap: Spacing.one }}>
+        {cash.length > 0 || cashError ? (
+          <View testID="depot-cash" style={{ gap: Spacing.one, flexShrink: 1 }}>
             <InfoText small>{msg(intl, 'depot.cashInDepot')}</InfoText>
             {cash.map(({ currency, amount }) => (
               <Amount
@@ -136,6 +137,7 @@ export function DepotValueCard({
                 style={TypeScale.headingSmall}
               />
             ))}
+            {cashError ? <ErrorBanner error={cashError} onRetry={onRetryCash} /> : null}
           </View>
         ) : null}
       </View>
@@ -269,15 +271,17 @@ export function DepotPositionsTable({
 
 /** W03: the newest bookings below the positions. */
 export function DepotRecentActivity({
-  accountId,
+  activity,
+  error,
   onAll,
 }: {
-  accountId: string;
+  activity: ReturnType<typeof useRecentAccountActivity>;
+  /** Null while the page's shared banner reports the failure. */
+  error: unknown;
   onAll: () => void;
 }) {
   const intl = useIntl();
   const theme = useTheme();
-  const activity = useRecentAccountActivity(accountId, true);
   const rows = activity.data?.content.slice(0, RECENT_ROWS);
   return (
     <SectionCard padding={Spacing.four}>
@@ -307,9 +311,7 @@ export function DepotRecentActivity({
         </Pressable>
       </View>
       {activity.isPending ? <LoadingSkeleton count={RECENT_ROWS} /> : null}
-      {activity.isError ? (
-        <ErrorBanner error={activity.error} onRetry={() => void activity.refetch()} />
-      ) : null}
+      {error ? <ErrorBanner error={error} onRetry={() => void activity.refetch()} /> : null}
       {rows?.length === 0 ? <InfoText>{msg(intl, 'investments.activity.empty')}</InfoText> : null}
       {rows?.map((row) => {
         const heading = transactionHeading(row, intl);

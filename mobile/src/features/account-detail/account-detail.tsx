@@ -18,6 +18,7 @@ import { retryVersionRequired, useConflict } from '@/api/queries/conflict';
 import { invalidateFinancialData, invalidateFromFirstPage } from '@/api/queries/invalidation';
 import { queryKeys, queryRoots } from '@/api/queries/keys';
 import {
+  type TransactionSort,
   useAccount,
   useAccountArchiveAction,
   useAccountPositions,
@@ -25,11 +26,12 @@ import {
   useAccounts,
   useArchivedAccounts,
   useCategories,
-  usePortfolioView,
   useChangeTransactionCategory,
+  useHoldingsSnapshot,
+  usePortfolioView,
+  useRecentAccountActivity,
   useUncategorizedCount,
   useUpdateAccountOpeningDate,
-  type TransactionSort,
 } from '@/api/queries/resources';
 import {
   ActionButton,
@@ -75,7 +77,7 @@ import {
   DepotRecentActivity,
   DepotTabs,
   DepotValueCard,
-  useDepotCash,
+  depotCash,
 } from './depot-page';
 import {
   accountTypeLabel,
@@ -221,7 +223,12 @@ export function AccountDetail({
   const count = useUncategorizedCount(accountId, hasLedger);
   const transactions = useAccountTransactions(accountId, uncategorized, sort, hasLedger);
   const positions = useAccountPositions(accountId, !!summary?.holdsPositions);
-  const cash = useDepotCash(accountId, depotPage ? positions.data?.asOf : null);
+  const holdingsSnapshot = useHoldingsSnapshot(accountId, depotPage ? positions.data?.asOf : null);
+  const cash = depotCash(holdingsSnapshot.data);
+  const recentActivity = useRecentAccountActivity(
+    accountId,
+    depotPage && hasLedger && showingPositions,
+  );
   const categoryWrite = useChangeTransactionCategory(accountId);
   const archiveWrite = useAccountArchiveAction(accountId);
   const openingDateWrite = useUpdateAccountOpeningDate(accountId);
@@ -498,6 +505,8 @@ export function AccountDetail({
     account,
     ...valueQueries,
     positions,
+    holdingsSnapshot,
+    recentActivity,
     count,
     categories,
     ...(firstPageFailed ? [transactions] : []),
@@ -632,6 +641,8 @@ export function AccountDetail({
           value={value}
           row={portfolioRow}
           cash={cash}
+          cashError={inlineError(holdingsSnapshot.error)}
+          onRetryCash={() => void holdingsSnapshot.refetch()}
           valuePending={valuePending}
           valueFeedback={valueFeedback}
           onExplainValue={() => setDialog('value')}
@@ -696,7 +707,11 @@ export function AccountDetail({
               filter={positionFilter}
             />
             {hasLedger ? (
-              <DepotRecentActivity accountId={accountId} onAll={() => setTab('activity')} />
+              <DepotRecentActivity
+                activity={recentActivity}
+                error={inlineError(recentActivity.error)}
+                onAll={() => setTab('activity')}
+              />
             ) : null}
           </>
         ) : positions.data?.positions.length ? (

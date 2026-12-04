@@ -258,8 +258,14 @@ describe('the depot page table (W03)', () => {
       />,
     );
 
+  const layout = (width: number) =>
+    fireEvent(screen.getByTestId('depot-positions'), 'layout', {
+      nativeEvent: { layout: { width, height: 400, x: 0, y: 0 } },
+    });
+
   it('adds price and cost columns and one row per cash currency', async () => {
     await renderDepot();
+    await layout(952);
     expect(host('th').map(textOf)).toEqual([
       'Position',
       'Units',
@@ -277,11 +283,31 @@ describe('the depot page table (W03)', () => {
   });
 
   it('moves the price into the Position cell where six columns do not fit', async () => {
-    mockWindow.width = 1100;
     await renderDepot();
+    await layout(728);
     expect(host('th').map(textOf)).not.toContain('Price');
     expect(textOf(host('td')[0])).toContain('Price');
     expect(host('tr').at(-1)?.children).toHaveLength(5);
+  });
+
+  it('is a list in the room an open transaction leaves, whatever the window width', async () => {
+    await renderDepot();
+    await layout(528);
+    expect(host('table')).toHaveLength(0);
+    expect(screen.getByText('310 units · IE00B4L5Y983')).toBeTruthy();
+  });
+
+  it('says the same about a missing gain as it shows', async () => {
+    await renderWithIntl(
+      <PositionView
+        positions={[{ ...positions[1], costBasis: null }]}
+        currency="EUR"
+        accountName="DKB Depot"
+        depotPage={{ asOf: '2026-09-30', cash: [] }}
+      />,
+    );
+    expect(screen.getByText('No cost basis yet')).toBeTruthy();
+    expect(screen.getByLabelText(/^Apple,.*, No cost basis yet$/)).toBeTruthy();
   });
 
   it('colours a gain amount by its sign, but not while amounts are hidden', async () => {

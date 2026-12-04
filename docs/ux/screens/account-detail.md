@@ -58,12 +58,14 @@ list as in S2's `PositionRow`) and **Activity** (the transaction list of this sp
 - Value card: market value, unrealised gain, cash in the depot, and the reconciliation as one banner.
 - Tabs **Positions** and **Activity**. "Filter positions" searches name and ISIN.
 - Table: Position | Units | Price | Value | Cost basis | Unrealised gain, then one row per cash
-  currency. Below 1280 px the price moves into the Position cell.
+  currency. Where six columns do not fit, the price moves into the Position cell; beside an open
+  transaction the positions are a list if the table does not fit.
 - "Recent activity": the three newest bookings. "All activity" opens the Activity tab.
 
 The cash comes from the statement the positions come from: `GET /accounts/{accountId}/snapshots`, the
-snapshot with holdings whose `snapshotDate` is the positions' `asOf`. Its `balance` is the cash in the
-account currency, `foreignCashBalances` the rest. A statement without cash shows none.
+last created snapshot with holdings whose `snapshotDate` is the positions' `asOf`. Its `balance` is
+the cash in the account currency, `foreignCashBalances` the rest. A statement without cash shows
+none; if it cannot be read, the card says so.
 
 ### Web (W06 layout, scoped to one account)
 
