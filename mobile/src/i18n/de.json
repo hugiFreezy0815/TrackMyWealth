@@ -179,6 +179,7 @@
   "ui.lastUpdated": "Zuletzt aktualisiert: {date}",
   "ui.empty": "Hier gibt es noch nichts",
   "ui.loading": "Lädt",
+  "ui.back": "Zurück",
   "ui.close": "Schließen",
   "ui.done": "Fertig",
   "ui.select": "Auswählen",

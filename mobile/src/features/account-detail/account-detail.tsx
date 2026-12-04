@@ -439,7 +439,9 @@ export function AccountDetail({
     }, queryKeys.account(accountId));
   }
 
-  const back = { label: intl.formatMessage({ id: 'account.back' }), onPress: onBack };
+  // Native returns to the screen that opened the account; web always goes to the overview.
+  const backLabel = intl.formatMessage({ id: Platform.OS === 'web' ? 'account.back' : 'ui.back' });
+  const back = { label: backLabel, onPress: onBack };
   /** Until the account's name is known, the header names the screen. */
   const withHeader = (content: ReactNode, canGoBack = true) => (
     <View style={{ gap: Spacing.three }}>
@@ -459,7 +461,7 @@ export function AccountDetail({
       ? withHeader(
           <EmptyState
             title={intl.formatMessage({ id: 'account.notFound' })}
-            actionLabel={intl.formatMessage({ id: 'account.back' })}
+            actionLabel={backLabel}
             onAction={onBack}
           />,
           false,

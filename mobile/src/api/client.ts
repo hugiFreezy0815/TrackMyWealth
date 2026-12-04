@@ -10,8 +10,19 @@ export function getApiBaseUrl(): string {
   return apiBaseUrl;
 }
 
+const baseUrlListeners = new Set<() => void>();
+
 export function setApiBaseUrl(url: string): void {
+  if (url === apiBaseUrl) return;
   apiBaseUrl = url;
+  baseUrlListeners.forEach((listener) => listener());
+}
+
+export function subscribeApiBaseUrl(listener: () => void): () => void {
+  baseUrlListeners.add(listener);
+  return () => {
+    baseUrlListeners.delete(listener);
+  };
 }
 
 export class ApiError extends Error {
