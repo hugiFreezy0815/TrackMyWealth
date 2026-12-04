@@ -1,6 +1,14 @@
 # S12 Position detail: one security across depots
 
-**Figma:** M29 Position detail EN [193:514](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=193-514) / DE [193:884](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=193-884). The web frame must be drawn and approved by the PO before the build (#687).
+**Figma:**
+
+| Frame | EN | DE |
+|---|---|---|
+| M29 ETF, phone | 193:514 | 193:884 |
+| M37 Stock, phone | 267:6651 | 267:7025 |
+| W19 ETF, web | 260:6523 | 260:6838 |
+| W20 Stock, web | 266:5875 | 266:6390 |
+
 **Requirements:** EPIC 15 (positions, cost basis), FR-SEC (security master data),
 NFR-UX-003/004, FR-API-010.
 **Rules for every screen:** see [README](README.md#rules-for-every-screen).
@@ -8,8 +16,8 @@ NFR-UX-003/004, FR-API-010.
 ## Purpose
 
 "What do I hold of this security, where, what did I pay, and where does each figure come
-from?" This is a **holding** page, not a market page. The member came here about their own
-money.
+from?" The member's own holding comes first. Below it, the page describes the security itself: its
+price, its key figures and, for a fund, what it contains (PO 2026-12-04).
 
 ## Entry points
 
@@ -17,35 +25,32 @@ money.
   security.
 - Deep link `/investments/securities/{securityId}`; `?account={accountId}` preselects a depot.
 
-## Layout (M29)
+## Layout
 
-```
-‹ Investments                                         [⋯]
-[V] Vanguard FTSE All-World UCITS ETF
-    ETF · Equity · IE00B3RBWM25  [⧉]
-┌ YOUR HOLDING                                          ┐
-│ CHF 31'204.10                                         │
-│ 312.5 units · price CHF 99.85 on 31 Oct 2026          │
-│ [Price from 31 Oct]                                   │
-│ Unrealised gain  ↗ +CHF 4'120.30 · +15.2 %            │
-│ Cost basis CHF 27'083.80   [Estimated]                │
-└───────────────────────────────────────────────────────┘
-Held in
-┌ [SQ] Swissquote depot       250 units   CHF 24'963.30 ┐
-│ [yuh] Yuh invest             62.5 units  CHF  6'240.80 │
-└───────────────────────────────────────────────────────┘
-Activity
-OCTOBER 2026
-┌ 03 Oct  Buy · 12.5 units at CHF 97.10   −CHF 1'213.75 ┐
-│         Swissquote depot · fee CHF 9.00               │
-│ 17 Sep  Dividend                          +CHF 41.20  │
-│         Swissquote depot · tax CHF 14.42 withheld     │
-└───────────────────────────────────────────────────────┘
-Details  ▸   (ISIN, symbol, currency, asset class, country, data completeness)
-```
+| # | Block | ETF or fund | Stock | Available |
+|---|---|---|---|---|
+| 1 | Logo, name, type line | ✓ | ✓ | Now; logo: #767, until then the first letter |
+| 2 | Your holding | ✓ | ✓ | Now |
+| 3 | Held in (several depots only) | ✓ | ✓ | Now |
+| 4 | Price with chart | ✓ | ✓ | #767 |
+| 5 | Activity | ✓ | ✓ | #692 |
+| 6 | Dividends you received | ✓ | ✓ | #697 |
+| 7 | Sectors, countries, largest holdings | ✓ | – | #768 |
+| 8 | Fund facts | ✓ | – | #767 |
+| 9 | Key figures | – | ✓ | #767 |
+| 10 | 52-week range | ✓ | ✓ | #767 |
+| 11 | Details | ✓ | ✓ | Now |
+| 12 | About | ✓ | ✓ | #767 |
 
-- With one depot the "Held in" block is left out, and the header shows that depot's figures.
-- With several depots the header shows **only figures the server sends for the whole holding**
+A block stays hidden until the API sends its data. The build starts with the blocks that are
+available now (PO 2026-12-04).
+
+- **Phone:** one column. Sectors and countries share one card with two chips.
+- **Web:** holding, price, activity, dividends, sectors and countries on the left. The other blocks
+  are in the 360 px column on the right.
+- With one depot, "Held in" is left out and the holding card shows that depot's figures. No frame
+  draws "Held in": it's a card with one row per depot (logo, depot, units, value) below the holding.
+- With several depots, the holding card shows **only figures the server sends for the whole holding**
   (G11-3). Until then it shows "Held in 2 depots" and no total. The per-depot rows carry the
   figures.
 
@@ -73,23 +78,33 @@ Details  ▸   (ISIN, symbol, currency, asset class, country, data completeness)
 | 7 | Held-in rows | (2) per depot | tap → S3 of that depot |
 | 8 | Activity row | G12-1: `transactionType`, `tradeDate`, `quantity`, `unitPrice`, `feeAmount`, `taxWithheldAmount`, `netAmount` | "Buy · {q} units at {price}"; fee and tax as a second line |
 | 9 | Data completeness `[advanced]` | (1) `completeness.missingFields[]` | "Missing: asset class, country". This explains the "Unknown" share in the allocation |
+| 10 | Price and chart | #767: daily closing prices | Periods 1W, 1M, YTD, 1Y, Max. No prices within the day (FR-IMD-20). The change is sent by the server |
+| 11 | Dividends you received | #697 | One bar per year, with the amount received after tax. No forecast |
+| 12 | Sectors, countries, largest holdings | #768 | Share with one decimal (#440), and the date of the fund data. Company logo, or the first letter |
+| 13 | Fund facts | #767 | Total cost (TER), income, replication, index, provider |
+| 14 | Key figures | #767 | Market value, P/E, earnings per share, revenue, free cash flow, dividend yield |
+| 15 | 52-week range | #767 | Lowest and highest closing price; the marker is decorative |
 
 ## Actions
 
 | Action | Result |
 |---|---|
-| ⋯ → Import statement | [S7](import-statement.md) for the depot |
-| ⋯ → Add transaction | hidden until M18 ships |
+| Phone "+", web "Add transaction" | [S16](add-transaction.md) with the security filled in; hidden until #769 ships |
+| Web "Import" | [S7](import-statement.md) |
 | Tap the value / gain | Explanation sheet: price source and date, cost basis source, FX |
 | "Add cost basis" | [S15](data-checks.md) |
 
 ## Design decisions (vs. getquin's security page)
 
-getquin's security page shows market data: market cap, P/E, analyst ratings, FAQ, a "Trade CFDs"
-banner and a discussion tab. We leave all of that out. TrackMyWealth is a ledger of the
-member's own wealth, it has no market data source, and a trading upsell does not belong in it.
-Instead the page shows what getquin hides: the price date, the cost basis source, the
-per-depot split, and the data that is missing about the security.
+The PO asked for more detail on this page, with getquin's stock and ETF pages as an example
+(2026-12-04). This replaces the earlier rule "no market data".
+
+| getquin | TrackMyWealth | Why |
+|---|---|---|
+| Starts with the market price | Starts with your holding | The app is about the member's own wealth |
+| Real-time price, 1-day chart | Daily closing price with its date | Prices within the day are out of scope for version 1 |
+| Dividends per share, with forecast | Dividends you received | Comes from the member's own transactions |
+| Analyst ratings, ads, FAQ, discussion | Left out | Not a record of the member's wealth |
 
 ## API gaps
 
@@ -97,7 +112,9 @@ per-depot split, and the data that is missing about the security.
 |---|---|---|
 | G11-3 position aggregated per security | header total for several depots | see [investments.md](investments.md) |
 | G12-1 transaction filter by `securityId` | Activity | #692 |
-| price history per security | a price chart (later idea, not drawn) | later |
+| Price history, fund facts, key figures, description, logos | blocks 1, 4, 8–10 and 12 | #767 |
+| Fund contents | block 7 | #768 |
+| Income per security and year | block 6 | #697 |
 
 ## Acceptance checks for the UI story
 

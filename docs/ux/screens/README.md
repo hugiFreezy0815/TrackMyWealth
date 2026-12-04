@@ -28,16 +28,17 @@ to every element.
 | S9 | Section view: one account type (cash, cards, mortgage…) across all portfolios | [section-view.md](section-view.md) | M26 190:184 / 190:347 · W15 198:1216 / 198:1740 |
 | S10 | Liability detail: loan schedule, repayments split, card statement (variant of S3) | [loan-detail.md](loan-detail.md) | M27 191:278 / 191:481 · M27b 191:387 / 191:588 |
 | S11 | Investments: depots, positions, performance card, allocation, dividends card | [investments.md](investments.md) | M28 192:405 / 192:628 · W16 198:1484 / 198:2006 |
-| S12 | Position detail: one security across depots | [position-detail.md](position-detail.md) | M29 193:514 / 193:884 |
+| S12 | Position detail: one security across depots | [position-detail.md](position-detail.md) | M29 193:514 / 193:884 · M37 267:6651 / 267:7025 · W19 260:6523 / 260:6838 · W20 266:5875 / 266:6390 |
 | S13 | Performance breakdown sheet | [investments.md](investments.md#s13-performance-sheet-m30) | M30 193:642 / 193:1010 |
 | S14 | Dividends & interest | [investments.md](investments.md#s14-dividends--interest-m31) | M31 193:740 / 193:1105 |
 | S15 | Data checks inbox and units check | [data-checks.md](data-checks.md) | M35 196:843 / 196:1078 · M36 196:972 / 196:1201 · W18 200:1710 / 200:2154 |
+| S16 | Add a transaction by hand | [add-transaction.md](add-transaction.md) | M18 91:2516 / 94:2930 · W21 276:13847 / 276:14118 |
 | S7 v2 | Import: several files, column mapping (no LLM), editable rows, trades table | [import-statement.md](import-statement.md#version-2-design-round-2026-11-22) | M32 194:662 / 194:1003 · M33 194:782 / 194:1120 · M34 194:903 / 194:1237 · W17 200:1479 / 200:1927 |
 | S1/S2/S3 | Planned updates: section links, masked identifiers | "Planned update" sections in [overview.md](overview.md), [portfolio-view.md](portfolio-view.md), [account-detail.md](account-detail.md) | M03, M25 / W01 |
 
 **Dark mode:** "TMW / Color" has a Dark mode with the values from [02-visual-foundations.css](../02-visual-foundations.css). Dark copies of every EN and DE frame of this round are in the "· Dark" sections of the Mobile and Web pages. The older screens have dark copies too: sections "EN — English · Dark" and "DE — Deutsch · Dark" on the pages "📱 Mobile" (M01–M25) and "🖥 Web" (W01–W13). M24/W14 Update required already had dark variants. The Logo component's Theme=Light now follows the colour mode; Theme=Dark is fixed white for always-dark backgrounds. The web column mapping is W17b (202:1807 / 202:2340).
 
-API gaps of the planned screens and their stories. UI stories: #684 (S9), #685 (S10), #686 (S11/S13), #687 (S12), #688 (S7 v2), #689 (S15), #690 (S3 update). Figma: #680–#683 (sprint 8).
+API gaps of the planned screens and their stories. UI stories: #684 (S9), #685 (S10), #686 (S11/S13), #687 (S12), #769 (S16), #688 (S7 v2), #689 (S15), #690 (S3 update). Figma: #680–#683 (sprint 8).
 
 | Gap | Screens |
 |---|---|
@@ -45,7 +46,7 @@ API gaps of the planned screens and their stories. UI stories: #684 (S9), #685 (
 | G9-2 workspace transaction list with section / account / type / security filters (#692) | S9, S11, S12, S14 |
 | G10-1/2 payment total on schedule entries; interest and principal per year (#693) | S10 |
 | G11-1 depot value history (#694); G11-2 performance breakdown (#695); G11-3 positions per security and G11-4 allocation (#696); G11-5 income per month (#697); G11-6 security logos (later) | S11–S14 |
-| G12-1 transaction filter by security (#692) | S12 |
+| G12-1 transaction filter by security (#692); market data provider (#767); fund contents (#768) | S12 |
 | G7-1 upload without an account (#365); G7-2 member templates and G7-4 row correction (#698); G7-3 trade rows (#274) | S7 v2 |
 | G15-1 data-checks endpoint and G15-3 snapshot confirmation (#699); G15-2 single cost basis write (optional, with #589) | S15 |
 
