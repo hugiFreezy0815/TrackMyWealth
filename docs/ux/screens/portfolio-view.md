@@ -202,7 +202,7 @@ No last import: "No import yet" + the button.
 |---|---|---|
 | Tap an account row, a single card's line or "Open depot" | S3 for that account | - |
 | "Add account" in the header | [S6](add-account.md) for this portfolio | - |
-| "Show all positions" / tap a position | S3 for the depot (position detail M07 is not in sprint 7) | - |
+| "Show all positions" / tap a position | S3 for the depot (the position detail comes with #687) | - |
 | Tap the total, a subtotal or a warning line | Explanation sheet: currency, `asOf`, `complete`, the warnings, "≈" conversion basis | loaded data |
 | Period switch | as S1 | `/api/v1/portfolios/{portfolioId}/history?period=…` |
 | Pull to refresh | Reloads 1–3 | |
