@@ -212,7 +212,10 @@ Errors on these actions:
 
 ## Design round 2026-11-22
 
-**Figma:** M25r Account detail, revised EN [197:1161](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=197-1161) / DE [197:1470](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=197-1470) on page "🧭 Design round S9–S15 (#680–#683)". U1–U5 ship with US-05-09 (#690). U6 and U7 are planned.
+**Figma:** M25 Account detail EN [115:2999](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=115-2999) / DE [115:3443](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=115-3443). U1–U5 shipped with US-05-09
+(#690), following the revised frame M25r. **PO 2026-12-04: M25 is the reference, not M25r.** #753 replaces
+U2 and U3 with M25's rows: one card per day, with an icon on each row. U1 stays as an accepted difference.
+Whether the purpose text (U4) stays in the list is open. U6 and U7 are planned.
 
 | # | Change | Detail | Source |
 |---|---|---|---|

@@ -1,7 +1,7 @@
 # S7 Import statement (transactions)
 
-**Figma:** M08 Import, file & format (24:848) · M09 Import, review & duplicates (24:942) ·
-W05 Import, review & duplicates (32:674).
+**Figma:** M32 files (194:662) · M34 review (194:903) · W17 files and review, web (200:1479). They
+replace M08, M09 and W05 (PO 2026-12-04); #755 aligns the app.
 **Requirements:** FR-IMP (upload → preview → commit; nothing is saved before the member
 confirms), PO standing rule "CSV, PDF and CAMT stay importable; the duplicate check always
 runs" (US-07-17), FR-IMP-022 (template detection by header fingerprint), FR-IMP-023 (the batch
@@ -31,7 +31,7 @@ into **one account the member chose**. It does not cover:
 - Account detail (S3): "Import statement" (header ⋯ and the empty state). The account is fixed.
 - Portfolio View (S2) data-source footer "Import statement": opens the account picker (the
   portfolio's accounts with `hasTransactions`) first.
-- Web: the same flow as a full page with the 3-step header (W05).
+- Web: the same flow as a full page with the 3-step header.
 
 ## Flow
 
@@ -41,7 +41,7 @@ into **one account the member chose**. It does not cover:
 Cancel anywhere after upload ─▶ discard
 ```
 
-### Step 1: file and account (M08)
+### Step 1: file and account
 
 | Element | Rule | Request |
 |---|---|---|
@@ -74,7 +74,7 @@ and lists them from `GET …/imports?page=0&size=50&sort=uploadedAt,desc`: the b
 A holdings statement (`holdings != null` in the response) shows "This is a holdings
 statement. Importing holdings in the app is coming soon." with Discard (#367).
 
-### Step 2: review (M09 / W05)
+### Step 2: review (M34 / W17)
 
 **Header:** "{portfolio} · {account} · {format}", and the file name with its date range.
 
@@ -110,7 +110,7 @@ All sends no `status`. A new row has the row status `PARSED` (the API's name); t
 | Date | `canonical.bookingDate` |
 | Amount | `canonical.amount`, `canonical.currency`; original amount and rate `[advanced]` |
 | Type | `transactionType.{canonical.transactionType}` |
-| Duplicate hint | `duplicateOf`: "Matches the booking of {bookingDate}: {merchantDescription} {amount}" |
+| Duplicate hint | `duplicateOf`: "Matches the booking of {bookingDate}: {merchantDescription} {amount}". A duplicate has the same account, booking date, amount and currency; the description is ignored (US-07-17) |
 | Include switch | `included`. Shown for PARSED, i.e. new (default on) and DUPLICATE (default **off**). Label "Import" / "Skip" |
 | Error | ERROR/SKIPPED rows: `error.message` (already in the member's language; `code` keys the icon). No switch |
 | Warnings | `warnings[].message` as a ⚠ line |
@@ -170,11 +170,10 @@ import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BAT
 
 | Figma | Spec | Why |
 |---|---|---|
-| M08 "Detected format" radio list (CSV / PDF / CAMT) | one "Read as …" line; a candidate list only when the server can't pick | the server detects the format (FR-IMP-022, CAMT always) |
-| "Remember template for this account" | dropped | detection by header fingerprint already re-uses the template |
-| W05 summary "Net amount", "Balance after import", "Closing balance matches the file" | statement balance as the file states it, no net amount or "balance after" | the batch response has no such figures; FR-API-010. The reconciliation shows on S3 after commit |
-| "Matches booking of 14 Oct · import #12" | "Matches the booking of 14 Oct: {description}" | batches have no number |
-| "How duplicates are found: …same description…" | "Same account, booking date, amount and currency" | the rule ignores the description (US-07-17) |
+| M34 and W17 have no filter chips | Filter chips in the review | Accepted by the PO 2026-12-04 |
+| Trade rows | Hidden | Need #274 |
+| ⋯ "Correct" and "Edited" | Hidden | Need #698 |
+| Several files | One file | Needs #688 |
 
 ## Acceptance checks for the UI story
 
@@ -192,7 +191,7 @@ import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BAT
 
 ## Version 2 (design round 2026-11-22)
 
-**Figma** (page "🧭 Design round S9–S15 (#680–#683)"): M32 files EN [194:662](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-662) / DE [194:1003](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-1003) · M33 map columns EN [194:782](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-782) / DE [194:1120](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-1120) · M34 review EN [194:903](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-903) / DE [194:1237](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-1237) · W17 EN [200:1479](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-1479) / DE [200:1927](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-1927) · W17b map columns (web) EN [202:1807](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-1807) / DE [202:2340](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-2340). Dark: W17 [202:4264](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-4264), W17b [202:4473](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-4473), M32–M34 [202:3426](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-3426), [202:3500](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-3500), [202:3590](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-3590).
+**Figma:** M32 files EN [194:662](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-662) / DE [194:1003](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-1003) · M33 map columns EN [194:782](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-782) / DE [194:1120](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-1120) · M34 review EN [194:903](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-903) / DE [194:1237](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=194-1237) · W17 EN [200:1479](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-1479) / DE [200:1927](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-1927) · W17b map columns (web) EN [202:1807](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-1807) / DE [202:2340](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-2340). Dark: W17 [202:4264](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-4264), W17b [202:4473](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-4473), M32–M34 [202:3426](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-3426), [202:3500](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-3500), [202:3590](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=202-3590).
 **Inspiration:** getquin's file import (screenshots of 2026-11-22): several files at once,
 per-file status, editable rows, separate trade and cash tables. **PO decision 2026-11-22:** no
 LLM ("AI") fallback. A file no template reads goes to a format choice or a column mapping, and

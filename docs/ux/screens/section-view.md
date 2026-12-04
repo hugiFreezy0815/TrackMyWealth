@@ -1,6 +1,6 @@
 # S9 Section view: one account type across all portfolios
 
-**Figma** (page "🧭 Design round S9–S15 (#680–#683)"): M26 Section view EN [190:184](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=190-184) / DE [190:347](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=190-347) · W15 EN [198:1216](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=198-1216) / DE [198:1740](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=198-1740).
+**Figma:** M26 Section view EN [190:184](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=190-184) / DE [190:347](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=190-347) · W15 EN [198:1216](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=198-1216) / DE [198:1740](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=198-1740).
 **Requirements:** FR-NW (net worth by section), FR-INS-013 (portfolio context), FR-CON-007 /
 NFR-UX-004 (value status), FR-API-010, NFR-UX-001/003/005.
 **Rules for every screen:** see [README](README.md#rules-for-every-screen).
@@ -19,7 +19,6 @@ across every portfolio, with its total, its accounts and their recent transactio
 ## Entry points
 
 - A section tile on the overview (S1, field 16): the tile becomes a link.
-- A section header in the overview's "By type" list (S1 update, see [overview.md](overview.md)).
 - Deep link `/overview/sections/{section}` with `section` the lower-case API value, for example
   `/overview/sections/cash-and-savings`.
 - Web: breadcrumb "{overview name} › {section}" in the header.
