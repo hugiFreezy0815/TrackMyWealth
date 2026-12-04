@@ -954,6 +954,8 @@
   "import.card.changeHint": "Diese Vorschau wird verworfen und die Datei für das gewählte Konto neu gelesen.",
   "depot.cash": "Bargeld",
   "depot.cashInDepot": "Bargeld im Depot",
+  "depot.cashOffline": "Das Bargeld ist offline nicht verfügbar.",
+  "depot.gainOffline": "Der unrealisierte Gewinn ist offline nicht verfügbar.",
   "depot.filter": "Positionen filtern",
   "depot.filter.empty": "Keine Position passt.",
   "depot.recentActivity": "Letzte Buchungen",

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
@@ -22,13 +22,8 @@ import { formatDate, formatDayMonth } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 
 import { ReconciliationText } from './account-header';
-import {
-  reconciliationLine,
-  transactionHeading,
-  transactionPurpose,
-  type AccountListItem,
-  type AccountSummary,
-} from './model';
+import { reconciliationLine, type AccountListItem, type AccountSummary } from './model';
+import { BookingAmount, BookingNotes, useRecentBooking } from './recent-booking';
 
 const RECENT_ROWS = 3;
 
@@ -54,8 +49,8 @@ export function DepotValueCard({
   value,
   row,
   cash,
-  cashError,
-  onRetryCash,
+  gainFeedback,
+  cashFeedback,
   valuePending,
   valueFeedback,
   onExplainValue,
@@ -65,9 +60,9 @@ export function DepotValueCard({
   /** The depot's row in the Portfolio View, which has its gain. */
   row: PortfolioAccount | undefined;
   cash: readonly DepotCash[];
-  /** Why the cash could not be read; without it, no cash would look like none held. */
-  cashError: unknown;
-  onRetryCash: () => void;
+  /** Why the gain or the cash could not be read; without it, they would look like none. */
+  gainFeedback: ReactNode;
+  cashFeedback: ReactNode;
   valuePending: boolean;
   valueFeedback: ReactNode;
   onExplainValue: () => void;
@@ -132,8 +127,9 @@ export function DepotValueCard({
             valueFeedback
           )}
           {row ? <HoldingsReturn account={row} /> : null}
+          {gainFeedback}
         </View>
-        {cash.length > 0 || cashError ? (
+        {cash.length > 0 || cashFeedback ? (
           <View testID="depot-cash" style={{ gap: Spacing.one, flexShrink: 1 }}>
             <InfoText small>{msg(intl, 'depot.cashInDepot')}</InfoText>
             {cash.map(({ currency, amount }) => (
@@ -144,7 +140,7 @@ export function DepotValueCard({
                 style={TypeScale.headingSmall}
               />
             ))}
-            {cashError ? <ErrorBanner error={cashError} onRetry={onRetryCash} /> : null}
+            {cashFeedback}
           </View>
         ) : null}
       </View>
@@ -165,9 +161,11 @@ export function DepotValueCard({
 export function DepotTabs({
   selected,
   onSelect,
+  activityRef,
   filter,
   onFilter,
 }: {
+  activityRef: Ref<ComponentRef<typeof Pressable>>;
   selected: 'positions' | 'activity';
   onSelect: (tab: 'positions' | 'activity') => void;
   filter: string;
@@ -192,6 +190,7 @@ export function DepotTabs({
         {(['positions', 'activity'] as const).map((tab) => (
           <Pressable
             key={tab}
+            ref={tab === 'activity' ? activityRef : undefined}
             accessibilityRole="tab"
             aria-selected={tab === selected}
             onPress={() => onSelect(tab)}
@@ -289,6 +288,7 @@ export function DepotRecentActivity({
 }) {
   const intl = useIntl();
   const theme = useTheme();
+  const present = useRecentBooking();
   const rows = activity.data?.content.slice(0, RECENT_ROWS);
   return (
     <SectionCard padding={Spacing.four}>
@@ -321,8 +321,7 @@ export function DepotRecentActivity({
       {error ? <ErrorBanner error={error} onRetry={() => void activity.refetch()} /> : null}
       {rows?.length === 0 ? <InfoText>{msg(intl, 'investments.activity.empty')}</InfoText> : null}
       {rows?.map((row) => {
-        const heading = transactionHeading(row, intl);
-        const purpose = transactionPurpose(row);
+        const view = present(row);
         return (
           <View
             key={row.id}
@@ -332,17 +331,20 @@ export function DepotRecentActivity({
               {formatDayMonth(row.bookingDate, intl.locale)}
             </Text>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>{heading}</Text>
-              {purpose && purpose !== heading ? (
+              <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
+                {view.title}
+              </Text>
+              {view.purpose ? (
                 <Text
                   numberOfLines={1}
                   style={{ ...TypeScale.caption, color: theme.textSecondary }}
                 >
-                  {purpose}
+                  {view.purpose}
                 </Text>
               ) : null}
+              <BookingNotes view={view} />
             </View>
-            <Amount value={row.amount} currency={row.currency} signRole="change" tone="income" />
+            <BookingAmount row={row} voided={view.voided} tone="income" />
           </View>
         );
       })}

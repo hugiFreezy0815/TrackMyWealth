@@ -954,6 +954,8 @@
   "import.card.changeHint": "This preview is discarded and the file is read again for the account you choose.",
   "depot.cash": "Cash",
   "depot.cashInDepot": "Cash in depot",
+  "depot.cashOffline": "The cash is unavailable offline.",
+  "depot.gainOffline": "The unrealised gain is unavailable offline.",
   "depot.filter": "Filter positions",
   "depot.filter.empty": "No position matches.",
   "depot.recentActivity": "Recent activity",

@@ -75,8 +75,9 @@ export function ScreenHeader({
         <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
           {trail.length > 0 ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
-              {trail.map(({ label, onPress }) => (
-                <Fragment key={label}>
+              {trail.map(({ label, onPress }, index) => (
+                // A portfolio can have the same name as another link.
+                <Fragment key={index}>
                   <Pressable
                     accessibilityRole="link"
                     onPress={onPress}

@@ -60,7 +60,8 @@ list as in S2's `PositionRow`) and **Activity** (the transaction list of this sp
 - Table: Position | Units | Price | Value | Cost basis | Unrealised gain, then one row per cash
   currency. Where six columns do not fit, the price moves into the Position cell; beside an open
   transaction the positions are a list if the table does not fit.
-- "Recent activity": the three newest bookings. "All activity" opens the Activity tab.
+- "Recent activity": the three newest bookings, with "Voided" and "Reversal" as on the Activity tab.
+  "All activity" opens that tab and moves the focus to it.
 
 The cash comes from the statement the positions come from: `GET /accounts/{accountId}/snapshots`, the
 last created snapshot with holdings whose `snapshotDate` is the positions' `asOf`. Its `balance` is

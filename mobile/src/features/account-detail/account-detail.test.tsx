@@ -1,6 +1,11 @@
 import { collectionPage } from '@/api/collection-page.fixture';
 import { setStringAsync } from 'expo-clipboard';
-import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  type InfiniteData,
+  onlineManager,
+} from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { IntlProvider, createIntl, createIntlCache } from 'react-intl';
 import { Platform, StyleSheet } from 'react-native';
@@ -431,6 +436,48 @@ describe('depot page on the desktop web (#752, W03)', () => {
     expect(await screen.findByTestId('depot-cash')).toBeTruthy();
     expect(await screen.findByText('Shop 000')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('says that the gain could not be read, and reads it again', async () => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path) => {
+      if (failing && path.endsWith('/view')) throw new ApiError('failed', 500);
+    };
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    failing = false;
+    await fireEvent.press(retry);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull());
+  });
+
+  it('says that the cash is unavailable offline instead of showing none', async () => {
+    const state = depot(txn(0));
+    // The connection drops after the positions, before the cash is read.
+    state.beforeRead = (path) => {
+      if (!path.endsWith('/positions')) return;
+      // Once: reconnecting below reads the positions again.
+      state.beforeRead = undefined;
+      onlineManager.setOnline(false);
+    };
+    try {
+      await renderDetail({ initialTab: 'positions', desktop: true });
+      expect(await screen.findByText('The cash is unavailable offline.')).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('marks a voided booking in the recent activity, as the Activity tab does', async () => {
+    depot(
+      txn(0, { counterpartyName: 'Novartis', voidedAt: '2026-10-18T08:00:00Z' }),
+      txn(1, { counterpartyName: null, merchantDescription: ' Custody fee ' }),
+    );
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    expect(await screen.findByText('Novartis')).toBeTruthy();
+    expect(screen.getAllByText('Voided')).toHaveLength(1);
+    // Its only text is the heading, so it does not repeat below.
+    expect(screen.getAllByText(/Custody fee/)).toHaveLength(1);
   });
 
   it('shows no cash when the statement has none', async () => {

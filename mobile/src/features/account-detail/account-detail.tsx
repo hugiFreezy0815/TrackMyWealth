@@ -50,11 +50,13 @@ import {
   Icon,
   IconButton,
 } from '@/components/shared';
+import { moveAccessibilityFocus } from '@/components/shared/accessibility-focus';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { validationErrors } from '@/features/add-flow/model';
 import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
 import type { OpenRepaymentTransaction } from '@/features/liability-detail/repayments';
+import { InfoText } from '@/features/overview/overview-text';
 import { PositionView } from '@/features/portfolio-view/position-view';
 import { useSavingsPocketLink } from '@/features/savings-pocket/link-pocket';
 import { showToast } from '@/features/shell/toast';
@@ -254,6 +256,7 @@ export function AccountDetail({
   const actionRow =
     readableTransactions && actionRowId ? records.find((row) => row.id === actionRowId) : undefined;
   const recordIds = records.map((record) => record.id);
+  const activityTab = useRef<ComponentRef<typeof Pressable>>(null);
   const ownHeadingRef = useRef<ComponentRef<typeof Text>>(null);
   const headingRef = titleRef ?? ownHeadingRef;
   const rowFocus = useRowFocus(recordIds, !transactions.isFetching, headingRef);
@@ -505,6 +508,8 @@ export function AccountDetail({
     account,
     ...valueQueries,
     positions,
+    // Elsewhere the view only adds the masked identifier.
+    ...(depotPage ? [portfolioView] : []),
     holdingsSnapshot,
     recentActivity,
     count,
@@ -518,6 +523,16 @@ export function AccountDetail({
     sharedFailures.length > 1 ? (renewalFailure ?? sharedFailures[0]).error : null;
   const inlineError = (error: unknown) =>
     sharedError && isSharedReadFailure(error) ? null : error;
+  /** Why a figure of the depot's value card is missing, or null while nothing is wrong. */
+  const readFeedback = (
+    query: typeof portfolioView | typeof holdingsSnapshot,
+    offlineId: 'depot.gainOffline' | 'depot.cashOffline',
+  ) =>
+    inlineError(query.error) ? (
+      <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />
+    ) : query.isPending && query.isPaused ? (
+      <InfoText small>{intl.formatMessage({ id: offlineId })}</InfoText>
+    ) : null;
   const valueError = valueQueries.map((query) => inlineError(query.error)).find(Boolean);
   const valuePending = (archived ? archivedAccounts : activeAccounts).isPending;
   const valueFeedback =
@@ -641,8 +656,8 @@ export function AccountDetail({
           value={value}
           row={portfolioRow}
           cash={cash}
-          cashError={inlineError(holdingsSnapshot.error)}
-          onRetryCash={() => void holdingsSnapshot.refetch()}
+          gainFeedback={readFeedback(portfolioView, 'depot.gainOffline')}
+          cashFeedback={readFeedback(holdingsSnapshot, 'depot.cashOffline')}
           valuePending={valuePending}
           valueFeedback={valueFeedback}
           onExplainValue={() => setDialog('value')}
@@ -680,6 +695,7 @@ export function AccountDetail({
         <DepotTabs
           selected={tab}
           onSelect={setTab}
+          activityRef={activityTab}
           filter={positionFilter}
           onFilter={setPositionFilter}
         />
@@ -710,7 +726,11 @@ export function AccountDetail({
               <DepotRecentActivity
                 activity={recentActivity}
                 error={inlineError(recentActivity.error)}
-                onAll={() => setTab('activity')}
+                onAll={() => {
+                  setTab('activity');
+                  // The pressed button goes away with the positions.
+                  moveAccessibilityFocus(activityTab.current);
+                }}
               />
             ) : null}
           </>
