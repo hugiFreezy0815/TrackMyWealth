@@ -3975,7 +3975,7 @@ export interface components {
        * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
        */
       reportedCostBasis?: DecimalString;
-      /** @description Currency of reportedCostBasis. Defaults to the account currency when the security or reportedCurrency is in it. On a replace, an unchanged cost basis whose currency is unknown may be sent back without one and stays unknown. Required otherwise (400). */
+      /** @description Currency of reportedCostBasis. Defaults to the account currency when the security or reportedCurrency is in it; a security's currency that was only taken from an imported statement does not count. On a replace, an unchanged cost basis whose currency is unknown may be sent back without one and stays unknown. Required otherwise (400). */
       reportedCostBasisCurrency?: string;
       /**
        * Format: decimal
@@ -7172,7 +7172,7 @@ export interface operations {
       /**
        * @description Problem codes:
        *     - `UNPROCESSABLE`: Well-formed, but breaks a business rule; detail names the rule.
-       *     - `IMPORT_HOLDINGS_UNRESOLVED`: A holdings position without an ISIN resolves to no security (unresolved); create the security, then commit again.
+       *     - `IMPORT_HOLDINGS_UNRESOLVED`: A holdings position resolves to no security (unresolved); create the security, then commit again.
        *     - `IMPORT_HOLDINGS_UNREADABLE`: A position or cash line of the holdings statement could not be read (rowNumbers); the template needs correcting.
        */
       422: {
