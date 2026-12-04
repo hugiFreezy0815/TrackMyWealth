@@ -342,6 +342,10 @@ describe('depot page on the desktop web (#752, W03)', () => {
     return state;
   };
 
+  /** A retry removes the cash block and draws it again, so look it up anew each time. */
+  const expectCash = (amount: string) =>
+    waitFor(() => expect(within(screen.getByTestId('depot-cash')).getByText(amount)).toBeTruthy());
+
   it('links to the overview and the portfolio instead of a back arrow', async () => {
     depot(txn(0));
     const onPortfolio = jest.fn();
@@ -413,8 +417,8 @@ describe('depot page on the desktop web (#752, W03)', () => {
     const cash = within(await screen.findByTestId('depot-cash'));
     failing = false;
     await fireEvent.press(cash.getByRole('button', { name: 'Try again' }));
-    expect(await cash.findByText("EUR 2'065.65")).toBeTruthy();
-    expect(cash.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await expectCash("EUR 2'065.65");
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('reports one failure for the cash and the recent activity, and retries both', async () => {
@@ -482,9 +486,7 @@ describe('depot page on the desktop web (#752, W03)', () => {
     expect(screen.queryByText('Cash in depot') !== null).toBe(label !== null);
     failing = false;
     await fireEvent.press(retry);
-    expect(
-      await within(await screen.findByTestId('depot-cash')).findByText("EUR 2'065.65"),
-    ).toBeTruthy();
+    await expectCash("EUR 2'065.65");
   });
 
   it('shows the recent activity of a depot without positions', async () => {
