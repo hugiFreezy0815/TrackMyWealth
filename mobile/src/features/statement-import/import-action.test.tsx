@@ -80,9 +80,16 @@ describe('global Import entry (#702)', () => {
     const onImport = await mount(onAddAccount);
     if (os === 'ios') {
       await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
-      expect(screen.getByText('Connect to the internet to import a statement.')).toBeTruthy();
     }
     expect(screen.getByRole('button', { name })).toBeDisabled();
+    // Hidden on the desktop web: the button refers to it, because the web has no hints.
+    const reason = screen.getByText('Connect to the internet to import a statement.', {
+      includeHiddenElements: true,
+    });
+    expect(reason.props.nativeID).toBeTruthy();
+    expect(screen.getByRole('button', { name }).props['aria-describedby']).toBe(
+      reason.props.nativeID,
+    );
     expect(screen.getByRole('button', { name: 'Add account' })).toBeEnabled();
     await fireEvent.press(screen.getByRole('button', { name }));
     expect(onImport).not.toHaveBeenCalled();

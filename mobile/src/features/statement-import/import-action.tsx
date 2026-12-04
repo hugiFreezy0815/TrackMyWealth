@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Platform, Pressable, Text, useWindowDimensions } from 'react-native';
 
 import { ActionButton, BottomSheet, IconButton } from '@/components/shared';
@@ -26,6 +26,7 @@ export function GlobalImportAction({
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const [menu, setMenu] = useState(false);
+  const reasonId = useId();
   const offlineReason = useOnline() ? undefined : t('account.offlineImportDisabled');
 
   if (Platform.OS === 'web' && layoutFor(width) === 'desktop') {
@@ -37,8 +38,14 @@ export function GlobalImportAction({
           label={t('import.entry')}
           disabled={offlineReason != null}
           accessibilityHint={offlineReason}
+          describedBy={offlineReason && reasonId}
           onPress={onImport}
         />
+        {offlineReason ? (
+          <Text nativeID={reasonId} style={{ display: 'none' }}>
+            {offlineReason}
+          </Text>
+        ) : null}
         {onAddAccount ? (
           <ActionButton icon="plus" label={t('portfolio.addAccount')} onPress={onAddAccount} />
         ) : null}
@@ -50,6 +57,7 @@ export function GlobalImportAction({
     <Pressable
       accessibilityRole="button"
       accessibilityHint={disabledReason}
+      aria-describedby={disabledReason && reasonId}
       aria-disabled={disabledReason != null}
       disabled={disabledReason != null}
       onPress={() => {
@@ -68,7 +76,9 @@ export function GlobalImportAction({
       <BottomSheet title={t('import.entry.menu')} visible={menu} onClose={() => setMenu(false)}>
         {entry(t('import.entry.statement'), onImport, offlineReason)}
         {offlineReason ? (
-          <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{offlineReason}</Text>
+          <Text nativeID={reasonId} style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+            {offlineReason}
+          </Text>
         ) : null}
         {onAddAccount ? entry(t('portfolio.addAccount'), onAddAccount) : null}
       </BottomSheet>
