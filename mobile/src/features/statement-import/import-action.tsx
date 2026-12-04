@@ -36,16 +36,9 @@ export function GlobalImportAction({
           variant="secondary"
           icon="upload"
           label={t('import.entry')}
-          disabled={offlineReason != null}
-          accessibilityHint={offlineReason}
-          describedBy={offlineReason && reasonId}
+          disabledReason={offlineReason}
           onPress={onImport}
         />
-        {offlineReason ? (
-          <Text nativeID={reasonId} style={{ display: 'none' }}>
-            {offlineReason}
-          </Text>
-        ) : null}
         {onAddAccount ? (
           <ActionButton icon="plus" label={t('portfolio.addAccount')} onPress={onAddAccount} />
         ) : null}

@@ -1123,7 +1123,9 @@ describe('S2 header, explanation and data source', () => {
     onlineManager.setOnline(false);
     setData(view([]));
     const { onImport } = await mount();
-    await fireEvent.press(screen.getByRole('button', { name: 'Import statement' }));
+    const button = screen.getByRole('button', { name: 'Import statement' });
+    expect(button.props.accessibilityHint).toBe('Connect to the internet to import a statement.');
+    await fireEvent.press(button);
     expect(onImport).not.toHaveBeenCalled();
   });
 
