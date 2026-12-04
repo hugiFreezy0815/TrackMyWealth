@@ -4,6 +4,7 @@ import { Platform, Pressable, Text, useWindowDimensions } from 'react-native';
 import { ActionButton, BottomSheet, IconButton } from '@/components/shared';
 import { TypeScale } from '@/constants/theme';
 import { layoutFor } from '@/features/shell/navigation';
+import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
 import { useText } from './statement-text';
@@ -11,7 +12,8 @@ import { useText } from './statement-text';
 /**
  * The global Import entry (S7 v2, #702): the desktop web header's "Import" button (W01), and
  * elsewhere the "+" menu (M03). The Portfolio View also offers "Add account" here (W02, PO
- * 2026-12-03): the account belongs to the portfolio on screen.
+ * 2026-12-03): the account belongs to the portfolio on screen. An import needs the server, so its
+ * entry is disabled offline (#774).
  */
 export function GlobalImportAction({
   onImport,
@@ -24,6 +26,7 @@ export function GlobalImportAction({
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const [menu, setMenu] = useState(false);
+  const offlineReason = useOnline() ? undefined : t('account.offlineImportDisabled');
 
   if (Platform.OS === 'web' && layoutFor(width) === 'desktop') {
     return (
@@ -32,6 +35,8 @@ export function GlobalImportAction({
           variant="secondary"
           icon="upload"
           label={t('import.entry')}
+          disabled={offlineReason != null}
+          accessibilityHint={offlineReason}
           onPress={onImport}
         />
         {onAddAccount ? (
@@ -41,14 +46,17 @@ export function GlobalImportAction({
     );
   }
 
-  const entry = (label: string, action: () => void) => (
+  const entry = (label: string, action: () => void, disabledReason?: string) => (
     <Pressable
       accessibilityRole="button"
+      accessibilityHint={disabledReason}
+      aria-disabled={disabledReason != null}
+      disabled={disabledReason != null}
       onPress={() => {
         setMenu(false);
         action();
       }}
-      style={{ minHeight: 48, justifyContent: 'center' }}
+      style={{ minHeight: 48, justifyContent: 'center', opacity: disabledReason ? 0.5 : 1 }}
     >
       <Text style={{ ...TypeScale.bodyLarge, color: theme.textPrimary }}>{label}</Text>
     </Pressable>
@@ -58,7 +66,10 @@ export function GlobalImportAction({
     <>
       <IconButton icon="plus" label={t('import.entry.menu')} onPress={() => setMenu(true)} />
       <BottomSheet title={t('import.entry.menu')} visible={menu} onClose={() => setMenu(false)}>
-        {entry(t('import.entry.statement'), onImport)}
+        {entry(t('import.entry.statement'), onImport, offlineReason)}
+        {offlineReason ? (
+          <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{offlineReason}</Text>
+        ) : null}
         {onAddAccount ? entry(t('portfolio.addAccount'), onAddAccount) : null}
       </BottomSheet>
     </>

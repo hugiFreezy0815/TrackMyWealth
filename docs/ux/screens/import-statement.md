@@ -155,7 +155,7 @@ import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BAT
 | State | Rule |
 |---|---|
 | Uploading / parsing | Progress with "Reading {fileName}…". A PDF with OCR may take long: after 10 s add "Scanned statements take longer". |
-| Offline | Upload and commit disabled. A review already loaded stays readable. |
+| Offline | Upload and commit disabled, and so is the global Import entry (web header, "+" menu). A review already loaded stays readable. |
 | Large file | Rows are paged (50). The counts come from the server; nothing is counted on the device. |
 | Unknown `status` or row `status` | Treat as not committable; show "Update the app to finish this import". |
 
