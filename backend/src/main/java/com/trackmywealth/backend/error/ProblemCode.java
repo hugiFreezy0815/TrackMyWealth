@@ -241,8 +241,8 @@ public enum ProblemCode {
       HttpStatus.CONFLICT),
   IMPORT_HOLDINGS_UNRESOLVED(
       SHOW,
-      "A holdings position resolves to no security (unresolved); create the security, then"
-          + " commit again.",
+      "A holdings position without an ISIN resolves to no security (unresolved); create the"
+          + " security, then commit again.",
       HttpStatus.UNPROCESSABLE_CONTENT),
   IMPORT_HOLDINGS_UNREADABLE(
       SHOW,

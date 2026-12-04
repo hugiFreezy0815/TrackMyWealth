@@ -36,7 +36,8 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>There is no external reference-data provider yet (OPEN-005), so the only source is a
  * hand-entered record; manual mode is the supported baseline (NFR-LIC-004/008), and everything
  * downstream treats such a record exactly like any other. {@link #lookup} never writes
- * (FR-SMD-007); only an explicit {@link #findOrCreate} does.
+ * (FR-SMD-007); only an explicit {@link #findOrCreate} does, and the commit of a holdings statement
+ * that lists a new ISIN ({@link #addFromStatement}, #779).
  *
  * <p>The table is shared, unscoped reference data (NFR-LIC-007), so: an existing record always wins
  * and is returned unchanged whatever a later caller supplies; nothing on the row or in its
@@ -49,6 +50,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class SecurityService {
 
   private static final String MANUAL = "MANUAL";
+  private static final String IMPORT = "IMPORT";
   private static final String SYNTHETIC_PREFIX = "MANUAL-";
   private static final String EQUITY = "EQUITY";
   private static final String ACTIVE = "ACTIVE";
@@ -160,6 +162,36 @@ public class SecurityService {
     return new SecurityCreation(toResponse(created), true, List.of());
   }
 
+  /**
+   * #779: adds the security of a statement's position to the master, unless one with its ISIN was
+   * added meanwhile - that one wins, unchanged. The statement gives a name and the currency it
+   * quotes the position in; everything else stays open and is reported as missing (FR-SMD-011). Its
+   * provenance is just {@code IMPORT}: nothing tells whose statement it was (NFR-LIC-007). Runs in
+   * the import's transaction, so a commit that fails leaves nothing behind.
+   *
+   * @param id the new record's id
+   * @param name the name on the statement, {@code null} for none: the ISIN then stands in for it
+   * @return the id of the security with this ISIN
+   */
+  @Transactional
+  public UUID addFromStatement(UUID id, String isin, String name, String currency) {
+    String displayName = name == null ? isin : name;
+    int inserted =
+        securityRepository.insertIfAbsent(
+            id, isin, null, displayName, displayName, null, null, null, currency);
+    if (inserted == 0) {
+      return securityRepository.findByIsin(isin).map(Security::getId).orElseThrow();
+    }
+    // The currency is the one the position is quoted in, which need not be the security's own.
+    provenanceRepository.saveAll(
+        List.of(
+            provenance(id, "isin", IMPORT, null),
+            provenance(id, "displayName", IMPORT, name == null ? DERIVED : null),
+            provenance(id, "legalName", IMPORT, DERIVED),
+            provenance(id, "denominationCurrency", IMPORT, DERIVED)));
+    return id;
+  }
+
   // #273: the ticker means this security on the caller's workspace's statements - never on any
   // other workspace's, so neither the mapping nor the security it names is visible elsewhere.
   private void mapTicker(
@@ -258,20 +290,21 @@ public class SecurityService {
     }
     List<SecurityFieldProvenance> rows = new ArrayList<>();
     for (String field : fields) {
-      rows.add(provenance(securityId, field, null));
+      rows.add(provenance(securityId, field, MANUAL, null));
     }
     // A legal name the caller did not give is the display name standing in for it - recorded as
     // such, so nothing downstream mistakes it for an authoritative legal name.
-    rows.add(provenance(securityId, "legalName", request.legalName() == null ? DERIVED : null));
+    rows.add(
+        provenance(securityId, "legalName", MANUAL, request.legalName() == null ? DERIVED : null));
     provenanceRepository.saveAll(rows);
   }
 
   private static SecurityFieldProvenance provenance(
-      UUID securityId, String field, String confidence) {
+      UUID securityId, String field, String source, String confidence) {
     SecurityFieldProvenance row = new SecurityFieldProvenance();
     row.setSecurityId(securityId);
     row.setFieldName(field);
-    row.setSource(MANUAL);
+    row.setSource(source);
     row.setConfidence(confidence);
     return row;
   }

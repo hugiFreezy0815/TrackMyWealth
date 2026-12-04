@@ -3708,6 +3708,8 @@ export interface components {
       reportedCostBasisCurrency: string | null;
       /** @enum {string} */
       resolution: 'RESOLVED' | 'UNRESOLVED';
+      /** @description No security has this ISIN yet: the commit adds it to the security master. Otherwise create an UNRESOLVED position's security before the commit. */
+      addsSecurity: boolean;
       /** Format: uuid */
       securityId: string | null;
       warnings: components['schemas']['ImportRowErrorResponse'][];
@@ -7170,7 +7172,7 @@ export interface operations {
       /**
        * @description Problem codes:
        *     - `UNPROCESSABLE`: Well-formed, but breaks a business rule; detail names the rule.
-       *     - `IMPORT_HOLDINGS_UNRESOLVED`: A holdings position resolves to no security (unresolved); create the security, then commit again.
+       *     - `IMPORT_HOLDINGS_UNRESOLVED`: A holdings position without an ISIN resolves to no security (unresolved); create the security, then commit again.
        *     - `IMPORT_HOLDINGS_UNREADABLE`: A position or cash line of the holdings statement could not be read (rowNumbers); the template needs correcting.
        */
       422: {

@@ -294,8 +294,9 @@ bookings** (Type · Description · Amount · Currency · Date). Phone: two secti
 - Trades come from #274 (broker export). **Gap G7-3:** `CanonicalImportRow` has no security
   fields (ISIN, quantity, price) yet.
 - A holdings statement shows the #367 preview (`ImportHoldingsResponse`: positions with
-  `resolution`, cash balances, unreadable lines, conflicts). An `UNRESOLVED` security has a
-  "Find security" action (`POST /api/v1/securities` by ISIN).
+  `resolution`, cash balances, unreadable lines, conflicts). A position with
+  `addsSecurity` is marked "New": the import adds its security by itself (#779). Any other `UNRESOLVED`
+  one has no ISIN and gets a "Find security" action (`POST /api/v1/securities`).
 
 **Correcting a row.** A row's ⋯ → "Correct" opens a sheet with Type, Booking date, Amount,
 Description (and for trades Units, Price). Saving marks the row `Edited` (badge + "Show

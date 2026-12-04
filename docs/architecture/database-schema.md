@@ -1540,10 +1540,13 @@ symbol means in the workspace (`workspace_security_ticker`, set by `POST /api/v1
 `ticker`, for the caller's workspace only). Tickers are per workspace on purpose: they repeat across
 exchanges, and a shared mapping would let one workspace decide what another's statement holds, or
 discover another workspace's hand-entered security by its ticker (NFR-LIC-007). Positions are
-resolved again on every read and at the commit; the import never creates a security.
+resolved again on every read and at the commit. An ISIN no security has yet is added to the master by
+the commit (#779), with the statement's name and currency and the provenance `IMPORT`; the preview
+only announces it (`addsSecurity`). A position without an ISIN waits for the member. A rollback keeps
+the added securities.
 
 **Commit.** Refused while a line is unreadable (422 `IMPORT_HOLDINGS_UNREADABLE`, `rowNumbers`), a
-position resolves to nothing (422 `IMPORT_HOLDINGS_UNRESOLVED`, `unresolved`), two positions resolve
+position without an ISIN resolves to nothing (422 `IMPORT_HOLDINGS_UNRESOLVED`, `unresolved`), two positions resolve
 to one security, or the date is not one the account admits. The snapshot's balance is the sum of
 the statement's cash in the account's currency; other cash is summed by currency and kept in
 `snapshot_foreign_cash` with its source batch (V122, #614). Each position becomes a `snapshot_holding` with its quantity and V98's reported price, value and

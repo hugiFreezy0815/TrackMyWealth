@@ -22,6 +22,7 @@ import com.trackmywealth.backend.repository.WorkspaceSecurityTickerRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,7 +51,8 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li><b>Resolution.</b> A position is the security of its ISIN in the shared master, or else the
  *       one its symbol means in the workspace ({@code workspace_security_ticker}). It is resolved
  *       afresh on every read and at the commit, so a security the member creates after the upload
- *       counts at once. Nothing is ever created by the import itself.
+ *       counts at once. #779: an ISIN no security has yet is added to the master by the commit, and
+ *       only by the commit (FR-SMD-007); a position without an ISIN waits for the member.
  *   <li><b>Cash.</b> The cash in the account's own currency (the sum, if the statement lists
  *       several such balances) is the snapshot's balance; cash in another currency is shown only.
  *   <li><b>Commit.</b> Refused while a line is unreadable (422 {@code IMPORT_HOLDINGS_UNREADABLE}),
@@ -79,6 +81,7 @@ public class ImportHoldingsService {
   private final ImportHoldingRowRepository rowRepository;
   private final SecurityRepository securityRepository;
   private final WorkspaceSecurityTickerRepository tickerRepository;
+  private final SecurityService securityService;
   private final ImportSnapshotCompletionService completionService;
   private final ImportSnapshotExplanationService explanations;
   private final AccountCurrencyService accountCurrencyService;
@@ -88,6 +91,7 @@ public class ImportHoldingsService {
       ImportHoldingRowRepository rowRepository,
       SecurityRepository securityRepository,
       WorkspaceSecurityTickerRepository tickerRepository,
+      SecurityService securityService,
       ImportSnapshotCompletionService completionService,
       ImportSnapshotExplanationService explanations,
       AccountCurrencyService accountCurrencyService,
@@ -95,6 +99,7 @@ public class ImportHoldingsService {
     this.rowRepository = rowRepository;
     this.securityRepository = securityRepository;
     this.tickerRepository = tickerRepository;
+    this.securityService = securityService;
     this.completionService = completionService;
     this.explanations = explanations;
     this.accountCurrencyService = accountCurrencyService;
@@ -149,11 +154,13 @@ public class ImportHoldingsService {
     List<ImportHoldingRow> rows = rowRepository.findByImportBatchIdOrderByRowNumber(batch.getId());
     List<ImportHoldingRow> positions = ofKind(rows, ImportHoldingsValues.KIND_POSITION);
     Map<Integer, UUID> resolved = resolve(account.getWorkspace().getId(), positions);
+    Map<UUID, ImportHoldingRow> added = newSecurities(positions, resolved);
+    Map<Integer, UUID> planned = withNewSecurities(resolved, added);
     String currency = accountCurrencyService.ownCurrency(account);
     Map<String, BigDecimal> cashByCurrency = recordableCash(rows, account, currency);
     BigDecimal balance = cashByCurrency.remove(currency);
-    int unresolvedCount = positions.size() - resolved.size();
-    List<String> duplicates = duplicateSecurities(positions, resolved);
+    int unresolvedCount = positions.size() - planned.size();
+    List<String> duplicates = duplicateSecurities(positions, planned);
     List<ImportHoldingRow> errors = ofKind(rows, ImportHoldingsValues.KIND_ERROR);
 
     // Before the commit, what it would do now; afterwards, what it (and a rollback) did.
@@ -161,14 +168,16 @@ public class ImportHoldingsService {
     ImportSnapshotPlan plan = null;
     if (snapshot == null && ImportBatchValues.PARSED.equals(batch.getStatus())) {
       plan =
-          completionService.plan(
-              account,
-              batch.getHoldingsSnapshotDate(),
-              balance,
-              cashByCurrency,
-              quantities(positions, resolved),
-              costBases(positions, resolved),
-              unresolvedCount == 0 && duplicates.isEmpty());
+          namingNewSecurities(
+              completionService.plan(
+                  account,
+                  batch.getHoldingsSnapshotDate(),
+                  balance,
+                  cashByCurrency,
+                  quantities(positions, planned),
+                  costBases(positions, planned),
+                  unresolvedCount == 0 && duplicates.isEmpty()),
+              added);
       snapshot = plan.outcome();
     }
 
@@ -188,6 +197,7 @@ public class ImportHoldingsService {
               row.getReportedCostBasis(),
               row.getReportedCostBasis() == null ? null : row.getCurrency(),
               securityId == null ? ImportHoldingsValues.UNRESOLVED : ImportHoldingsValues.RESOLVED,
+              securityId == null && row.getIsin() != null,
               securityId,
               row.getWarningCodes().stream().map(code -> message(code, locale)).toList()));
     }
@@ -222,6 +232,7 @@ public class ImportHoldingsService {
             batch.getHoldingsSnapshotDate(),
             errors.size(),
             unresolvedCount,
+            added.size(),
             !duplicates.isEmpty(),
             locale);
     return new ImportHoldingsResponse(
@@ -267,7 +278,9 @@ public class ImportHoldingsService {
       throw holdsNoPositions();
     }
     LocalDate date = batch.getHoldingsSnapshotDate();
-    Map<Integer, UUID> resolved = resolve(account.getWorkspace().getId(), positions);
+    Map<Integer, UUID> known = resolve(account.getWorkspace().getId(), positions);
+    Map<UUID, ImportHoldingRow> added = newSecurities(positions, known);
+    Map<Integer, UUID> resolved = withNewSecurities(known, added);
     requireResolved(positions, resolved);
     List<String> duplicates = duplicateSecurities(positions, resolved);
     if (!duplicates.isEmpty()) {
@@ -286,14 +299,16 @@ public class ImportHoldingsService {
     }
     BigDecimal balance = cashByCurrency.remove(currency);
     ImportSnapshotPlan plan =
-        completionService.plan(
-            account,
-            date,
-            balance,
-            cashByCurrency,
-            quantities(positions, resolved),
-            costBases(positions, resolved),
-            true);
+        namingNewSecurities(
+            completionService.plan(
+                account,
+                date,
+                balance,
+                cashByCurrency,
+                quantities(positions, resolved),
+                costBases(positions, resolved),
+                true),
+            added);
     if (ImportSnapshotValues.OUT_OF_RANGE.equals(plan.outcome())) {
       throw new ResponseStatusException(
           HttpStatus.UNPROCESSABLE_CONTENT,
@@ -305,8 +320,9 @@ public class ImportHoldingsService {
       throw ImportSnapshotCompletionService.refusal(
           plan,
           explanations.explain(
-              plan.outcome(), plan, date, 0, 0, false, LocaleContextHolder.getLocale()));
+              plan.outcome(), plan, date, 0, 0, 0, false, LocaleContextHolder.getLocale()));
     }
+    addToMaster(added, resolved);
     List<ImportSnapshotHolding> holdings =
         positions.stream()
             .map(
@@ -388,6 +404,63 @@ public class ImportHoldingsService {
       }
     }
     return resolved;
+  }
+
+  // #779: the positions whose ISIN no security has yet, by the id the commit would give each. A
+  // random id, so the plan sees a security no snapshot holds. The reader refuses an invalid ISIN
+  // and one listed twice, so each row is a valid security of its own.
+  private static Map<UUID, ImportHoldingRow> newSecurities(
+      List<ImportHoldingRow> positions, Map<Integer, UUID> resolved) {
+    Map<UUID, ImportHoldingRow> added = new LinkedHashMap<>();
+    for (ImportHoldingRow row : positions) {
+      if (row.getIsin() != null && !resolved.containsKey(row.getRowNumber())) {
+        added.put(UUID.randomUUID(), row);
+      }
+    }
+    return added;
+  }
+
+  private static Map<Integer, UUID> withNewSecurities(
+      Map<Integer, UUID> resolved, Map<UUID, ImportHoldingRow> added) {
+    Map<Integer, UUID> all = new HashMap<>(resolved);
+    added.forEach((id, row) -> all.put(row.getRowNumber(), id));
+    return all;
+  }
+
+  // A difference about a security that is not stored yet: named as the statement does, without the
+  // id, which leads nowhere.
+  private static ImportSnapshotPlan namingNewSecurities(
+      ImportSnapshotPlan plan, Map<UUID, ImportHoldingRow> added) {
+    List<ImportSnapshotPlan.Conflict> conflicts = new ArrayList<>();
+    for (ImportSnapshotPlan.Conflict conflict : plan.conflicts()) {
+      ImportHoldingRow row = added.get(conflict.securityId());
+      conflicts.add(
+          row == null
+              ? conflict
+              : new ImportSnapshotPlan.Conflict(
+                  conflict.part(),
+                  null,
+                  row.getIsin(),
+                  row.getSecurityName(),
+                  conflict.existingValue(),
+                  conflict.statementValue()));
+    }
+    return new ImportSnapshotPlan(plan.outcome(), plan.existing(), plan.adds(), conflicts);
+  }
+
+  // Adds the new securities to the master, in the order of their ISINs: two imports adding the same
+  // ones wait for each other instead of deadlocking. The one that comes second uses the first's.
+  private void addToMaster(Map<UUID, ImportHoldingRow> added, Map<Integer, UUID> resolved) {
+    added.entrySet().stream()
+        .sorted(Comparator.comparing(entry -> entry.getValue().getIsin()))
+        .forEach(
+            entry -> {
+              ImportHoldingRow row = entry.getValue();
+              resolved.put(
+                  row.getRowNumber(),
+                  securityService.addFromStatement(
+                      entry.getKey(), row.getIsin(), row.getSecurityName(), row.getCurrency()));
+            });
   }
 
   private static void requireResolved(List<ImportHoldingRow> positions, Map<Integer, UUID> ids) {
