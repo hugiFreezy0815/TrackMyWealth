@@ -30,7 +30,7 @@ export function ScreenHeader({
   context?: string;
   /** W03: the pages above this one, as links before the context line. Replaces `back`. */
   trail?: readonly { label: string; onPress: () => void }[];
-  back?: { label: string; onPress: () => void };
+  back?: { label: string; onPress: () => void; icon?: 'x' };
   actions?: ReactNode;
   /** The eye control (FR-CLI-005). */
   privacyToggle?: boolean;
@@ -66,7 +66,7 @@ export function ScreenHeader({
       >
         {back ? (
           <IconButton
-            icon="chevron-left"
+            icon={back.icon ?? 'chevron-left'}
             label={back.label}
             onPress={back.onPress}
             outlined={false}

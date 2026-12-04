@@ -1,4 +1,5 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Platform } from 'react-native';
 
 import {
   AccountDetailLayout,
@@ -6,6 +7,7 @@ import {
 } from '@/features/account-detail/account-detail-layout';
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
+import { leaveScreen } from '@/features/shell/leave';
 import { homeFor } from '@/features/shell/navigation';
 import { ShellScreen } from '@/features/shell/screen';
 import { TransactionDetail } from '@/features/transaction-detail/transaction-detail';
@@ -33,7 +35,9 @@ export default function TransactionDetailRoute() {
       pathname: '/accounts/[accountId]' as const,
       params: { accountId: parentAccountId },
     };
-    if (repaymentOrigin) router.dismissTo(href);
+    // On a phone the account is the screen below; the desktop panel closes onto its account.
+    if (!desktop && Platform.OS !== 'web') leaveScreen(router, href);
+    else if (repaymentOrigin) router.dismissTo(href);
     else router.replace(href);
   };
   const openRelated = (id: string, transactionAccountId = accountId) => {

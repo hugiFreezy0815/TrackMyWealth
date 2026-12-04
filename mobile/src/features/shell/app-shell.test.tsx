@@ -1,6 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
-import { Platform, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Button, Platform, Text, useWindowDimensions } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
 
 import type { Identity } from '@/features/auth/session';
@@ -40,6 +41,16 @@ const ORIGINAL_OS = Platform.OS;
 function viewport(width: number, os: typeof Platform.OS = 'ios') {
   Platform.OS = os;
   jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 800, scale: 2, fontScale: 1 });
+}
+
+function PortfolioRoute() {
+  const router = useRouter();
+  return <Button title="Open account" onPress={() => router.push('/accounts/acc-1')} />;
+}
+
+function AccountRoute() {
+  const router = useRouter();
+  return <Button title="Back to portfolio" onPress={() => router.back()} />;
 }
 
 function renderShell(identity: Identity | null = MEMBER, initialUrl = '/overview') {
@@ -127,6 +138,44 @@ describe('AppShell navigation per device (US-01-13)', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'More' }));
 
     expect(view.getPathname()).toBe('/more');
+  });
+
+  it('pops an account to its source portfolio on native', async () => {
+    viewport(390);
+    const view = await renderRouter(
+      {
+        _layout: () => withIntl(<AppShell identity={MEMBER} />),
+        overview: () => null,
+        'overview/[portfolioId]': PortfolioRoute,
+        'accounts/[accountId]/index': AccountRoute,
+      },
+      { initialUrl: '/overview/p-1' },
+    );
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Open account' }));
+    expect(view.getPathname()).toBe('/accounts/acc-1');
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeSelected();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to portfolio' }));
+    expect(view.getPathname()).toBe('/overview/p-1');
+  });
+
+  it.each(['ios', 'web'] as const)('shows the correct navigation on an import (%s)', async (os) => {
+    viewport(390, os);
+    await renderRouter(
+      {
+        _layout: () => withIntl(<AppShell identity={MEMBER} />),
+        overview: () => null,
+        'imports/new': () => <Text>Import form</Text>,
+      },
+      { initialUrl: '/imports/new' },
+    );
+
+    expect(screen.getByText('Import form')).toBeTruthy();
+    if (os === 'ios') {
+      expect(screen.queryByRole('tab')).toBeNull();
+    } else {
+      expect(screen.getByRole('link', { name: 'Overview' })).toHaveProp('aria-current', 'page');
+    }
   });
 
   it('opens a deep link to a screen that is not built yet safely, without data', async () => {

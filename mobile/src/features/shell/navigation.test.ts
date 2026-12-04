@@ -1,4 +1,4 @@
-import { homeFor, isCurrentRoute, layoutFor, navigationFor } from './navigation';
+import { homeFor, isCurrentRoute, isFormRoute, layoutFor, navigationFor } from './navigation';
 
 const hrefs = (layout: Parameters<typeof navigationFor>[0], administrator = false) =>
   navigationFor(layout, administrator).map((entry) => entry.href);
@@ -43,9 +43,29 @@ describe('member and administrator navigation', () => {
     expect(isCurrentRoute('/accounts/a', '/overview')).toBe(true);
     expect(isCurrentRoute('/accounts/a/transactions/b', '/overview')).toBe(true);
     expect(isCurrentRoute('/portfolios/new', '/overview')).toBe(true);
+    expect(isCurrentRoute('/imports/new', '/overview')).toBe(true);
     expect(isCurrentRoute('/accounts/a', '/investments')).toBe(false);
     expect(isCurrentRoute('/settings', '/more')).toBe(true);
     expect(isCurrentRoute('/settings', '/settings')).toBe(true);
     expect(isCurrentRoute('/reference-data', '/overview')).toBe(false);
   });
+});
+
+describe('add and import presentation', () => {
+  it.each([
+    '/imports/new',
+    '/accounts/a/imports/new',
+    '/accounts/[accountId]/imports/new',
+    '/portfolios/new',
+    '/portfolios/p/accounts/new',
+  ])('presents %s as a form', (pathname) => {
+    expect(isFormRoute(pathname)).toBe(true);
+  });
+
+  it.each(['/overview/a', '/accounts/a', '/accounts/a/transactions/new'])(
+    'keeps %s in the main stack',
+    (pathname) => {
+      expect(isFormRoute(pathname)).toBe(false);
+    },
+  );
 });

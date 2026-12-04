@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, ScrollView, Text } from 'react-native';
 
 import { ActionButton, ErrorBanner, localDateToIso } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { showToast } from '@/features/shell/toast';
+import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -49,6 +50,8 @@ type AccountFormProps = {
    * imported into it (#702). The statement brings the history, so no opening balance is asked.
    */
   onCreated?: (account: Account) => void;
+  /** What closing the form now would lose. */
+  onDraft?: (draft: DraftState) => void;
 };
 
 /** S6 Add account and its starting value (US-04-11, add-account.md). */
@@ -60,6 +63,7 @@ export function AccountForm({
   onImport,
   initial,
   onCreated,
+  onDraft,
 }: AccountFormProps) {
   const intl = useIntl();
   const theme = useTheme();
@@ -74,6 +78,7 @@ export function AccountForm({
       : start;
     return initial?.currency ? { ...typed, currency: initial.currency } : typed;
   });
+  const [initialDraft] = useState(draft);
   const [phase, setPhase] = useState<AccountPhase>('form');
   const [created, setCreated] = useState<Account | null>(null);
   const create = useCreateAccount();
@@ -81,6 +86,15 @@ export function AccountForm({
   // Guards the non-idempotent POST: a second tap can arrive before `isPending` re-renders.
   const busy = useRef(false);
   const inFlight = create.isPending || saveIdentifier.isPending;
+  const draftState = inFlight
+    ? 'saving'
+    : phase === 'identifier' || draft !== initialDraft
+      ? 'unsaved'
+      : 'clean';
+  useEffect(() => {
+    // The starting value step reports its own input.
+    if (phase !== 'starting') onDraft?.(draftState);
+  }, [draftState, onDraft, phase]);
   const openingDateValid = draft.openedAt === null || draft.openedAt <= localDateToIso(new Date());
   const canCreate =
     online && !inFlight && created === null && openingDateValid && accountDraftComplete(draft);
@@ -256,7 +270,13 @@ export function AccountForm({
       ) : null}
 
       {phase === 'starting' && created ? (
-        <StartingValueStep account={created} online={online} onDone={finish} onImport={onImport} />
+        <StartingValueStep
+          account={created}
+          online={online}
+          onDone={finish}
+          onImport={onImport}
+          onDraft={onDraft}
+        />
       ) : null}
     </ScrollView>
   );

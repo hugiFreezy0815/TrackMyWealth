@@ -47,8 +47,17 @@ export function homeFor(administrator: boolean): '/overview' | '/reference-data'
 export function isCurrentRoute(pathname: string, href: NavigationItem['href']): boolean {
   if (pathname === href) return true;
   // Portfolio tabs, accounts and transactions all open from Overview (M25r).
-  if (href === '/overview') return /^\/(overview|accounts|portfolios)\//.test(pathname);
+  if (href === '/overview') {
+    return /^\/(overview|accounts|portfolios|imports)\//.test(pathname);
+  }
   // Settings is reached from More on phone and tablet.
   if (href === '/more') return pathname === '/settings';
   return false;
+}
+
+/** Both concrete URLs and file-based route names match these add/import destinations. */
+export function isFormRoute(pathname: string): boolean {
+  return /^\/(?:imports|accounts\/[^/]+\/imports|portfolios(?:\/[^/]+\/accounts)?)\/new$/.test(
+    pathname,
+  );
 }

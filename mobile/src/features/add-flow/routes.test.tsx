@@ -10,9 +10,21 @@ import { problem } from './test-fixtures';
 import { usePortfolio } from './use-create';
 
 const mockReplace = jest.fn();
+const mockDismissTo = jest.fn();
+const mockBack = jest.fn();
+let mockFocused = true;
+let mockRoutes = [{ name: 'portfolios/[portfolioId]/accounts/new' }];
 jest.mock('@/global.css', () => ({}));
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ replace: mockReplace }),
+  useRouter: () => ({
+    replace: mockReplace,
+    dismissTo: mockDismissTo,
+    back: mockBack,
+    canGoBack: () => true,
+  }),
+  useIsFocused: () => mockFocused,
+  useNavigation: () => ({ getState: () => ({ routes: mockRoutes }) }),
+  usePreventRemove: () => () => undefined,
   useLocalSearchParams: () => ({ portfolioId: 'p-gone' }),
 }));
 jest.mock('@/features/shell/screen', () => ({
@@ -20,7 +32,7 @@ jest.mock('@/features/shell/screen', () => ({
     return children;
   },
 }));
-jest.mock('@/features/shell/toast', () => ({ showToast: jest.fn() }));
+jest.mock('@/features/shell/toast', () => ({ showToast: jest.fn(), ToastHost: () => null }));
 jest.mock('./use-create', () => ({ usePortfolio: jest.fn() }));
 
 function portfolioQuery(state: Record<string, unknown>) {
@@ -33,7 +45,11 @@ function portfolioQuery(state: Record<string, unknown>) {
   } as never;
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockFocused = true;
+  mockRoutes = [{ name: 'portfolios/[portfolioId]/accounts/new' }];
+});
 
 describe('Add account route (#491)', () => {
   it('returns to the overview with a toast when the portfolio no longer exists', async () => {
@@ -41,9 +57,29 @@ describe('Add account route (#491)', () => {
       .mocked(usePortfolio)
       .mockReturnValue(portfolioQuery({ isError: true, error: problem(404, 'NOT_FOUND') }));
     await renderWithIntl(<AddAccountRoute />);
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/overview'));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/overview'));
     expect(showToast).toHaveBeenCalledWith('addAccount.portfolioGone');
     expect(screen.queryByText(en['problem.NOT_FOUND'])).toBeNull();
+  });
+
+  it('returns to the import below it instead of hiding the overview behind its sheet', async () => {
+    mockRoutes = [{ name: 'imports/new' }, ...mockRoutes];
+    jest
+      .mocked(usePortfolio)
+      .mockReturnValue(portfolioQuery({ isError: true, error: problem(404, 'NOT_FOUND') }));
+    await renderWithIntl(<AddAccountRoute />);
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(mockDismissTo).not.toHaveBeenCalled();
+  });
+
+  it('does not navigate from below another screen', async () => {
+    mockFocused = false;
+    jest
+      .mocked(usePortfolio)
+      .mockReturnValue(portfolioQuery({ isError: true, error: problem(404, 'NOT_FOUND') }));
+    await renderWithIntl(<AddAccountRoute />);
+    expect(showToast).not.toHaveBeenCalled();
+    expect(mockDismissTo).not.toHaveBeenCalled();
   });
 
   it('offers a retry for other load failures and stays', async () => {
@@ -54,6 +90,7 @@ describe('Add account route (#491)', () => {
     expect(screen.getByText(en['problem.INTERNAL'])).toBeTruthy();
     expect(screen.getByRole('button', { name: en['error.retry'] })).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockDismissTo).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
   });
 });

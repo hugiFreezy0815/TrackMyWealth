@@ -6,6 +6,7 @@ import { useAccount } from '@/api/queries/resources';
 import { Spacing } from '@/constants/theme';
 import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
 import { layoutFor } from '@/features/shell/navigation';
+import { leaveScreen } from '@/features/shell/leave';
 import { ShellScreen } from '@/features/shell/screen';
 import { TransactionDetail } from '@/features/transaction-detail/transaction-detail';
 
@@ -139,7 +140,7 @@ export function AccountDetailLayout({
         titleRef={titleRef}
         refreshing={refreshing}
         onRefresh={() => void refresh()}
-        onBack={() => router.replace('/overview')}
+        onBack={() => leaveScreen(router)}
         onTransaction={openActivity}
         onRepaymentTransaction={openRepayment}
         liabilityInAside={desktop}

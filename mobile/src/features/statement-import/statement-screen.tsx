@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Alert, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import {
   ActionButton,
@@ -27,6 +27,7 @@ import {
   isUnsupportedHoldings,
   reviewableBatch,
 } from './model';
+import { NativeImportBackGuard } from './native-import-back-guard';
 import { OpenBatches } from './open-batches';
 import { ReviewStep } from './review-step';
 import { useText } from './statement-text';
@@ -38,6 +39,7 @@ type Props = {
   initialBatchId?: string;
   onShowAccount: (id: string) => void;
   onExit: () => void;
+  guardNativeBack?: boolean;
   /** S7 v2 "Create account from this statement" when no portfolio fits yet. */
   onAddPortfolio?: () => void;
 };
@@ -51,13 +53,35 @@ export function StatementImportScreen({
   initialBatchId,
   onShowAccount,
   onExit,
+  guardNativeBack = false,
   onAddPortfolio,
 }: Props) {
   const t = useText();
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const desktop = layoutFor(width) === 'desktop';
-  const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit });
+  const guarded = guardNativeBack && Platform.OS !== 'web';
+  const [exitRequested, setExitRequested] = useState(false);
+  const exit = guarded ? () => setExitRequested(true) : onExit;
+  const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit: exit });
+  // Discarding needs the server. Without it, the member may leave and continue the open import later.
+  const askExit =
+    guarded && (!flow.online || flow.error !== null)
+      ? () =>
+          Alert.alert(t('statement.leave.title'), t('statement.leave.body'), [
+            { text: t('statement.leave.stay'), style: 'cancel' },
+            ...(flow.online
+              ? [
+                  {
+                    text: t('statement.discard'),
+                    style: 'destructive' as const,
+                    onPress: () => void flow.discard(),
+                  },
+                ]
+              : []),
+            { text: t('statement.leave.confirm'), onPress: () => setExitRequested(true) },
+          ])
+      : flow.askDiscard;
   usePageDropGuard(flow.routed);
   const { batch } = flow;
   const reviewable = reviewableBatch(batch);
@@ -206,7 +230,17 @@ export function StatementImportScreen({
           variant="secondary"
           label={t('statement.cancel')}
           disabled={flow.busy}
-          onPress={batch ? flow.askDiscard : onExit}
+          onPress={batch ? askExit : exit}
+        />
+      ) : null}
+      {guarded ? (
+        <NativeImportBackGuard
+          blocked={flow.busy || (batch != null && !isDone && batch.status !== 'DISCARDED')}
+          busy={flow.busy}
+          confirming={flow.dialog === 'discard'}
+          exitRequested={exitRequested}
+          onConfirmNeeded={askExit}
+          onExit={onExit}
         />
       ) : null}
       <Dialog
