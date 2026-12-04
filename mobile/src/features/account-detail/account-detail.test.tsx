@@ -497,6 +497,24 @@ describe('depot page on the desktop web (#752, W03)', () => {
     expect(screen.getByRole('button', { name: 'All activity' })).toBeTruthy();
   });
 
+  it.each([
+    ['offline', 'Connect to the internet to import a statement.'],
+    ['archived', 'Restore the account to change it.'],
+  ])('says why the header import is disabled: %s (#778)', async (why, reason) => {
+    const state = depot(txn(0));
+    if (why === 'archived') state.account = { ...state.account, status: 'ARCHIVED' };
+    await renderDetail({ desktop: true });
+    const importButton = () => screen.getByRole('button', { name: 'Import statement' });
+    await screen.findByRole('button', { name: 'Import statement' });
+    try {
+      if (why === 'offline') await act(async () => onlineManager.setOnline(false));
+      expect(importButton()).toBeDisabled();
+      expect(importButton().props.accessibilityHint).toBe(reason);
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+  });
+
   it('marks a voided booking in the recent activity, as the Activity tab does', async () => {
     depot(
       txn(0, { counterpartyName: 'Novartis', voidedAt: '2026-10-18T08:00:00Z' }),
