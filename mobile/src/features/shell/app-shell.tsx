@@ -16,8 +16,9 @@ import { restoreAmountVisibility } from '@/features/privacy/amount-visibility';
 import { useAppSwitcherProtection } from '@/features/privacy/screen-protection';
 
 import { OfflineBanner } from './offline-banner';
+import { openTab } from './leave';
 import { ToastHost } from './toast';
-import { isCurrentRoute, isFormRoute, layoutFor, navigationFor } from './navigation';
+import { homeFor, isCurrentRoute, isFormRoute, layoutFor, navigationFor } from './navigation';
 
 /** W01: the 248 px desktop sidebar. */
 export const SIDEBAR_WIDTH = 248;
@@ -76,7 +77,7 @@ export function AppShell({
             accessibilityLabel={label}
             aria-current={web && selected ? 'page' : undefined}
             aria-selected={web ? undefined : selected}
-            onPress={() => router.navigate(item.href)}
+            onPress={() => openTab(router, pathname, item.href, homeFor(administrator))}
             style={({ pressed }) => [
               styles.navigationItem,
               desktop && styles.desktopItem,
@@ -146,7 +147,8 @@ export function AppShell({
                 />
               )}
             </RepaymentHistoryProvider>
-            <ToastHost />
+            {/* An iOS form is a page sheet above the shell and shows the toast itself. */}
+            {Platform.OS === 'ios' && isFormRoute(pathname) ? null : <ToastHost />}
           </View>
           {!desktop && (web || !isFormRoute(pathname)) && menu}
         </View>

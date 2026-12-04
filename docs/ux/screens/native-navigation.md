@@ -16,6 +16,15 @@ M25 shows tab selection in English at `115:2999` and in German at `115:3443`.
 Web keeps its sidebar or compact navigation. Overview is current on portfolio, account,
 transaction, add and statement-import URLs. More is current on the compact Settings page.
 
+## Leaving a screen on iOS and Android
+
+- Back and Close return to the screen that opened this one. A form opened from an import returns to
+  that import.
+- A tab press leaves at most the home tab below the chosen tab. Signing out clears every screen.
+- Closing an add form with unsaved input asks first. While it saves, the form stays open.
+- An open import can be left without discarding it when the device is offline or a request failed.
+  It stays open and can be continued later.
+
 ## Differences from Figma
 
 | Control           | Current implementation                                                   | Status                         |

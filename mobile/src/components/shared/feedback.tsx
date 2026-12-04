@@ -226,7 +226,7 @@ export function Dialog({
   const nativeSheet = bottom && Platform.OS !== 'web';
   // A modal covers the whole screen, so the shell's safe area does not apply inside it.
   const insets = useContext(SafeAreaInsetsContext);
-  const reducedMotion = useReducedMotion(visible);
+  const reducedMotion = useReducedMotion();
   const requestClose = useCallback(() => {
     if (!closeDisabled) onClose();
   }, [closeDisabled, onClose]);

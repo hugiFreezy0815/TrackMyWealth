@@ -2,6 +2,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
 
 import { StatementImportScreen } from '@/features/statement-import/statement-screen';
+import { leaveScreen } from '@/features/shell/leave';
 import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 
 export default function ImportRoute() {
@@ -11,7 +12,7 @@ export default function ImportRoute() {
     <ModalFormScreen title={intl.formatMessage({ id: 'statement.title' })}>
       <StatementImportScreen
         guardNativeBack
-        onExit={() => router.replace('/overview')}
+        onExit={() => leaveScreen(router)}
         onAddPortfolio={() => router.push('/portfolios/new' as Href)}
         onShowAccount={(id) =>
           router.replace({

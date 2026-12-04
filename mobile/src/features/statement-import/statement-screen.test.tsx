@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { randomUUID } from 'expo-crypto';
+import { useEffect } from 'react';
 import { IntlProvider } from 'react-intl';
+import { Alert } from 'react-native';
 
 import { invalidateFinancialData } from '@/api/queries/invalidation';
 import { useAccount, useAccounts, usePortfolios } from '@/api/queries/resources';
@@ -27,10 +29,21 @@ import { supportsUploadReplay } from './upload-replay';
 import { SLOW_UPLOAD_MS } from './use-statement-import';
 
 let mockHidden = false;
+const mockUseEffect = useEffect;
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'statement-upload-uuid') }));
+// The guard needs a navigator (native-import-back-guard.test.tsx); here only its exit.
+jest.mock('./native-import-back-guard', () => ({
+  NativeImportBackGuard: function Guard(props: { exitRequested: boolean; onExit: () => void }) {
+    const { exitRequested, onExit } = props;
+    mockUseEffect(() => {
+      if (exitRequested) onExit();
+    }, [exitRequested, onExit]);
+    return null;
+  },
+}));
 jest.mock('./upload-replay', () => ({ supportsUploadReplay: jest.fn(() => false) }));
 jest.mock('./device-files', () => ({
   deletePickedCopy: jest.fn(),
@@ -232,7 +245,9 @@ function reviewFixture(changes: Partial<Batch> = {}, rows?: ImportRow[]) {
   );
 }
 
-async function mount(props: { accountId?: string; initialBatchId?: string } = {}) {
+async function mount(
+  props: { accountId?: string; initialBatchId?: string; guardNativeBack?: boolean } = {},
+) {
   const onShowAccount = jest.fn();
   const onExit = jest.fn();
   await render(
@@ -241,6 +256,7 @@ async function mount(props: { accountId?: string; initialBatchId?: string } = {}
         <StatementImportScreen
           accountId={'accountId' in props ? props.accountId : 'a-1'}
           initialBatchId={props.initialBatchId}
+          guardNativeBack={props.guardNativeBack}
           onShowAccount={onShowAccount}
           onExit={onExit}
         />
@@ -1386,5 +1402,23 @@ describe('S7 step 3 and cancel (#492)', () => {
     expect(
       server.callsOf('post', '/api/v1/accounts/{accountId}/imports/{batchId}/discard')[0].options,
     ).toMatchObject({ version: 4 });
+  });
+  it('lets the member leave an open import offline without discarding it', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    reviewFixture();
+    const { onExit } = await mount({ initialBatchId: 'b-1', guardNativeBack: true });
+    await commitButton(41);
+    await act(async () => onlineManager.setOnline(false));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+
+    const buttons = alert.mock.calls[0][2] ?? [];
+    expect(buttons.map((button) => button.text)).toEqual(['Stay', 'Leave']);
+    await act(async () => buttons[1].onPress?.());
+
+    expect(onExit).toHaveBeenCalled();
+    expect(
+      server.callsOf('post', '/api/v1/accounts/{accountId}/imports/{batchId}/discard'),
+    ).toEqual([]);
+    alert.mockRestore();
   });
 });

@@ -6,12 +6,15 @@ import { useWorkspace } from '@/api/queries/resources';
 import { ErrorBanner, LoadingSkeleton } from '@/components/shared';
 import { Spacing } from '@/constants/theme';
 import { PortfolioForm } from '@/features/add-flow/portfolio-form';
+import { leaveScreen } from '@/features/shell/leave';
 import { ModalFormScreen } from '@/features/shell/modal-form-screen';
+import { useDraftGuard } from '@/features/shell/use-draft-guard';
 
 export default function AddPortfolioRoute() {
   const router = useRouter();
   const intl = useIntl();
   const workspace = useWorkspace();
+  const { onDraft, leave } = useDraftGuard();
   return (
     <ModalFormScreen title={intl.formatMessage({ id: 'addPortfolio.title' })}>
       <View style={{ width: '100%', maxWidth: 720, alignSelf: 'center', padding: Spacing.three }}>
@@ -22,12 +25,15 @@ export default function AddPortfolioRoute() {
         {workspace.data ? (
           <PortfolioForm
             workspaceCurrency={workspace.data.currency}
-            onCancel={() => router.replace('/overview')}
+            onDraft={onDraft}
+            onCancel={() => leaveScreen(router)}
             onCreated={(portfolio) =>
-              router.replace({
-                pathname: '/portfolios/[portfolioId]/accounts/new',
-                params: { portfolioId: portfolio.id },
-              } as Href)
+              leave(() =>
+                router.replace({
+                  pathname: '/portfolios/[portfolioId]/accounts/new',
+                  params: { portfolioId: portfolio.id },
+                } as Href),
+              )
             }
           />
         ) : null}

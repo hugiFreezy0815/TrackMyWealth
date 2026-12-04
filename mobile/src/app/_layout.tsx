@@ -6,6 +6,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 
 import { configureQueryEnvironment, queryClient } from '@/api/queries/client';
 import { retryAfterUpdateRequired } from '@/features/shell/retry-after-update-required';
+import { watchReducedMotion } from '@/hooks/use-reduced-motion';
 import { AppIntlProvider } from '@/i18n';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -36,6 +37,7 @@ export default function TabLayout() {
   );
 
   useEffect(() => {
+    watchReducedMotion();
     const stopQueryEnvironment = configureQueryEnvironment();
     const removeBackForwardGuard = installBackForwardGuard(() => sessionSnapshot().signedIn);
     const unsubscribe = subscribeSession(() => setSession(sessionSnapshot()));

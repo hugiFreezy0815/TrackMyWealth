@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import {
   ActionButton,
@@ -64,6 +64,24 @@ export function StatementImportScreen({
   const [exitRequested, setExitRequested] = useState(false);
   const exit = guarded ? () => setExitRequested(true) : onExit;
   const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit: exit });
+  // Discarding needs the server. Without it, the member may leave and continue the open import later.
+  const askExit =
+    guarded && (!flow.online || flow.error !== null)
+      ? () =>
+          Alert.alert(t('statement.leave.title'), t('statement.leave.body'), [
+            { text: t('statement.leave.stay'), style: 'cancel' },
+            ...(flow.online
+              ? [
+                  {
+                    text: t('statement.discard'),
+                    style: 'destructive' as const,
+                    onPress: () => void flow.discard(),
+                  },
+                ]
+              : []),
+            { text: t('statement.leave.confirm'), onPress: () => setExitRequested(true) },
+          ])
+      : flow.askDiscard;
   usePageDropGuard(flow.routed);
   const { batch } = flow;
   const reviewable = reviewableBatch(batch);
@@ -212,7 +230,7 @@ export function StatementImportScreen({
           variant="secondary"
           label={t('statement.cancel')}
           disabled={flow.busy}
-          onPress={batch ? flow.askDiscard : exit}
+          onPress={batch ? askExit : exit}
         />
       ) : null}
       {guarded ? (
@@ -221,7 +239,7 @@ export function StatementImportScreen({
           busy={flow.busy}
           confirming={flow.dialog === 'discard'}
           exitRequested={exitRequested}
-          onConfirmNeeded={flow.askDiscard}
+          onConfirmNeeded={askExit}
           onExit={onExit}
         />
       ) : null}
