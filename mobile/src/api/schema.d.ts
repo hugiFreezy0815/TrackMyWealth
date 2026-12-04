@@ -3708,6 +3708,8 @@ export interface components {
       reportedCostBasisCurrency: string | null;
       /** @enum {string} */
       resolution: 'RESOLVED' | 'UNRESOLVED';
+      /** @description No security has this ISIN yet: the commit adds it to the security master. Otherwise create an UNRESOLVED position's security before the commit. */
+      addsSecurity: boolean;
       /** Format: uuid */
       securityId: string | null;
       warnings: components['schemas']['ImportRowErrorResponse'][];
@@ -3973,7 +3975,7 @@ export interface components {
        * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
        */
       reportedCostBasis?: DecimalString;
-      /** @description Currency of reportedCostBasis. Defaults to the account currency when the security or reportedCurrency is in it. On a replace, an unchanged cost basis whose currency is unknown may be sent back without one and stays unknown. Required otherwise (400). */
+      /** @description Currency of reportedCostBasis. Defaults to the account currency when the security or reportedCurrency is in it; a security's currency that was only taken from an imported statement does not count. On a replace, an unchanged cost basis whose currency is unknown may be sent back without one and stays unknown. Required otherwise (400). */
       reportedCostBasisCurrency?: string;
       /**
        * Format: decimal

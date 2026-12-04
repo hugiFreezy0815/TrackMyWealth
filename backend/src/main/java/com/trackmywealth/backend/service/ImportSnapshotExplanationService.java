@@ -42,10 +42,11 @@ public class ImportSnapshotExplanationService {
   }
 
   /**
-   * A holdings statement's sentence.
+   * A holdings statement's sentence, and a second one if its commit adds securities.
    *
    * @param outcome the plan's outcome before the commit, or the batch's snapshot record after it
    * @param plan the plan before the commit, {@code null} after it
+   * @param newSecurities how many securities the commit would add to the master (#779)
    */
   public String explain(
       String outcome,
@@ -53,6 +54,7 @@ public class ImportSnapshotExplanationService {
       LocalDate date,
       int unreadable,
       int unresolved,
+      int newSecurities,
       boolean securityTwice,
       Locale locale) {
     if (unreadable > 0) {
@@ -67,7 +69,11 @@ public class ImportSnapshotExplanationService {
     if (outcome == null) {
       return null;
     }
-    return snapshotSentence(PREFIX, outcome, plan, date, locale);
+    String sentence = snapshotSentence(PREFIX, outcome, plan, date, locale);
+    if (newSecurities > 0 && plan != null && plan.committable() && !plan.decided()) {
+      return sentence + " " + message(PREFIX + "ADDS_SECURITIES", locale, newSecurities);
+    }
+    return sentence;
   }
 
   /**

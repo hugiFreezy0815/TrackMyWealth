@@ -4,6 +4,7 @@ import com.trackmywealth.backend.entity.Security;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -20,6 +21,40 @@ public interface SecurityRepository extends JpaRepository<Security, UUID> {
   List<Security> findByIsinIn(Collection<String> isins);
 
   Optional<Security> findBySyntheticKey(String syntheticKey);
+
+  /**
+   * #779: those of {@code ids} whose denomination currency is only the one a statement quoted the
+   * position in, which need not be the security's own.
+   */
+  @Query(
+      "SELECT p.securityId FROM SecurityFieldProvenance p WHERE p.securityId IN :ids"
+          + " AND p.fieldName = 'denominationCurrency' AND p.confidence = 'DERIVED'")
+  Set<UUID> findIdsWithDerivedCurrency(@Param("ids") Collection<UUID> ids);
+
+  /** Locks the row, so that two members completing it take turns (see {@link #complete}). */
+  @Query(value = "SELECT id FROM security WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+  UUID lock(@Param("id") UUID id);
+
+  /** #779: sets the values given on a record an import added; {@code null} keeps the stored one. */
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE security SET display_name = COALESCE(:displayName, display_name),"
+              + " legal_name = COALESCE(:legalName, legal_name),"
+              + " instrument_type = COALESCE(:instrumentType, instrument_type),"
+              + " security_country = COALESCE(:securityCountry, security_country),"
+              + " issuer_country = COALESCE(:issuerCountry, issuer_country),"
+              + " denomination_currency = COALESCE(:currency, denomination_currency)"
+              + " WHERE id = :id",
+      nativeQuery = true)
+  void complete(
+      @Param("id") UUID id,
+      @Param("legalName") String legalName,
+      @Param("displayName") String displayName,
+      @Param("instrumentType") String instrumentType,
+      @Param("securityCountry") String securityCountry,
+      @Param("issuerCountry") String issuerCountry,
+      @Param("currency") String currency);
 
   /**
    * Inserts the row unless one with the same ISIN (or, for an idempotent no-ISIN request, the same

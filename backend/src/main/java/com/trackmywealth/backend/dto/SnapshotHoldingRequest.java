@@ -38,7 +38,8 @@ public record SnapshotHoldingRequest(
     @Schema(
             description =
                 "Currency of reportedCostBasis. Defaults to the account currency when the security"
-                    + " or reportedCurrency is in it. On a replace, an unchanged cost basis whose"
+                    + " or reportedCurrency is in it; a security's currency that was only taken"
+                    + " from an imported statement does not count. On a replace, an unchanged cost basis whose"
                     + " currency is unknown may be sent back without one and stays unknown."
                     + " Required otherwise (400).")
         @ValidCurrencyCode

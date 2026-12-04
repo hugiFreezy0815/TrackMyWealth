@@ -25,7 +25,8 @@ import java.util.Locale;
  * identity.
  *
  * <p>If the ISIN already exists, the existing record is returned unchanged and every other field
- * here is ignored - shared reference data is never edited by a later caller (NFR-LIC-007).
+ * here is ignored - shared reference data is never edited by a later caller (NFR-LIC-007). Only the
+ * values an import left open on a record it added are filled in, once (#779).
  *
  * <p>{@code ticker} (#273) is not part of the shared record: it maps the ticker, upper-cased, to
  * the returned security for the caller's workspace only, new or existing alike, so a holdings

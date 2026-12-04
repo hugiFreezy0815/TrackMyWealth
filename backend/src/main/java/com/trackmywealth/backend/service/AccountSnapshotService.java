@@ -386,20 +386,25 @@ public class AccountSnapshotService {
   /**
    * #527: the currency of each position's cost basis, in request order; null for a position without
    * one. A cost basis without a currency is in the account currency when the security or the
-   * statement value is in it (PO 2026-11-14; the same rule V125 backfilled). A replace may send
-   * back unchanged a cost basis whose currency is unknown ({@code unknownCurrencyCostBases}, by
-   * security): it stays unknown. Otherwise nothing is guessed.
+   * statement value is in it (PO 2026-11-14; the same rule V125 backfilled). A security's currency
+   * that was only taken from a statement does not count (#779). A replace may send back unchanged a
+   * cost basis whose currency is unknown ({@code unknownCurrencyCostBases}, by security): it stays
+   * unknown. Otherwise nothing is guessed.
    *
    * @throws ApiException 400 {@code VALIDATION_FAILED} naming {@code
    *     holdings[i].reportedCostBasisCurrency} when the currency is missing and cannot default
    * @throws ResponseStatusException 422 for a cost basis currency or account-currency cost without
    *     a cost basis, or an account-currency cost beside a cost basis already in that currency
    */
-  private static List<String> costBasisCurrencies(
+  private List<String> costBasisCurrencies(
       List<SnapshotHoldingRequest> holdings,
       Map<UUID, Security> securities,
       String currency,
       Map<UUID, BigDecimal> unknownCurrencyCostBases) {
+    Set<UUID> derivedCurrency =
+        securities.isEmpty()
+            ? Set.of()
+            : securityRepository.findIdsWithDerivedCurrency(securities.keySet());
     List<String> currencies = new ArrayList<>(holdings.size());
     List<Map<String, String>> missing = new ArrayList<>();
     for (int index = 0; index < holdings.size(); index++) {
@@ -416,8 +421,10 @@ public class AccountSnapshotService {
       }
       String resolved = given;
       if (resolved == null
-          && (currency.equals(securities.get(holding.securityId()).getDenominationCurrency())
-              || currency.equals(holding.reportedCurrency()))) {
+          && (currency.equals(holding.reportedCurrency())
+              || !derivedCurrency.contains(holding.securityId())
+                  && currency.equals(
+                      securities.get(holding.securityId()).getDenominationCurrency()))) {
         resolved = currency;
       }
       if (resolved == null && keepsUnknownCurrency(holding, unknownCurrencyCostBases)) {

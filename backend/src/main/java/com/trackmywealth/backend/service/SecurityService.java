@@ -22,8 +22,11 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,23 +39,34 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>There is no external reference-data provider yet (OPEN-005), so the only source is a
  * hand-entered record; manual mode is the supported baseline (NFR-LIC-004/008), and everything
  * downstream treats such a record exactly like any other. {@link #lookup} never writes
- * (FR-SMD-007); only an explicit {@link #findOrCreate} does.
+ * (FR-SMD-007); only an explicit {@link #findOrCreate} does, and the commit of a holdings statement
+ * that lists a new ISIN ({@link #addFromStatement}, #779).
  *
  * <p>The table is shared, unscoped reference data (NFR-LIC-007), so: an existing record always wins
- * and is returned unchanged whatever a later caller supplies; nothing on the row or in its
- * provenance identifies the workspace or user that caused it to exist; and creating one needs at
- * least one active account in the caller's workspace - a member with nowhere to record a
- * transaction has no reason to add to the shared master. A ticker sent along (#273) is mapped for
- * the caller's workspace only ({@code workspace_security_ticker}), not stored on the shared row.
+ * and is returned unchanged whatever a later caller supplies - except that the values an import
+ * left open are filled once (#779); nothing on the row or in its provenance identifies the
+ * workspace or user that caused it to exist; and creating one needs at least one active account in
+ * the caller's workspace - a member with nowhere to record a transaction has no reason to add to
+ * the shared master. A ticker sent along (#273) is mapped for the caller's workspace only ({@code
+ * workspace_security_ticker}), not stored on the shared row.
  */
 @Service
 public class SecurityService {
 
   private static final String MANUAL = "MANUAL";
+  private static final String IMPORT = "IMPORT";
   private static final String SYNTHETIC_PREFIX = "MANUAL-";
   private static final String EQUITY = "EQUITY";
   private static final String ACTIVE = "ACTIVE";
   private static final String DERIVED = "DERIVED";
+  // Field names, as in the API and in security_field_provenance.
+  private static final String DISPLAY_NAME = "displayName";
+  private static final String LEGAL_NAME = "legalName";
+  private static final String DENOMINATION_CURRENCY = "denominationCurrency";
+  private static final String ASSET_CLASS = "assetClass";
+  private static final String INSTRUMENT_TYPE = "instrumentType";
+  private static final String SECURITY_COUNTRY = "securityCountry";
+  private static final String ISSUER_COUNTRY = "issuerCountry";
   private static final int ACCESS_CHECK_BATCH = 20;
 
   private final SecurityRepository securityRepository;
@@ -133,7 +147,7 @@ public class SecurityService {
             request.issuerCountry(),
             request.denominationCurrency());
     if (inserted == 0) {
-      // Lost the race to (or simply repeats) an existing record: it wins, unchanged. Only an ISIN
+      // Lost the race to (or simply repeats) an existing record: it wins. Only an ISIN
       // or an idempotency-derived key can conflict, so exactly one of the two lookups applies.
       Security existing =
           (request.isin() != null
@@ -149,7 +163,9 @@ public class SecurityService {
                               + " unique constraint on the table - including any added after this"
                               + " code was written. Check whether a migration added one."));
       mapTicker(request, actor, existing.getId());
-      SecurityResponse response = toResponse(existing);
+      completeImported(existing.getId(), request);
+      SecurityResponse response =
+          toResponse(securityRepository.findById(existing.getId()).orElseThrow());
       return new SecurityCreation(response, false, ignoredFields(request, response));
     }
 
@@ -158,6 +174,83 @@ public class SecurityService {
     mapTicker(request, actor, id);
     Security created = securityRepository.findById(id).orElseThrow();
     return new SecurityCreation(toResponse(created), true, List.of());
+  }
+
+  /**
+   * #779: adds the security of a statement's position to the master, unless one with its ISIN was
+   * added meanwhile - that one wins, unchanged. The statement gives a name and the currency it
+   * quotes the position in; everything else stays open and is reported as missing (FR-SMD-011). Its
+   * provenance is just {@code IMPORT}: nothing tells whose statement it was (NFR-LIC-007). Runs in
+   * the import's transaction, so a commit that fails leaves nothing behind.
+   *
+   * @param id the new record's id
+   * @param name the name on the statement, {@code null} for none: the ISIN then stands in for it
+   * @return the id of the security with this ISIN
+   */
+  @Transactional
+  public UUID addFromStatement(UUID id, String isin, String name, String currency) {
+    String displayName = name == null ? isin : name;
+    int inserted =
+        securityRepository.insertIfAbsent(
+            id, isin, null, displayName, displayName, null, null, null, currency);
+    if (inserted == 0) {
+      return securityRepository.findByIsin(isin).map(Security::getId).orElseThrow();
+    }
+    // The currency is the one the position is quoted in, which need not be the security's own.
+    provenanceRepository.saveAll(
+        List.of(
+            provenance(id, "isin", IMPORT, null),
+            provenance(id, DISPLAY_NAME, IMPORT, name == null ? DERIVED : null),
+            provenance(id, LEGAL_NAME, IMPORT, DERIVED),
+            provenance(id, DENOMINATION_CURRENCY, IMPORT, DERIVED)));
+    return id;
+  }
+
+  // #779: a statement gives little more than the ISIN, so on a record an import added, the first
+  // member to supply a value nobody gave yet fills it in. What a statement or a member did give
+  // stays. Any other record is left alone.
+  private void completeImported(UUID id, CreateSecurityRequest request) {
+    securityRepository.lock(id);
+    Map<String, SecurityFieldProvenance> known =
+        provenanceRepository.findBySecurityId(id).stream()
+            .collect(Collectors.toMap(SecurityFieldProvenance::getFieldName, Function.identity()));
+    SecurityFieldProvenance isin = known.get("isin");
+    if (isin == null || !IMPORT.equals(isin.getSource())) {
+      return;
+    }
+    String displayName = fill(id, known, DISPLAY_NAME, request.displayName());
+    String legalName = fill(id, known, LEGAL_NAME, request.legalName());
+    String assetClass = fill(id, known, ASSET_CLASS, request.assetClass());
+    if (assetClass != null) {
+      recordAssetClass(id, assetClass);
+    }
+    securityRepository.complete(
+        id,
+        // Without a legal name, the display name keeps standing in for it.
+        legalName == null ? displayName : legalName,
+        displayName,
+        fill(id, known, INSTRUMENT_TYPE, request.instrumentType()),
+        fill(id, known, SECURITY_COUNTRY, request.securityCountry()),
+        fill(id, known, ISSUER_COUNTRY, request.issuerCountry()),
+        fill(id, known, DENOMINATION_CURRENCY, request.denominationCurrency()));
+  }
+
+  // The value if the field is still open, now recorded as entered by hand; null otherwise.
+  private String fill(
+      UUID id, Map<String, SecurityFieldProvenance> known, String field, String value) {
+    SecurityFieldProvenance row = known.get(field);
+    boolean open =
+        row == null || IMPORT.equals(row.getSource()) && DERIVED.equals(row.getConfidence());
+    if (value == null || !open) {
+      return null;
+    }
+    if (row == null) {
+      provenanceRepository.save(provenance(id, field, MANUAL, null));
+    } else {
+      row.setSource(MANUAL);
+      row.setConfidence(null);
+    }
+    return value;
   }
 
   // #273: the ticker means this security on the caller's workspace's statements - never on any
@@ -193,17 +286,17 @@ public class SecurityService {
   private static List<String> ignoredFields(
       CreateSecurityRequest request, SecurityResponse existing) {
     List<String> ignored = new ArrayList<>();
-    addIfDiffers(ignored, "displayName", request.displayName(), existing.displayName());
+    addIfDiffers(ignored, DISPLAY_NAME, request.displayName(), existing.displayName());
     addIfDiffers(
         ignored,
-        "denominationCurrency",
+        DENOMINATION_CURRENCY,
         request.denominationCurrency(),
         existing.denominationCurrency());
-    addIfDiffers(ignored, "instrumentType", request.instrumentType(), existing.instrumentType());
-    addIfDiffers(ignored, "assetClass", request.assetClass(), existing.assetClass());
-    addIfDiffers(ignored, "securityCountry", request.securityCountry(), existing.securityCountry());
-    addIfDiffers(ignored, "issuerCountry", request.issuerCountry(), existing.issuerCountry());
-    addIfDiffers(ignored, "legalName", request.legalName(), existing.legalName());
+    addIfDiffers(ignored, INSTRUMENT_TYPE, request.instrumentType(), existing.instrumentType());
+    addIfDiffers(ignored, ASSET_CLASS, request.assetClass(), existing.assetClass());
+    addIfDiffers(ignored, SECURITY_COUNTRY, request.securityCountry(), existing.securityCountry());
+    addIfDiffers(ignored, ISSUER_COUNTRY, request.issuerCountry(), existing.issuerCountry());
+    addIfDiffers(ignored, LEGAL_NAME, request.legalName(), existing.legalName());
     return ignored;
   }
 
@@ -245,33 +338,33 @@ public class SecurityService {
 
   private void recordProvenance(UUID securityId, CreateSecurityRequest request) {
     List<String> fields =
-        new ArrayList<>(
-            List.of("displayName", "denominationCurrency", "instrumentType", "assetClass"));
+        new ArrayList<>(List.of(DISPLAY_NAME, DENOMINATION_CURRENCY, INSTRUMENT_TYPE, ASSET_CLASS));
     if (request.isin() != null) {
       fields.add("isin");
     }
     if (request.securityCountry() != null) {
-      fields.add("securityCountry");
+      fields.add(SECURITY_COUNTRY);
     }
     if (request.issuerCountry() != null) {
-      fields.add("issuerCountry");
+      fields.add(ISSUER_COUNTRY);
     }
     List<SecurityFieldProvenance> rows = new ArrayList<>();
     for (String field : fields) {
-      rows.add(provenance(securityId, field, null));
+      rows.add(provenance(securityId, field, MANUAL, null));
     }
     // A legal name the caller did not give is the display name standing in for it - recorded as
     // such, so nothing downstream mistakes it for an authoritative legal name.
-    rows.add(provenance(securityId, "legalName", request.legalName() == null ? DERIVED : null));
+    rows.add(
+        provenance(securityId, LEGAL_NAME, MANUAL, request.legalName() == null ? DERIVED : null));
     provenanceRepository.saveAll(rows);
   }
 
   private static SecurityFieldProvenance provenance(
-      UUID securityId, String field, String confidence) {
+      UUID securityId, String field, String source, String confidence) {
     SecurityFieldProvenance row = new SecurityFieldProvenance();
     row.setSecurityId(securityId);
     row.setFieldName(field);
-    row.setSource(MANUAL);
+    row.setSource(source);
     row.setConfidence(confidence);
     return row;
   }
@@ -299,16 +392,16 @@ public class SecurityService {
   private static SecurityCompleteness completeness(Security security, boolean hasAssetClass) {
     List<String> missing = new ArrayList<>();
     if (security.getInstrumentType() == null) {
-      missing.add("instrumentType");
+      missing.add(INSTRUMENT_TYPE);
     }
     if (!hasAssetClass) {
-      missing.add("assetClass");
+      missing.add(ASSET_CLASS);
     }
     if (security.getSecurityCountry() == null) {
-      missing.add("securityCountry");
+      missing.add(SECURITY_COUNTRY);
     }
     if (security.getIssuerCountry() == null) {
-      missing.add("issuerCountry");
+      missing.add(ISSUER_COUNTRY);
     }
     if (EQUITY.equals(security.getInstrumentType()) && security.getGicsSubIndustryCode() == null) {
       missing.add("gicsSubIndustry");
