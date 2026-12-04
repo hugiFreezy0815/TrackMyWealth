@@ -169,6 +169,8 @@ Errors:
 | Figma | Spec | Why |
 |---|---|---|
 | "import #14" | "import from {date}" | Import batches have no number; the date is what members recognise |
+| Bank code and source as first rows | Behind "Details" | They are `[advanced]` fields |
+| No purpose, counterparty or notes | Shown below the account rows | The list cuts the purpose to one line (PO 2026-12-04) |
 | "Edit" button | Hidden | The correction form is not built yet; #769 only adds transactions |
 | "Delete" for every row | Only when `removal != null` and not a reconciliation adjustment | Server rules (US-07-02, US-25-03) |
 | W06 rule checkboxes and suggestions | Hidden | Not built yet |

@@ -17,7 +17,7 @@ import {
   soleAccount,
   type PortfolioSection,
 } from './model';
-import { useRowLayout } from './row-layout';
+import { useRowLayout } from '@/hooks/use-row-layout';
 import { SoleAccount } from './sole-account';
 
 /** M05: icon, name and subtotal on one row, then the section's accounts. */

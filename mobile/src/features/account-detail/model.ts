@@ -2,8 +2,9 @@ import type { IntlShape } from 'react-intl';
 
 import { labelFor } from '@/api/enum-label';
 import type { components } from '@/api/schema';
+import type { BadgeTone } from '@/components/shared/badge';
+import type { IconName } from '@/components/shared/icon';
 import { formatDate } from '@/format/date';
-import { isPlainDecimal } from '@/format/decimal-parts';
 
 export type Transaction = components['schemas']['TransactionResponse'];
 export type Category = components['schemas']['CategoryResponse'];
@@ -148,28 +149,44 @@ export function categoryName(
   return parent ? `${german ? parent.nameDe : parent.nameEn} › ${name}` : name;
 }
 
-/** Preserve the server order, including amount sorts that have no month headings. */
+/** One group per booking day in server order; amount sorts have a single group without a day. */
 export function groupedTransactions(
   transactions: Transaction[],
   byDate: boolean,
-): { month: string | null; rows: Transaction[] }[] {
-  if (!byDate) return [{ month: null, rows: transactions }];
-  const groups: { month: string | null; rows: Transaction[] }[] = [];
+): { day: string | null; rows: Transaction[] }[] {
+  if (!byDate) return transactions.length ? [{ day: null, rows: transactions }] : [];
+  const groups: { day: string | null; rows: Transaction[] }[] = [];
   for (const transaction of transactions) {
-    const month = transaction.bookingDate.slice(0, 7);
     const last = groups[groups.length - 1];
-    if (last?.month === month) last.rows.push(transaction);
-    else groups.push({ month, rows: [transaction] });
+    if (last?.day === transaction.bookingDate) last.rows.push(transaction);
+    else groups.push({ day: transaction.bookingDate, rows: [transaction] });
   }
   return groups;
 }
 
-/** Use the exact ledger sign, even when the formatted amount rounds to zero. */
-export function transactionDirection(amount: Transaction['amount']) {
-  if (!isPlainDecimal(amount) || !/[1-9]/.test(amount)) return null;
-  return amount.startsWith('-')
-    ? ({ icon: 'arrow-up-right', messageId: 'account.outgoing' } as const)
-    : ({ icon: 'arrow-down-left', messageId: 'account.incoming' } as const);
+/** M25: the icon names the kind of booking. It never follows the amount, which may be hidden. */
+function rowIcon(row: Transaction, uncategorized: boolean): { icon: IconName; tone: BadgeTone } {
+  const type = row.transactionType;
+  const card = ['CREDIT_CARD_PURCHASE', 'SETTLEMENT'].includes(type);
+  if (row.internalTransfer) {
+    return { icon: card ? 'credit-card' : 'arrow-left-right', tone: 'brand' };
+  }
+  if (uncategorized) return { icon: 'alert', tone: 'warning' };
+  if (['INCOME', 'DIVIDEND'].includes(type)) return { icon: 'trending-up', tone: 'gain' };
+  if (card) return { icon: 'credit-card', tone: 'neutral' };
+  if (['TRANSFER', 'DEPOSIT', 'WITHDRAWAL'].includes(type)) {
+    return { icon: 'arrow-left-right', tone: 'neutral' };
+  }
+  if (['BUY', 'SELL', 'CORPORATE_ACTION'].includes(type)) {
+    return { icon: 'pie-chart', tone: 'neutral' };
+  }
+  return { icon: 'wallet', tone: 'neutral' };
+}
+
+function categoryTone(row: Transaction, uncategorized: boolean): BadgeTone {
+  if (row.internalTransfer) return 'brand';
+  if (uncategorized) return 'warning';
+  return row.transactionType === 'INCOME' ? 'gain' : 'neutral';
 }
 
 export function transactionPurpose(transaction: Transaction): string | null {
@@ -273,8 +290,13 @@ export type RowPresentation = {
   title: string;
   typeLabel: string;
   purpose: string | null;
-  /** No counterparty: the purpose is the title, so the title gets the two-line purpose preview. */
-  titleIsPurpose: boolean;
+  /** The one line below the title: the bank's purpose text, else the type. */
+  subtitle: string;
+  icon: IconName;
+  tone: BadgeTone;
+  categoryTone: BadgeTone;
+  /** A transfer between own accounts: neither income nor spending. */
+  excluded: boolean;
   categoryLabel: string | null;
   uncategorized: boolean;
   canCategorize: boolean;
@@ -299,7 +321,12 @@ export function presentTransaction(
   const title = transactionHeading(row, intl);
   const uncategorized = isUncategorized(row, context.categories);
   const categoryLabel = row.internalTransfer
-    ? intl.formatMessage({ id: 'account.internalTransfer' })
+    ? intl.formatMessage({
+        id:
+          row.transactionType === 'SETTLEMENT'
+            ? 'account.cardSettlement'
+            : 'account.internalTransfer',
+      })
     : uncategorized
       ? // Spec S3 row 4: the app's own word in warning style, not the category's server name.
         intl.formatMessage({ id: 'account.uncategorizedLabel' })
@@ -320,12 +347,16 @@ export function presentTransaction(
       : null,
     row.correctsTransactionId ? intl.formatMessage({ id: 'account.corrected' }) : null,
   ].filter((note): note is string => note !== null);
+  const shownPurpose =
+    !row.reconciliationAdjustment && counterparty && purpose?.trim() !== title ? purpose : null;
   return {
     title,
     typeLabel,
-    purpose:
-      !row.reconciliationAdjustment && counterparty && purpose?.trim() !== title ? purpose : null,
-    titleIsPurpose: !row.reconciliationAdjustment && !counterparty && !!purpose?.trim(),
+    purpose: shownPurpose,
+    subtitle: shownPurpose?.replace(/\s+/g, ' ').trim() ?? typeLabel,
+    ...rowIcon(row, uncategorized),
+    categoryTone: categoryTone(row, uncategorized),
+    excluded: row.internalTransfer,
     categoryLabel,
     uncategorized,
     canCategorize:

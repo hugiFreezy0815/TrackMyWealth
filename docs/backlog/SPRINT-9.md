@@ -53,13 +53,15 @@ In start order. Sizes marked * are estimates; the issue has none.
 | 10 | #760 | US-01-26 Name and e-mail in `GET /users/me` and the sidebar | - |
 | 11 | #767 | Spike: choose a market data provider | later parts of #687 |
 | 12 | #768 | Spike: choose a source for fund contents, after #767 | later parts of #687 |
+| 13 | #775, #776 | Daily prices: import from the provider (#767), then the price history API | later parts of #687 |
+| 14 | #780, #781 | Fund contents: import from iShares (#768), then the API | later parts of #687 |
 
 ## Capacity
 
 Assumed as in sprint 8: two frontend developers (about 20 working days) plus backend. The alignment
 stories are about 25 days and the new screens about 14, so **the sprint is over capacity**. Some or
-all of row 11 will probably carry over; the PO decides at sprint end. #767, #768 and #769 were added on
-2026-12-04 and are not counted here.
+all of row 11 will probably carry over; the PO decides at sprint end. #767, #768, #769, #775,
+#776, #780 and #781 were added on 2026-12-04 and are not counted here.
 
 ## Risks
 

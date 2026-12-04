@@ -3,7 +3,7 @@ import { createIntl, createIntlCache } from 'react-intl';
 import de from '@/i18n/de.json';
 import en from '@/i18n/en.json';
 import {
-  formatBookingDay,
+  formatDayHeading,
   formatDate,
   formatDateTime,
   formatInstantDate,
@@ -53,19 +53,13 @@ describe('date formatting', () => {
     expect(formatInstantDate('not a time', 'en')).toBe('–');
   });
 
-  it.each([
-    ['en', enIntl, '1 Mar 2026', '28 Feb 2026', 'Today', 'Yesterday'],
-    ['de-CH', deIntl, '01.03.2026', '28.02.2026', 'Heute', 'Gestern'],
-  ])(
-    'uses full dates for amount sorts in %s',
-    (_locale, intl, todayDate, yesterdayDate, todayLabel, yesterdayLabel) => {
-      const today = new Date(2026, 2, 1, 12);
-      expect(formatBookingDay('2026-03-01', intl, false, today)).toBe(todayDate);
-      expect(formatBookingDay('2026-02-28', intl, false, today)).toBe(yesterdayDate);
-      expect(formatBookingDay('2026-03-01', intl, true, today)).toBe(todayLabel);
-      expect(formatBookingDay('2026-02-28', intl, true, today)).toBe(yesterdayLabel);
-    },
-  );
+  it('heads a day with its date, and the year when it is not this one', () => {
+    const today = new Date(2026, 2, 1, 12);
+    expect(formatDayHeading('2026-03-01', enIntl, today)).toBe('Today · 1 Mar');
+    expect(formatDayHeading('2026-02-28', deIntl, today)).toBe('Gestern · 28.02.');
+    expect(formatDayHeading('2026-02-27', enIntl, today)).toBe('27 Feb');
+    expect(formatDayHeading('2025-12-31', enIntl, today)).toBe('31 Dec 2025');
+  });
 
   it('says today and yesterday from the catalogue, else the date', () => {
     const today = new Date(2026, 2, 1, 0, 30); // local midnight, the day after Feb 28

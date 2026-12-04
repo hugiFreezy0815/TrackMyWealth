@@ -5,7 +5,7 @@ import { Badge, ChangeChip, directionOf, figureTexts } from '@/components/shared
 import { linkKeyProps } from '@/components/shared/link-key';
 import { Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { msg } from '@/features/overview/overview-text';
-import { formatDate, formatDayMonth } from '@/format/date';
+import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
@@ -16,13 +16,6 @@ import {
   type PortfolioSection,
 } from './model';
 import { usePositionAccounts } from './use-position-accounts';
-
-/** "28 Oct", or with the year when that is not the year of the view (M05). */
-export function shortDate(date: string, asOf: string, locale: string): string {
-  return date.slice(0, 4) === asOf.slice(0, 4)
-    ? formatDayMonth(date, locale)
-    : formatDate(date, locale);
-}
 
 /** The card's due date (M05); null without one. Date arithmetic, never a money figure. */
 export function dueText(intl: IntlShape, dueDate: string | null): string | null {

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, SectionList, Text, View } from 'react-native';
+import { SectionList, Text, View } from 'react-native';
 import { useIntl } from 'react-intl';
 
 import { Spacing, TypeScale } from '@/constants/theme';
-import { formatBookingMonth } from '@/format/date';
+import { formatDayHeading } from '@/format/date';
+import { useLocalDay } from '@/hooks/use-local-day';
 import { useTheme } from '@/hooks/use-theme';
 
 import { groupedTransactions, type RowContext, type Transaction } from './model';
@@ -34,6 +35,7 @@ export function TransactionResults({
   onOpen,
   onCategory,
   onActions,
+  selectedTransactionId,
   onEndReached,
   listHeader,
   listFooter,
@@ -42,6 +44,8 @@ export function TransactionResults({
 }: TransactionResultsProps) {
   const intl = useIntl();
   const theme = useTheme();
+  // "Today" moves on at midnight.
+  useLocalDay();
   const loadMore = useRef(onEndReached);
   const lastTriggered = useRef<string | null>(null);
   const ids = useMemo(() => transactions.map((item) => item.id), [transactions]);
@@ -67,8 +71,8 @@ export function TransactionResults({
   const sections = useMemo(
     () =>
       groupedTransactions(transactions, byDate).map((group) => ({
-        key: group.month ?? 'amount',
-        month: group.month,
+        key: group.day ?? 'amount',
+        day: group.day,
         data: group.rows,
       })),
     [transactions, byDate],
@@ -81,27 +85,34 @@ export function TransactionResults({
       sections={sections}
       keyExtractor={(item) => item.id}
       ListHeaderComponent={listHeader ? <View style={{ gap: 12 }}>{listHeader}</View> : undefined}
-      ListFooterComponent={listFooter ? <View style={{ gap: 12 }}>{listFooter}</View> : undefined}
+      ListFooterComponent={
+        listFooter ? (
+          <View style={{ gap: 12, paddingTop: Spacing.three }}>{listFooter}</View>
+        ) : undefined
+      }
       renderSectionHeader={({ section }) =>
-        section.month ? (
+        section.day ? (
           <Text
             accessibilityRole="header"
             style={{
-              ...TypeScale.labelMedium,
+              ...TypeScale.overline,
               color: theme.textSecondary,
-              backgroundColor: theme.bgCanvas,
-              paddingVertical: Spacing.one,
+              textTransform: 'uppercase',
+              paddingVertical: Spacing.three,
             }}
           >
-            {formatBookingMonth(section.month, intl.locale)}
+            {formatDayHeading(section.day, intl)}
           </Text>
         ) : null
       }
-      renderItem={({ item }) => (
+      renderItem={({ item, index, section }) => (
         <TransactionLine
           transaction={item}
           context={context}
           byDate={byDate}
+          first={index === 0}
+          last={index === section.data.length - 1}
+          selected={item.id === selectedTransactionId}
           onOpen={onOpen}
           onCategory={onCategory}
           onActions={onActions}
@@ -112,7 +123,7 @@ export function TransactionResults({
       initialNumToRender={12}
       maxToRenderPerBatch={12}
       windowSize={7}
-      stickySectionHeadersEnabled={byDate && Platform.OS !== 'web'}
+      stickySectionHeadersEnabled={false}
       refreshing={refreshing}
       onRefresh={onRefresh}
       keyboardShouldPersistTaps="handled"

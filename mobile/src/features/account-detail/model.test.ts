@@ -1,6 +1,5 @@
 import { createIntl, createIntlCache } from 'react-intl';
 
-import { formatBookingDay, formatBookingMonth } from '@/format/date';
 import de from '@/i18n/de.json';
 import en from '@/i18n/en.json';
 
@@ -17,7 +16,6 @@ import {
   presentTransaction,
   reconciliationLine,
   reversalOf,
-  transactionDirection,
   transactionTypeLabel,
   uniqueTransactions,
   valueBasisExplanation,
@@ -90,42 +88,40 @@ describe('S3 account detail view model', () => {
     ).toEqual(['a', 'b', 'c']);
   });
 
-  it('groups different days and overlapping pages by month in server order', () => {
+  it('groups overlapping pages by day in server order, and amount sorts not at all', () => {
     const input = uniqueTransactions([
       { content: [row('a', '2026-12-02'), row('b', '2026-12-01')] },
-      { content: [row('b', '2026-12-01'), row('c', '2026-11-30'), row('d', '2025-12-01')] },
+      { content: [row('b', '2026-12-01'), row('c', '2026-12-01'), row('d', '2025-12-01')] },
     ]);
-    expect(groupedTransactions(input, true).map(({ month, rows }) => [month, rows.length])).toEqual(
-      [
-        ['2026-12', 2],
-        ['2026-11', 1],
-        ['2025-12', 1],
-      ],
-    );
-    expect(groupedTransactions(input.toReversed(), true).map(({ month }) => month)).toEqual([
-      '2025-12',
-      '2026-11',
-      '2026-12',
+    expect(groupedTransactions(input, true).map(({ day, rows }) => [day, rows.length])).toEqual([
+      ['2026-12-02', 1],
+      ['2026-12-01', 2],
+      ['2025-12-01', 1],
     ]);
-    expect(groupedTransactions(input, false)).toEqual([{ month: null, rows: input }]);
+    expect(groupedTransactions(input, false)).toEqual([{ day: null, rows: input }]);
   });
 
-  it('formats the month and localized row days across a month boundary', () => {
-    const today = new Date(2026, 10, 1, 12);
-    expect(formatBookingMonth('2026-11', 'en')).toBe('November 2026');
-    expect(formatBookingMonth('2026-10', 'de-CH')).toBe('Oktober 2026');
-    expect(formatBookingDay('2026-11-01', enIntl, true, today)).toBe('Today');
-    expect(formatBookingDay('2026-10-31', deIntl, true, today)).toBe('Gestern');
-    expect(formatBookingDay('2026-10-19', enIntl, true, today)).toBe('19 Oct');
-    expect(formatBookingDay('2026-10-19', deIntl, true, today)).toBe('19.10.');
-    expect(formatBookingDay('2026-10-19', enIntl, false, today)).toBe('19 Oct 2026');
-  });
-
-  it('reads the exact decimal sign and omits direction for zero or invalid values', () => {
-    expect(transactionDirection('0.0000001')?.messageId).toBe('account.incoming');
-    expect(transactionDirection('-0.0000001')?.messageId).toBe('account.outgoing');
-    expect(transactionDirection('-0.000')).toBeNull();
-    expect(transactionDirection('unknown')).toBeNull();
+  it('tells a matched card settlement from a transfer between accounts', () => {
+    const view = (transactionType: string) =>
+      presentTransaction(
+        { ...row('a'), transactionType, internalTransfer: true },
+        {
+          categories: [],
+          reversalDates: new Map(),
+          accountCurrency: 'EUR',
+          archived: false,
+          includeParent: false,
+        },
+        enIntl,
+      );
+    expect(view('SETTLEMENT')).toMatchObject({
+      categoryLabel: 'Card settlement · excluded',
+      icon: 'credit-card',
+    });
+    expect(view('TRANSFER')).toMatchObject({
+      categoryLabel: 'Internal transfer · excluded',
+      icon: 'arrow-left-right',
+    });
   });
 
   it('only treats the shipped default as uncategorized, not null or a transfer', () => {

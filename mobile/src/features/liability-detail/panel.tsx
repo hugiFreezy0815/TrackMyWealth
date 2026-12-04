@@ -1,29 +1,36 @@
 import type { ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
 
+import { Icon, SectionCard } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-/** A liability card. `action` (for example "See all") sits at the end of the title row. */
+/**
+ * A liability card with its title inside (M27 "Next payment"). With `action`, for example "See
+ * all", both sit above the card (M27 "Repayments").
+ */
 export function LiabilityPanel({
   title,
   action,
+  above = false,
   children,
 }: {
   title: string;
   action?: ReactNode;
+  above?: boolean;
   children: ReactNode;
 }) {
   const theme = useTheme();
+  if (!above) {
+    return (
+      <SectionCard title={title} overline>
+        {children}
+      </SectionCard>
+    );
+  }
   return (
-    <View
-      style={{
-        gap: Spacing.two,
-        padding: Spacing.three,
-        borderRadius: 16,
-        backgroundColor: theme.bgSurface,
-      }}
-    >
+    <View style={{ gap: Spacing.two }}>
       <View
         style={{
           flexDirection: 'row',
@@ -35,13 +42,35 @@ export function LiabilityPanel({
       >
         <Text
           accessibilityRole="header"
-          style={{ ...TypeScale.headingSmall, color: theme.textPrimary, flexShrink: 1 }}
+          style={{
+            ...TypeScale.overline,
+            color: theme.textSecondary,
+            textTransform: 'uppercase',
+            flexShrink: 1,
+          }}
         >
           {title}
         </Text>
         {/* The wrapper takes the row's centering; the link itself keeps `alignSelf`. */}
         {action ? <View>{action}</View> : null}
       </View>
+      <SectionCard>{children}</SectionCard>
+    </View>
+  );
+}
+
+/** A label or value on the left and its amount or state at the right edge; wraps where needed. */
+export function PanelRow({ children }: { children: ReactNode }) {
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: Spacing.two,
+      }}
+    >
       {children}
     </View>
   );
@@ -69,20 +98,29 @@ export function LiabilityLink({
   );
 }
 
-export function LiabilityBadge({ label, tone }: { label: string; tone: 'warning' | 'success' }) {
+/** M27 "Estimated split": a dashed outline, so an estimate never looks like a state. */
+export function EstimatedSplitBadge() {
+  const intl = useIntl();
   const theme = useTheme();
   return (
-    <Text
+    <View
       style={{
-        ...TypeScale.labelMedium,
-        color: tone === 'success' ? theme.statusGain : theme.statusWarning,
-        backgroundColor: tone === 'success' ? theme.statusGainSubtle : theme.statusWarningSubtle,
-        padding: Spacing.one,
-        borderRadius: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
         alignSelf: 'flex-start',
+        gap: Spacing.one,
+        paddingHorizontal: 6,
+        paddingVertical: Spacing.half,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: theme.statusWarning,
+        borderRadius: 4,
       }}
     >
-      {label}
-    </Text>
+      <Icon name="info" size={12} color={theme.statusWarning} />
+      <Text style={{ ...TypeScale.labelSmall, color: theme.statusWarning, flexShrink: 1 }}>
+        {intl.formatMessage({ id: 'loan.estimatedSplit' })}
+      </Text>
+    </View>
   );
 }

@@ -25,7 +25,7 @@ import {
   type PortfolioAccount,
   type PortfolioSection,
 } from './model';
-import { useRowLayout } from './row-layout';
+import { useRowLayout } from '@/hooks/use-row-layout';
 
 const date = (intl: IntlShape, value: string) => formatDate(value, intl.locale);
 /** Test hook only, never shown or announced. */

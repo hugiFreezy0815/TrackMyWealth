@@ -73,7 +73,7 @@ import {
   ValueExplanationSheet,
   sortMessageId,
 } from './account-dialogs';
-import { AccountHeaderCard, ArchivedBanner } from './account-header';
+import { AccountHeaderCard, ArchivedBanner, ReconciliationBanner } from './account-header';
 import {
   DepotPositionsTable,
   DepotRecentActivity,
@@ -97,6 +97,7 @@ import { copyTransactionPurpose } from './copy-purpose';
 import { isAccessFailure, isNotFound } from './access';
 import { useReversalDates } from './reversal-dates';
 import { useRowFocus } from './row-focus';
+import { useOwedValue } from './use-owed-value';
 import { TransactionResults } from './transaction-results';
 
 export type AccountDetailProps = {
@@ -221,6 +222,7 @@ export function AccountDetail({
     .find((row) => row?.id === accountId && (!summary || row.archived === archived));
   const value =
     accountValuation(summary, activeAccounts.data, archivedAccounts.data) ?? cachedValue;
+  const shown = useOwedValue(summary, value);
   const categories = useCategories();
   const count = useUncategorizedCount(accountId, hasLedger);
   const transactions = useAccountTransactions(accountId, uncategorized, sort, hasLedger);
@@ -676,13 +678,16 @@ export function AccountDetail({
           onExplainValue={() => setDialog('value')}
         />
       ) : (
-        <AccountHeaderCard
-          summary={summary}
-          value={value}
-          valuePending={valuePending}
-          valueFeedback={valueFeedback}
-          onExplainValue={() => setDialog('value')}
-        />
+        <>
+          <AccountHeaderCard
+            summary={summary}
+            value={shown.value}
+            valuePending={valuePending || shown.loading}
+            valueFeedback={valueFeedback}
+            onExplainValue={() => setDialog('value')}
+          />
+          <ReconciliationBanner summary={summary} />
+        </>
       )}
       {summary.openedAt ? (
         <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
@@ -757,61 +762,77 @@ export function AccountDetail({
         />
       ) : (
         <>
-          <ChipGroup
-            label={intl.formatMessage({ id: 'account.filter' })}
-            options={[
-              { value: 'all', label: intl.formatMessage({ id: 'account.all' }) },
-              ...(countValue > 0
-                ? [
-                    {
-                      value: 'uncategorized',
-                      label: intl.formatMessage(
-                        { id: 'account.uncategorized' },
-                        { count: countValue },
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-            selected={[uncategorized ? 'uncategorized' : 'all']}
-            onSelect={(next) => changeActivityView(next === 'uncategorized', sort)}
-          />
-          {countValue > 0 ? (
-            <Pressable
-              testID="account-needs-category"
-              accessibilityRole="button"
-              onPress={() => changeActivityView(true, sort)}
-            >
-              <Banner tone="warning">
-                <Text style={{ color: theme.statusWarning }}>
-                  {intl.formatMessage({ id: 'account.needsCategory' }, { count: countValue })}
-                </Text>
-                <Text style={{ color: theme.textSecondary }}>
-                  {intl.formatMessage({ id: 'account.needsCategoryNote' })}
-                </Text>
-                <Text style={{ color: theme.brandLink }}>
-                  {intl.formatMessage({ id: 'account.review' })}
-                </Text>
-              </Banner>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint={intl.formatMessage({ id: 'account.sort' })}
-            onPress={() => setDialog('sort')}
+          <View
             style={{
-              minHeight: 44,
               flexDirection: 'row',
+              flexWrap: 'wrap',
               alignItems: 'center',
-              gap: Spacing.one,
-              alignSelf: 'flex-start',
+              columnGap: Spacing.two,
             }}
           >
-            <Text style={{ color: theme.brandLink }}>
-              {intl.formatMessage({ id: sortMessageId(sort) })}
-            </Text>
-            <Icon name="chevron-down" size={16} color={theme.brandLink} />
-          </Pressable>
+            <ChipGroup
+              label={intl.formatMessage({ id: 'account.filter' })}
+              options={[
+                { value: 'all', label: intl.formatMessage({ id: 'account.all' }) },
+                ...(countValue > 0
+                  ? [
+                      {
+                        value: 'uncategorized',
+                        label: intl.formatMessage(
+                          { id: 'account.uncategorized' },
+                          { count: countValue },
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+              selected={[uncategorized ? 'uncategorized' : 'all']}
+              onSelect={(next) => changeActivityView(next === 'uncategorized', sort)}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint={intl.formatMessage({ id: 'account.sort' })}
+              onPress={() => setDialog('sort')}
+              style={{
+                minHeight: 44,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: Spacing.one,
+                marginLeft: 'auto',
+              }}
+            >
+              <Text style={{ ...TypeScale.labelSmall, color: theme.brandLink }}>
+                {intl.formatMessage({ id: sortMessageId(sort) })}
+              </Text>
+              <Icon name="chevron-down" size={16} color={theme.brandLink} />
+            </Pressable>
+          </View>
+          {countValue > 0 ? (
+            <Banner tone="warning" testID="account-needs-category" style={{ alignItems: 'center' }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: Spacing.two,
+                }}
+              >
+                <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160 }}>
+                  <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
+                    {intl.formatMessage({ id: 'account.needsCategory' }, { count: countValue })}
+                  </Text>
+                  <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+                    {intl.formatMessage({ id: 'account.needsCategoryNote' })}
+                  </Text>
+                </View>
+                <ActionButton
+                  variant="secondary"
+                  label={intl.formatMessage({ id: 'account.review' })}
+                  onPress={() => changeActivityView(true, sort)}
+                />
+              </View>
+            </Banner>
+          ) : null}
           {inlineError(count.error) ? (
             <ErrorBanner error={count.error} onRetry={() => void count.refetch()} />
           ) : null}

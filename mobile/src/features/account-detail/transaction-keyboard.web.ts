@@ -21,9 +21,7 @@ export function focusAdjacentTransaction(event: ArrowKeyEvent): void {
   event.preventDefault();
   const row = currentTarget.closest('tr');
   const step = key === 'ArrowUp' ? 'previousElementSibling' : 'nextElementSibling';
-  let nextRow = row?.[step];
-  if (nextRow?.matches('[data-transaction-month]')) nextRow = nextRow[step];
-  nextRow?.querySelector<HTMLButtonElement>('button[data-transaction-open]:enabled')?.focus();
+  row?.[step]?.querySelector<HTMLButtonElement>('button[data-transaction-open]:enabled')?.focus();
 }
 
 type RowFocusEvent = {

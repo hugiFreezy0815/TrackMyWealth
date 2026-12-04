@@ -35,9 +35,10 @@ The route stays `/accounts/{accountId}`. S10 is a variant of S3, not a new route
   Home loan
 ┌ OWED                                                 ┐
 │ EUR 52'400.00                                        │
-│ As of 30 Oct 2026 · from the loan statement          │
-│ ✓ Reconciled · matches the statement of 30 Oct 2026  │
+│ As of 30 Oct 2026                                    │
 └──────────────────────────────────────────────────────┘
+✓ Reconciled
+  Matches the statement of 30 Oct 2026.
 ┌ NEXT PAYMENT                                         ┐
 │ 30 Nov 2026                           EUR 650.00     │   ← entry amount
 │ Principal EUR 520.00 · Interest EUR 130.00           │   ← schedule entry, as sent
@@ -92,7 +93,7 @@ Activity  (S3 transaction list)
 
 | # | Element | Label key (EN / DE) | Source | Rule |
 |---|---|---|---|---|
-| 1 | Value label | `account.owed` "Owed" / "Offen" | `nature = LIABILITY` | replaces "Balance"; magnitude shown as sent |
+| 1 | Value label | `account.owed` "Owed" / "Offen" | `nature = LIABILITY` | replaces "Balance"; the amount owed as `GET …/balance` sends it ([S3](account-detail.md#header-fields), row 4) |
 | 2 | Next payment date + amount | `loan.nextPayment` "Next payment" / "Nächste Rate" | (2) entry `dueDate`, `amount`, `principalComponent`, `interestComponent` | the total is the entry's `amount` (G10-1, #693), never added in the app; below it the line "Principal … · Interest …" |
 | 3 | Owed afterwards | `loan.remainingAfter` "Owed afterwards" / "Danach offen" | entry `remainingBalance` | |
 | 4 | Balance chart | text alternative `loan.chartSummary` "From {first} to {last}: {start} down to {end}" | (2) points | `ValueChart` in liability colour, no fill |
@@ -130,6 +131,15 @@ Activity  (S3 transaction list)
 | A loan is a list of bank bookings; split only inside the booking text | Split as figures, from the server, with an estimated badge where it applies |
 | No schedule, no payoff date | Schedule chart + payoff date |
 | Card shown like any account | Statement period, amount, due date, paid state |
+
+## Differences from Figma (#753)
+
+| Figma | App | Why |
+|---|---|---|
+| M27 "from the loan statement" beside the date | Only the date; the source is in the explanation sheet | As on every account |
+| M27 repayment rows without a currency | "Principal EUR 518.70" | Every amount names its currency |
+| M27 chart with a base line and a dot at the next payment | Line and end dot of the shared chart | One chart for every screen |
+| M27b "+" | Hidden until #769 ships | PO 2026-12-04 |
 
 ## PO decisions
 

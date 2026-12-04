@@ -28,10 +28,11 @@ first. Members find uncategorised transactions here and give them a category.
 ┌ BALANCE                                              ┐
 │ EUR 4'210.55                         [Estimated]     │
 │ As of 20 Oct 2026                                    │
-│ ✓ Reconciled · matches the statement of 30 Sep 2026  │
 └──────────────────────────────────────────────────────┘
-( All ) ( Uncategorised 3 )                  [↕ Date ⌄]
-⚠ 3 transactions need a category · Review
+✓ Reconciled
+  Matches the statement of 30 Sep 2026.
+( All ) ( Uncategorised 3 )             Newest first ⌄
+⚠ 3 transactions need a category            [ Review ]
 TODAY · 20 OCT
 ┌ [🛒] Migros                               −EUR 84.35 ┐
 │      Card payment                                    │
@@ -70,8 +71,12 @@ none; if it cannot be read, the card says so.
 
 ### Web (W06 layout, scoped to one account)
 
-- Header card across the main column. The transaction list is a table with the columns
-  Date | Description | Category | Amount (no Account column).
+- Header card across the main column. The transaction list is a white table card with the columns
+  Date | Description | Category | Amount (no Account column) and a ⋯ button per row. Without
+  transactions there is no table.
+- Where the four columns do not fit (under 560 px, for example beside an open transaction on a small
+  window), the list is the phone's. The focused row keeps the focus when the two change places.
+- The row of the open transaction has a bar at its left edge. A filled row would hide its badges.
 - Selecting a row opens [S4](transaction-detail.md) in the right panel instead of a new screen.
 - The category cell's ⌄ opens the category picker inline.
 
@@ -108,18 +113,18 @@ Request 3 needs `hasTransactions = true` from request 1. Without it, skip 3 and 
 | 1 | Back + context line | "{portfolio} · {type} · {masked identifier}" | From the S2 cache; S3 loads the S2 view when it is not cached. Hidden while loading, when the account has none, or when archived | (2) `portfolioName`; `accountType.{code}`; S2 `AccountRow.maskedIdentifier` |
 | 2 | Title | | | (1) `name` |
 | 3 | Value label | `account.balance` "Balance" / "Saldo"; for `manualValuation`: `account.value` "Value" / "Wert"; for `holdsPositions`: `account.marketValue` "Market value" / "Marktwert" | | (1) capabilities |
-| 4 | Value | | `Amount`, large | (2) `balance`, `currency`; `valueKnown=false` ⇒ "–" |
+| 4 | Value | | `Amount`, large | (2) `balance`, `currency`; `valueKnown=false` ⇒ "–". Debts (`nature = LIABILITY`): the account list sends them as negative, so the amount below "Owed" is the `value` of `GET /api/v1/accounts/{accountId}/balance?currency=…`, which is what is owed. The app changes no sign; if that read fails, the list's amount shows |
 | 5 | Converted value | "≈ {amount}" | | (2) `balanceInWorkspaceCurrency`, `workspaceCurrency`; only if the currencies differ |
 | 6 | Status badge | `ValueStatusBadge` | | (2) `valueStatus`, `valueSourceDate`, `warnings[]` |
 | 7 | As-of line | `account.asOf` "As of {date}" | | (2) `asOf`; for a snapshot or valuation: "Statement of {valueSourceDate}" |
-| 8 | Reconciliation line | see the table below | icon + text, never colour alone | (1) `reconciliation.status`, `.asOf`, `.openDifference`, `.currency`, `.reason` |
+| 8 | Reconciliation, below the card | see the table below | a banner for success and warning, a line of text for neutral; icon + text, never colour alone | (1) `reconciliation.status`, `.asOf`, `.openDifference`, `.currency`, `.reason` |
 | 9 | Archived banner | `account.archived` "Archived on {date}. It no longer counts towards your totals." + "Restore" | | (1) `status = ARCHIVED`, `archivedAt` |
 
 Reconciliation line (FR-REC; the wording is a draft for #379):
 
 | `reconciliation.status` | Text (EN) | Style |
 |---|---|---|
-| `RECONCILED` | "Reconciled · matches the statement of {asOf}" | success |
+| `RECONCILED` | "Reconciled" / "Matches the statement of {asOf}." | success |
 | `OPEN_DIFFERENCE` | "Differs from the statement of {asOf} by {openDifference}" + "Review" (hidden: the reconcile screen M15 is not built yet) | warning |
 | `DISMISSED_DIFFERENCE` | "Difference of {openDifference} accepted on {asOf}" | neutral |
 | `NEVER` | "Not yet checked against a statement" | neutral |
@@ -129,18 +134,20 @@ Reconciliation line (FR-REC; the wording is a draft for #379):
 
 ## Transaction list
 
-Rows follow the server sort. Date sorts group by booking month and year, with sticky headers
-on iOS and Android and a day label per row. The day reads "Today" or "Yesterday" when applicable.
-Amount sorts show the full calendar date per row, without month headers.
+Rows follow the server sort. On the phone, date sorts show one card per booking day under its date:
+"Today · 20 Oct", "18 Oct", or with the year when it is not this year. On small
+screens, with large text and beside an open transaction, the amount moves below the text. Amount sorts
+show one card, with the full date at the start of each row's second line. The web table has a date
+column instead.
 
 | # | Element | Source: `TransactionResponse` → field | Rule |
 |---|---|---|---|
-| 1 | Icon | `transactionType`, `internalTransfer` | type icon; transfer arrows for `internalTransfer`; warning icon if uncategorised |
-| 2 | Title | `counterpartyName`, else `merchantDescription`, else the type label | Full accessible title; the phone preview uses one line |
-| 3 | Purpose and type | `merchantDescription` and `transactionType.{code}` | Show a distinct purpose below the counterparty, capped at two lines. S4 shows the full purpose. |
-| 4 | Category chip | `categoryId` → `GET /categories` item: `nameDe`/`nameEn` by app language, "{parent} › {name}" on web | The category with `code = UNCATEGORIZED` (the shipped default; `categoryAssignedBy` is `null`) shows "Uncategorised" in warning style. `categoryId = null` means a type that is never categorised (settlement, trade, dividend), so there is no chip. `internalTransfer` shows "Internal transfer · excluded" (teal). A `categoryId` missing from the cached list triggers one reload of `/categories`, then "Category" as a fallback |
+| 1 | Icon (phone) | `transactionType`, `internalTransfer` | Transfer arrows or card for `internalTransfer` (teal); warning icon if uncategorised; rising line for income and dividends (green); card for card payments; otherwise wallet, transfer arrows or chart by type. It never follows the amount, which may be hidden |
+| 2 | Title | `counterpartyName`, else `merchantDescription`, else the type label | One line; the full title is in S4 |
+| 3 | Purpose or type | `merchantDescription`, else `transactionType.{code}` | One line below the title. S4 shows the full purpose. |
+| 4 | Category chip | `categoryId` → `GET /categories` item: `nameDe`/`nameEn` by app language, "{parent} › {name}" on web | The category with `code = UNCATEGORIZED` (the shipped default; `categoryAssignedBy` is `null`) shows "Uncategorised" in warning style. `categoryId = null` means a type that is never categorised (settlement, trade, dividend), so there is no chip. `internalTransfer` shows "Internal transfer · excluded" (teal), for a `SETTLEMENT` "Card settlement · excluded". A `categoryId` missing from the cached list triggers one reload of `/categories`, then "Category" as a fallback |
 | 4a | Lifecycle | `voidedAt`, `replacesTransactionId`, `correctsTransactionId`, `restoresTransactionId`, `reconciliationAdjustment` | A voided original stays listed: amount struck through, badge "Voided" / "Storniert", and the accessible label says "voided, not counted". A reversing row (`replacesTransactionId`) shows "Reversal of {date}". A correction (`correctsTransactionId`) shows "Corrected". A reconciliation adjustment has no `merchantDescription`: its title is `transactionType.VALUATION_ADJUSTMENT` "Statement adjustment" |
-| 5 | Amount and direction | `amount`, `currency` | Signed `Amount`; ↙ incoming, ↗ outgoing, with accessible text. No marker for zero or when amounts are hidden. |
+| 5 | Amount | `amount`, `currency` | Signed `Amount`; money in is green, an excluded transfer grey |
 | 6 | Converted amount `[advanced]` | **delivered by #479** `amountInAccountCurrency` | "≈ {amount}" only when `currency ≠` the account currency |
 | 7 | Estimated FX | `fxRateEstimated` | "Estimated" badge next to 6 |
 | 8 | Warnings | `warnings[]` | ⚠ icon. `BOOKED_BEFORE_OPENING_BALANCE` reads "Before the opening balance: not counted in the balance". Other codes use the glossary text (#379), or a generic "Check this transaction" for an unknown code |
@@ -171,8 +178,8 @@ Amount sorts show the full calendar date per row, without month headers.
 | Action | Result | Request |
 |---|---|---|
 | Tap a row | S4 (phone: push; web: right panel) | - |
-| Category chip ⌄ or row actions → "Change category" | `CategoryPicker` | `PUT /api/v1/accounts/{accountId}/transactions/{transactionId}/category` `{categoryId}` with `If-Match: "{transaction.version}"` → updated `TransactionResponse` replaces the row; reload request 4 |
-| Row actions (⋯ on web, long press or accessibility action on native) | Change category when permitted, show details (S4), or copy the full bank purpose when present | Copy writes to the local clipboard following the member’s action |
+| Category chip (⌄ in the web table) or row actions → "Change category" | `CategoryPicker` | `PUT /api/v1/accounts/{accountId}/transactions/{transactionId}/category` `{categoryId}` with `If-Match: "{transaction.version}"` → updated `TransactionResponse` replaces the row; reload request 4 |
+| Row actions (⋯ in the web table, long press or accessibility action on native) | Change category when permitted, show details (S4), or copy the full bank purpose when present | Copy writes to the local clipboard following the member’s action |
 | Uncategorised banner "Review" | Turns the Uncategorised filter on | |
 | ⋯ → Archive account | Confirmation: "Archive {name}? It stays in your history but no longer counts towards your totals." | `POST /api/v1/accounts/{accountId}/archive` with `If-Match: "{version}"`. Afterwards reload 1–2, and S1/S2 must reload |
 | Archived banner → Restore | | `POST /api/v1/accounts/{accountId}/restore` with `If-Match` |
@@ -213,6 +220,10 @@ Errors on these actions:
 | W03 scope menu, Search, bell, "Group: none" | Hidden | No stories yet |
 | W03 "Portfolios / Yuh / Depot" | "Overview / Yuh / Securities account" | There is no Portfolios page |
 | W03 amounts without a currency, ticker and exchange | With the currency; ISIN only | Every amount names its currency; the positions API has neither ticker nor exchange |
+| M25 context line "DKB · Current account · EUR" | "DKB · Current account · •••• 4021" | Masked account number, PO 2026-12-04 |
+| M25 "As of" in small capitals | Plain caption | As in M27 and M27b |
+| M25 dates "20. Okt." in German | "20.10." | PO 2026-11-09 (#488) |
+| M25 reconciliation names the bank | "Matches the statement of …" | The API sends no bank name with it |
 | M25 header draws only "+" | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
 | W06 bulk checkboxes, "Always categorise …", "Apply to 6 earlier" | Hidden | Bulk changes and rules are not built yet |
 
@@ -237,9 +248,9 @@ Errors on these actions:
 ## Design round 2026-11-22
 
 **Figma:** M25 Account detail EN [115:2999](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=115-2999) / DE [115:3443](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=115-3443). U1–U5 shipped with US-05-09
-(#690), following the revised frame M25r. **PO 2026-12-04: M25 is the reference, not M25r.** #753 replaces
-U2 and U3 with M25's rows: one card per day, with an icon on each row. U1 stays as an accepted difference.
-Whether the purpose text (U4) stays in the list is open. U6 and U7 are planned.
+(#690), following the revised frame M25r. **PO 2026-12-04: M25 is the reference, not M25r.** #753 replaced
+U2 and U3 with M25's rows: one card per day, with an icon on each row. U1 stays as an accepted difference,
+U4 as one line. U5 keeps ⋯ in the web table and long press on native. U6 is planned.
 
 | # | Change | Detail | Source |
 |---|---|---|---|
