@@ -8,8 +8,12 @@
 | M18b Buy and sell, phone | 276:6879 | 276:7118 |
 | M18c Dividend, phone | 276:6966 | 276:7205 |
 | M18d Transfer, phone | 276:7045 | 276:7284 |
+| M18e Choose a security, phone | 279:7223 | 279:7504 |
+| M18f New security, phone | 279:7316 | 279:7593 |
 | W21 Expense and income, web | 276:13847 | 276:14118 |
 | W21b Buy and sell, web | 276:13985 | 276:14252 |
+| W21c Choose a security, web | 279:7371 | 279:7648 |
+| W21d New security, web | 279:7447 | 279:7724 |
 
 On the web, dividend and transfer use the dialog of W21 with the fields of M18c and M18d.
 
@@ -83,6 +87,30 @@ Only the types the account accepts are offered. Changing the account updates the
 - "To account" lists accounts that can receive a transfer. Credit cards, loans and pensions are
   left out, because their payments have types of their own.
 
+## Choose a security
+
+The Security field opens M18e or W21c.
+
+- The list shows the securities the member holds. Typing filters it by name.
+- **Buy:** a complete ISIN also searches all known securities (`GET /api/v1/securities?isin=`). If
+  there's no match, **Add a new security** opens M18f or W21d with the ISIN filled in (PO 2026-12-04).
+- **Sell and Dividend:** only securities the member holds; "Add a new security" is hidden.
+
+A new security is saved with `POST /api/v1/securities`, and the form returns with it selected:
+
+| Field | Sent as |
+|---|---|
+| ISIN (optional) | `isin` |
+| Name | `displayName` |
+| Type | `instrumentType` |
+| Asset class | `assetClass` |
+| Currency | `denominationCurrency` |
+
+- Without an ISIN, the app sends an `idempotencyKey` in the body, so a retry doesn't create a second
+  security.
+- If the ISIN exists already, the server returns the existing security unchanged. The form shows that
+  name.
+
 ## Save
 
 1. `POST /api/v1/accounts/{accountId}/transactions` with an `Idempotency-Key`. A retry uses the
@@ -103,7 +131,6 @@ Only the types the account accepts are offered. Changing the account updates the
 
 | Point | Until decided |
 |---|---|
-| A security the member doesn't hold yet. The API finds one by ISIN and can create one, but needs its name, type, asset class and currency. No frame draws this | Only securities already held can be chosen |
 | `UNPROCESSABLE` has no separate code for a total that doesn't match | The general message is shown |
 | Corrections (Edit on S4) | Separate story |
 
@@ -115,3 +142,5 @@ Only the types the account accepts are offered. Changing the account updates the
   server accepts it.
 - Given a loan, then there's no button.
 - Given a lost connection after sending, when the member tries again, then one transaction exists.
+- Given a security the member doesn't hold yet, when they add it and save a buy, then the depot shows
+  the new position.
