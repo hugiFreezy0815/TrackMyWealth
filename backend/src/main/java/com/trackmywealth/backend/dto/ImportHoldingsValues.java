@@ -25,8 +25,8 @@ public final class ImportHoldingsValues {
   public static final String RESOLVED = "RESOLVED";
 
   /**
-   * A position no security matches yet. With an ISIN, the commit adds it to the master (#779);
-   * without one, the member creates it (with its ticker) before the commit.
+   * A position no security matches yet. With an ISIN and a valid currency, the commit adds it to
+   * the master (#779); otherwise the member creates it (with its ticker) before the commit.
    */
   public static final String UNRESOLVED = "UNRESOLVED";
 

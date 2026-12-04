@@ -12,8 +12,9 @@ import org.hibernate.type.SqlTypes;
  * Maps {@code security} (V7): one global, shared master record per instrument (DM-25). It carries
  * no workspace or user id by design (NFR-LIC-007) and is <b>read-only here</b> - rows are inserted
  * only through {@code SecurityRepository#insertIfAbsent} (a race-safe {@code ON CONFLICT} upsert)
- * and never edited by a caller: per-workspace changes are overrides (US-12-04), not edits of the
- * shared row.
+ * and never edited by a caller, except to fill in what an import left open ({@code
+ * SecurityRepository#complete}, #779): per-workspace changes are overrides (US-12-04), not edits of
+ * the shared row.
  */
 @Entity
 @Table(name = "security")

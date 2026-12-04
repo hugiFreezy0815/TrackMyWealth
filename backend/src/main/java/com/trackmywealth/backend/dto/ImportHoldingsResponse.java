@@ -12,7 +12,8 @@ import org.jspecify.annotations.Nullable;
  * it. Positions are resolved afresh on every read: a security created (or a ticker mapped) since
  * the upload counts at once. #779: while no security has a position's ISIN, it {@code
  * addsSecurity}: the commit adds it to the security master, so it keeps nothing back. {@code
- * unresolvedCount} counts only the positions without an ISIN that match no security.
+ * unresolvedCount} counts only the other positions that match no security: without an ISIN or a
+ * valid currency.
  *
  * <p>US-07-31 (#366): the preview says exactly what the commit will do to the imported snapshot of
  * the statement's date. {@code snapshot} before the commit: {@code NEW}, {@code COMPLETES} (adds

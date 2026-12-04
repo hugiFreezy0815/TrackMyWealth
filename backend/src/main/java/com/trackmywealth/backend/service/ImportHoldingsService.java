@@ -19,6 +19,7 @@ import com.trackmywealth.backend.error.ProblemCode;
 import com.trackmywealth.backend.repository.ImportHoldingRowRepository;
 import com.trackmywealth.backend.repository.SecurityRepository;
 import com.trackmywealth.backend.repository.WorkspaceSecurityTickerRepository;
+import com.trackmywealth.backend.validation.CurrencyCodes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.context.MessageSource;
@@ -49,10 +51,11 @@ import org.springframework.web.server.ResponseStatusException;
  *       nothing is resolved or recorded yet. A statement listing positions needs an account that
  *       holds positions.
  *   <li><b>Resolution.</b> A position is the security of its ISIN in the shared master, or else the
- *       one its symbol means in the workspace ({@code workspace_security_ticker}). It is resolved
- *       afresh on every read and at the commit, so a security the member creates after the upload
- *       counts at once. #779: an ISIN no security has yet is added to the master by the commit, and
- *       only by the commit (FR-SMD-007); a position without an ISIN waits for the member.
+ *       one its symbol means in the workspace ({@code workspace_security_ticker}), unless that one
+ *       has another ISIN than the position. It is resolved afresh on every read and at the commit,
+ *       so a security the member creates after the upload counts at once. #779: an ISIN no security
+ *       has yet is added to the master by the commit, and only by the commit (FR-SMD-007); a
+ *       position without an ISIN or a valid currency waits for the member.
  *   <li><b>Cash.</b> The cash in the account's own currency (the sum, if the statement lists
  *       several such balances) is the snapshot's balance; cash in another currency is shown only.
  *   <li><b>Commit.</b> Refused while a line is unreadable (422 {@code IMPORT_HOLDINGS_UNREADABLE}),
@@ -166,7 +169,8 @@ public class ImportHoldingsService {
     // Before the commit, what it would do now; afterwards, what it (and a rollback) did.
     String snapshot = batch.getHoldingsSnapshot();
     ImportSnapshotPlan plan = null;
-    if (snapshot == null && ImportBatchValues.PARSED.equals(batch.getStatus())) {
+    boolean parsed = ImportBatchValues.PARSED.equals(batch.getStatus());
+    if (snapshot == null && parsed) {
       plan =
           namingNewSecurities(
               completionService.plan(
@@ -197,7 +201,7 @@ public class ImportHoldingsService {
               row.getReportedCostBasis(),
               row.getReportedCostBasis() == null ? null : row.getCurrency(),
               securityId == null ? ImportHoldingsValues.UNRESOLVED : ImportHoldingsValues.RESOLVED,
-              securityId == null && row.getIsin() != null,
+              parsed && securityId == null && planned.containsKey(row.getRowNumber()),
               securityId,
               row.getWarningCodes().stream().map(code -> message(code, locale)).toList()));
     }
@@ -368,7 +372,9 @@ public class ImportHoldingsService {
 
   /**
    * Row number to security for every position that resolves: by ISIN in the shared master, else by
-   * the workspace's own mapping of its symbol. Two queries however many positions there are.
+   * the workspace's own mapping of its symbol. A symbol repeats across exchanges, so it never
+   * stands for a security whose ISIN differs from the position's (#779). At most three queries
+   * however many positions there are.
    */
   Map<Integer, UUID> resolve(UUID workspaceId, List<ImportHoldingRow> positions) {
     List<String> isins =
@@ -393,11 +399,20 @@ public class ImportHoldingsService {
                     Collectors.toMap(
                         WorkspaceSecurityTicker::getTicker,
                         WorkspaceSecurityTicker::getSecurityId));
+    Set<UUID> withIsin =
+        byTicker.isEmpty() || isins.isEmpty()
+            ? Set.of()
+            : securityRepository.findAllById(Set.copyOf(byTicker.values())).stream()
+                .filter(security -> security.getIsin() != null)
+                .map(Security::getId)
+                .collect(Collectors.toSet());
     Map<Integer, UUID> resolved = new HashMap<>();
     for (ImportHoldingRow row : positions) {
       UUID id = row.getIsin() == null ? null : byIsin.get(row.getIsin());
       if (id == null && row.getSymbol() != null) {
-        id = byTicker.get(row.getSymbol());
+        UUID mapped = byTicker.get(row.getSymbol());
+        boolean another = row.getIsin() != null && mapped != null && withIsin.contains(mapped);
+        id = another ? null : mapped;
       }
       if (id != null) {
         resolved.put(row.getRowNumber(), id);
@@ -408,12 +423,15 @@ public class ImportHoldingsService {
 
   // #779: the positions whose ISIN no security has yet, by the id the commit would give each. A
   // random id, so the plan sees a security no snapshot holds. The reader refuses an invalid ISIN
-  // and one listed twice, so each row is a valid security of its own.
+  // and one listed twice, so each row is a valid security of its own. But it takes any three
+  // letters for a currency (GBX, pence): the shared master only gets a real one.
   private static Map<UUID, ImportHoldingRow> newSecurities(
       List<ImportHoldingRow> positions, Map<Integer, UUID> resolved) {
     Map<UUID, ImportHoldingRow> added = new LinkedHashMap<>();
     for (ImportHoldingRow row : positions) {
-      if (row.getIsin() != null && !resolved.containsKey(row.getRowNumber())) {
+      if (row.getIsin() != null
+          && CurrencyCodes.isValid(row.getCurrency())
+          && !resolved.containsKey(row.getRowNumber())) {
         added.put(UUID.randomUUID(), row);
       }
     }

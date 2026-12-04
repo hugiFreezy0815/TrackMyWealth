@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * Result of {@code SecurityService#findOrCreate}: the record, whether this call created it, and -
  * when it did not - which of the caller's supplied values differ from the stored record and were
- * therefore ignored (shared reference data is never edited by a later caller, NFR-LIC-007).
+ * therefore ignored (a value once given on shared reference data is never edited, NFR-LIC-007).
  */
 public record SecurityCreation(
     SecurityResponse security, boolean created, List<String> ignoredFields) {

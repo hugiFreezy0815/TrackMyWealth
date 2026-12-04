@@ -22,8 +22,11 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,11 +43,12 @@ import org.springframework.web.server.ResponseStatusException;
  * that lists a new ISIN ({@link #addFromStatement}, #779).
  *
  * <p>The table is shared, unscoped reference data (NFR-LIC-007), so: an existing record always wins
- * and is returned unchanged whatever a later caller supplies; nothing on the row or in its
- * provenance identifies the workspace or user that caused it to exist; and creating one needs at
- * least one active account in the caller's workspace - a member with nowhere to record a
- * transaction has no reason to add to the shared master. A ticker sent along (#273) is mapped for
- * the caller's workspace only ({@code workspace_security_ticker}), not stored on the shared row.
+ * and is returned unchanged whatever a later caller supplies - except that the values an import
+ * left open are filled once (#779); nothing on the row or in its provenance identifies the
+ * workspace or user that caused it to exist; and creating one needs at least one active account in
+ * the caller's workspace - a member with nowhere to record a transaction has no reason to add to
+ * the shared master. A ticker sent along (#273) is mapped for the caller's workspace only ({@code
+ * workspace_security_ticker}), not stored on the shared row.
  */
 @Service
 public class SecurityService {
@@ -135,7 +139,7 @@ public class SecurityService {
             request.issuerCountry(),
             request.denominationCurrency());
     if (inserted == 0) {
-      // Lost the race to (or simply repeats) an existing record: it wins, unchanged. Only an ISIN
+      // Lost the race to (or simply repeats) an existing record: it wins. Only an ISIN
       // or an idempotency-derived key can conflict, so exactly one of the two lookups applies.
       Security existing =
           (request.isin() != null
@@ -151,7 +155,9 @@ public class SecurityService {
                               + " unique constraint on the table - including any added after this"
                               + " code was written. Check whether a migration added one."));
       mapTicker(request, actor, existing.getId());
-      SecurityResponse response = toResponse(existing);
+      completeImported(existing.getId(), request);
+      SecurityResponse response =
+          toResponse(securityRepository.findById(existing.getId()).orElseThrow());
       return new SecurityCreation(response, false, ignoredFields(request, response));
     }
 
@@ -190,6 +196,53 @@ public class SecurityService {
             provenance(id, "legalName", IMPORT, DERIVED),
             provenance(id, "denominationCurrency", IMPORT, DERIVED)));
     return id;
+  }
+
+  // #779: a statement gives little more than the ISIN, so on a record an import added, the first
+  // member to supply a value nobody gave yet fills it in. What a statement or a member did give
+  // stays. Any other record is left alone.
+  private void completeImported(UUID id, CreateSecurityRequest request) {
+    securityRepository.lock(id);
+    Map<String, SecurityFieldProvenance> known =
+        provenanceRepository.findBySecurityId(id).stream()
+            .collect(Collectors.toMap(SecurityFieldProvenance::getFieldName, Function.identity()));
+    SecurityFieldProvenance isin = known.get("isin");
+    if (isin == null || !IMPORT.equals(isin.getSource())) {
+      return;
+    }
+    String displayName = fill(id, known, "displayName", request.displayName());
+    String legalName = fill(id, known, "legalName", request.legalName());
+    String assetClass = fill(id, known, "assetClass", request.assetClass());
+    if (assetClass != null) {
+      recordAssetClass(id, assetClass);
+    }
+    securityRepository.complete(
+        id,
+        // Without a legal name, the display name keeps standing in for it.
+        legalName == null ? displayName : legalName,
+        displayName,
+        fill(id, known, "instrumentType", request.instrumentType()),
+        fill(id, known, "securityCountry", request.securityCountry()),
+        fill(id, known, "issuerCountry", request.issuerCountry()),
+        fill(id, known, "denominationCurrency", request.denominationCurrency()));
+  }
+
+  // The value if the field is still open, now recorded as entered by hand; null otherwise.
+  private String fill(
+      UUID id, Map<String, SecurityFieldProvenance> known, String field, String value) {
+    SecurityFieldProvenance row = known.get(field);
+    boolean open =
+        row == null || IMPORT.equals(row.getSource()) && DERIVED.equals(row.getConfidence());
+    if (value == null || !open) {
+      return null;
+    }
+    if (row == null) {
+      provenanceRepository.save(provenance(id, field, MANUAL, null));
+    } else {
+      row.setSource(MANUAL);
+      row.setConfidence(null);
+    }
+    return value;
   }
 
   // #273: the ticker means this security on the caller's workspace's statements - never on any

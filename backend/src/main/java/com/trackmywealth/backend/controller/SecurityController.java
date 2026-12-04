@@ -57,9 +57,10 @@ public class SecurityController {
   }
 
   /**
-   * 201 when this call created the record, 200 when it already existed (returned unchanged). In the
-   * latter case {@value #IGNORED_FIELDS_HEADER} names the supplied values that differ from the
-   * stored ones and were ignored, so a client can tell its assumption was wrong.
+   * 201 when this call created the record, 200 when it already existed (returned unchanged, but for
+   * the values an import left open, which this call fills in). In the latter case {@value
+   * #IGNORED_FIELDS_HEADER} names the supplied values that differ from the stored ones and were
+   * ignored, so a client can tell its assumption was wrong.
    */
   @SuccessStatus({HttpStatus.CREATED, HttpStatus.OK})
   @Operation(operationId = "findOrCreateSecurity", summary = "Find a security or create it")

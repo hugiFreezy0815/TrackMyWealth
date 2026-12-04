@@ -1131,6 +1131,120 @@ class HoldingsImportControllerTest {
   }
 
   @Test
+  void aPositionWithoutARealCurrencyWaitsForTheMember() throws Exception {
+    createSecurity(null, ShippedTemplateFixtures.HOLDING_CRYPTO, "CRYPTO", "CHF");
+    ImportBatchResponse batch = upload(depot, ShippedTemplateFixtures.swissquoteHoldings(), null);
+    updateUsdRow("currency = 'GBX'");
+
+    ImportHoldingsResponse preview = get(depot, batch.id()).holdings();
+    assertThat(usdPosition(preview).addsSecurity()).isFalse();
+    assertThat(preview.unresolvedCount()).isEqualTo(1);
+    expectProblem(commitRequest(batch), 422, ProblemCode.IMPORT_HOLDINGS_UNRESOLVED);
+    assertThat(count("SELECT count(*) FROM security WHERE isin IS NOT NULL")).isZero();
+
+    createSecurity(ShippedTemplateFixtures.HOLDING_ISIN_USD, null, "EQUITY", "GBP");
+    assertThat(get(depot, batch.id()).holdings().readyToCommit()).isTrue();
+  }
+
+  @Test
+  void aTickerNeverStandsForASecurityWithAnotherIsin() throws Exception {
+    createSecurity(null, ShippedTemplateFixtures.HOLDING_CRYPTO, "CRYPTO", "CHF");
+    createSecurity("US0378331005", "ABC", "EQUITY", "USD");
+    UUID withoutIsin = createSecurity(null, "DEF", "EQUITY", "USD");
+    ImportBatchResponse batch = upload(depot, ShippedTemplateFixtures.swissquoteHoldings(), null);
+
+    // A security the member entered without an ISIN may well be the position's.
+    updateUsdRow("symbol = 'DEF'");
+    assertThat(usdPosition(get(depot, batch.id()).holdings()).securityId()).isEqualTo(withoutIsin);
+
+    updateUsdRow("symbol = 'ABC'");
+    assertThat(usdPosition(get(depot, batch.id()).holdings()).addsSecurity()).isTrue();
+    commit(batch);
+    assertThat(
+            count(
+                "SELECT count(*) FROM snapshot_holding h JOIN security s ON s.id = h.security_id"
+                    + " WHERE s.isin = ?",
+                ShippedTemplateFixtures.HOLDING_ISIN_USD))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void onlyAnImportThatCanStillBeCommittedAnnouncesNewSecurities() throws Exception {
+    createSecurity(null, ShippedTemplateFixtures.HOLDING_CRYPTO, "CRYPTO", "CHF");
+    ImportBatchResponse batch = upload(depot, ShippedTemplateFixtures.swissquoteHoldings(), null);
+    assertThat(usdPosition(batch.holdings()).addsSecurity()).isTrue();
+
+    rollback(commit(batch));
+    execute("DELETE FROM security_field_provenance WHERE source = 'IMPORT'");
+    execute("DELETE FROM security WHERE isin IS NOT NULL");
+
+    ImportHoldingsResponse.Position position = usdPosition(get(depot, batch.id()).holdings());
+    assertThat(position.resolution()).isEqualTo(ImportHoldingsValues.UNRESOLVED);
+    assertThat(position.addsSecurity()).isFalse();
+  }
+
+  @Test
+  void aMemberFillsInOnceWhatTheImportLeftOpen() throws Exception {
+    createSecurity(null, ShippedTemplateFixtures.HOLDING_CRYPTO, "CRYPTO", "CHF");
+    ImportBatchResponse batch = upload(depot, ShippedTemplateFixtures.swissquoteHoldings(), null);
+    updateUsdRow("security_name = NULL, currency = 'CHF'");
+    commit(batch);
+
+    SecurityResponse completed = completeUsdSecurity("Real name", "USD", "EQUITY", "US", null);
+    assertThat(completed.displayName()).isEqualTo("Real name");
+    assertThat(completed.legalName()).isEqualTo("Real name");
+    assertThat(completed.denominationCurrency()).isEqualTo("USD");
+    assertThat(completed.instrumentType()).isEqualTo("EQUITY");
+    assertThat(completed.assetClass()).isEqualTo("EQUITY");
+    assertThat(completed.securityCountry()).isEqualTo("US");
+
+    // What a member gave stays; only the legal name was still open.
+    SecurityResponse again =
+        completeUsdSecurity("Other name", "EUR", "BOND", "DE", "Real name Inc.");
+    assertThat(again.displayName()).isEqualTo("Real name");
+    assertThat(again.legalName()).isEqualTo("Real name Inc.");
+    assertThat(again.denominationCurrency()).isEqualTo("USD");
+    assertThat(again.instrumentType()).isEqualTo("EQUITY");
+    assertThat(again.securityCountry()).isEqualTo("US");
+  }
+
+  @Test
+  void aCostBasisNeverDefaultsToACurrencyOnlyTakenFromAStatement() throws Exception {
+    createSecurity(null, ShippedTemplateFixtures.HOLDING_CRYPTO, "CRYPTO", "CHF");
+    ImportBatchResponse batch = upload(depot, ShippedTemplateFixtures.swissquoteHoldings(), null);
+    updateUsdRow("currency = 'CHF'");
+    commit(batch);
+    UUID security =
+        (UUID)
+            rowsOf(
+                    "SELECT id FROM security WHERE isin = ?",
+                    ShippedTemplateFixtures.HOLDING_ISIN_USD)
+                .get(0)
+                .get("id");
+    UUID other = createAccount("Other depot", true);
+    RecordAccountSnapshotRequest request =
+        new RecordAccountSnapshotRequest(
+            EXPORT_DATE,
+            BigDecimal.ZERO,
+            List.of(
+                new SnapshotHoldingRequest(
+                    security,
+                    BigDecimal.ONE,
+                    new BigDecimal("90"),
+                    false,
+                    null,
+                    new BigDecimal("100"),
+                    "USD")),
+            List.of());
+
+    expectProblem(recordSnapshot(other, request), 400, ProblemCode.VALIDATION_FAILED);
+
+    // Once a member has confirmed the currency, it counts.
+    completeUsdSecurity("Real name", "CHF", "EQUITY", null, null);
+    recordSnapshot(other, request).expectStatus().isCreated();
+  }
+
+  @Test
   void theSameCashInAnotherFormatIsADuplicateAndOtherPositionsAConflict() throws Exception {
     createAllSecurities();
     commit(upload(depot, ShippedTemplateFixtures.swissquoteHoldings(), null));
@@ -1416,6 +1530,52 @@ class HoldingsImportControllerTest {
   }
 
   // --- helpers -------------------------------------------------------------------------------
+
+  private void updateUsdRow(String assignments) throws SQLException {
+    execute(
+        "UPDATE import_holding_row SET "
+            + assignments
+            + " WHERE isin = '"
+            + ShippedTemplateFixtures.HOLDING_ISIN_USD
+            + "'");
+  }
+
+  private static ImportHoldingsResponse.Position usdPosition(ImportHoldingsResponse holdings) {
+    return holdings.positions().stream()
+        .filter(position -> ShippedTemplateFixtures.HOLDING_ISIN_USD.equals(position.isin()))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private SecurityResponse completeUsdSecurity(
+      String name, String currency, String type, String country, String legalName) {
+    return client()
+        .post()
+        .uri("/api/v1/securities")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            new CreateSecurityRequest(
+                ShippedTemplateFixtures.HOLDING_ISIN_USD,
+                name,
+                currency,
+                type,
+                "EQUITY",
+                country,
+                null,
+                legalName,
+                null))
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(SecurityResponse.class)
+        .returnResult()
+        .getResponseBody();
+  }
+
+  private RestTestClient.ResponseSpec recordSnapshot(
+      UUID account, RecordAccountSnapshotRequest request) {
+    return client().post().uri("/api/v1/accounts/{id}/snapshots", account).body(request).exchange();
+  }
 
   private int commitStatus(ImportBatchResponse batch, String bearer, CountDownLatch start)
       throws InterruptedException {
