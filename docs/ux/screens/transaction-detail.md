@@ -62,7 +62,7 @@ marked as voided.
 - The right panel (400 px) of S3, with the same blocks in the same order.
 - **Change category** on the category row opens `CategoryPicker` as a dialog (see below)
   with **Save** and **Cancel**.
-- "Always categorise …" and "Apply to n earlier transactions" are **not shown** in sprint 7.
+- "Always categorise …" and "Apply to n earlier transactions" are **not shown**: rules are not built yet.
 
 ## Requests
 
@@ -93,7 +93,7 @@ marked as voided.
 | 12 | Notes | `txn.notes` | multi-line | `notes`; "–" if `null` |
 | 13 | Trade fields (BUY/SELL/DIVIDEND) | `txn.security`, `txn.quantity`, `txn.unitPrice`, `txn.fee`, `txn.tradeDate`, `txn.settlementDate`, `txn.gross`, `txn.taxWithheld`, `txn.net` | | `securityId` (name via `GET /api/v1/securities/{id}`), `quantity`, `unitPrice`, `feeAmount`, `tradeDate`, `settlementDate`, `grossAmount`, `taxWithheldAmount`, `netAmount`; each row hidden when `null` |
 | 14 | Bank code `[advanced]` | `txn.bankCode` "Bank code" / "Bankcode" | monospace | **delivered by #479** `bankTransactionCode` |
-| 15 | Source detail `[advanced]` | Label `txn.sourceDetail`, value `txn.sourceDetail.value` (`format`, `date`) | link to import history (M19, not in sprint 7: plain text) | **delivered by #479** `importBatch` (`id`, `fileFormat`, `uploadedAt`). Pass `fileFormat` as `format` and `uploadedAt` formatted for the active locale as `date`. Figma's "import #14" becomes a date, because batches have no sequence number |
+| 15 | Source detail `[advanced]` | Label `txn.sourceDetail`, value `txn.sourceDetail.value` (`format`, `date`) | link to import history (M19, not built yet: plain text) | **delivered by #479** `importBatch` (`id`, `fileFormat`, `uploadedAt`). Pass `fileFormat` as `format` and `uploadedAt` formatted for the active locale as `date`. Figma's "import #14" becomes a date, because batches have no sequence number |
 | 16 | MCC `[advanced]` | `txn.mcc` "Merchant category" | | `mcc` |
 | 17 | Bank reference `[advanced]` | `txn.externalId` "Bank reference" | | `externalId` |
 | 18 | Warnings | | ⚠ list | `warnings[]`, as in S3 |
@@ -124,8 +124,8 @@ Change history rendering uses the catalogue keys and ICU arguments below.
 | Change category | `categoryId != null`, not `internalTransfer`, not voided, account not archived | `CategoryPicker` → `PUT /api/v1/accounts/{accountId}/transactions/{transactionId}/category` `{ "categoryId": "…" }`, `If-Match: "{version}"` | The returned `TransactionResponse` replaces the screen's copy. Toast "Category saved". S3 reloads from page 0 and its uncategorised count. History (3) reloads |
 | Reset category | `categoryAssignedBy = USER` | `DELETE /api/v1/accounts/{accountId}/transactions/{transactionId}/category`, `If-Match` | as above; toast "Category set automatically" |
 | Delete | `removal != null` and `reconciliationAdjustment = null` | Confirmation. For `removal = VOID`: "Void this imported transaction? It leaves all totals and stays in history, marked as voided." with an optional reason field (max 200 characters). For `SOFT_DELETE`: "Delete this transaction? You can restore it from Removed transactions." Then `DELETE /api/v1/accounts/{accountId}/transactions/{transactionId}?reason=…`, `If-Match` | The returned `TransactionRemovalResponse`; the screen closes; S3 reloads |
-| Edit (correction) | **Hidden in sprint 7** | `PUT …/transactions/{id}` needs the M18 form; filed for a later sprint through #387 | |
-| Restore | **Hidden in sprint 7** | needs "Removed transactions" (`listRemovedTransactions`) | |
+| Edit (correction) | **Hidden** | `PUT …/transactions/{id}` needs an edit form; #769 only adds transactions | |
+| Restore | **Hidden** | needs "Removed transactions" (`listRemovedTransactions`) | |
 
 `CategoryPicker`:
 
@@ -135,7 +135,7 @@ Change history rendering uses the catalogue keys and ICU arguments below.
 - Web: a modal dialog (max. 480 px wide) named `txn.picker.title` "Choose a category", with the same search
   field above a radio group of the matching categories, then **Save** and **Cancel**. The
   whole dialog scrolls, so every control stays reachable in short viewports and at 200 % zoom.
-  Up to two "Suggested" chips belong above the list; they are hidden in sprint 7: there's no
+  Up to two "Suggested" chips belong above the list; they are hidden: there's no
   suggestion endpoint.
 - Accessibility: the picker is a dialog with a labelled search field. On web, focus starts in
   the search field; the categories are one radio group (one Tab stop, arrow keys, Space).
@@ -169,9 +169,9 @@ Errors:
 | Figma | Spec | Why |
 |---|---|---|
 | "import #14" | "import from {date}" | Import batches have no number; the date is what members recognise |
-| "Edit" button | Hidden in sprint 7 | The correction form (M18-based) is its own story |
+| "Edit" button | Hidden | The correction form is not built yet; #769 only adds transactions |
 | "Delete" for every row | Only when `removal != null` and not a reconciliation adjustment | Server rules (US-07-02, US-25-03) |
-| W06 rule checkboxes and suggestions | Hidden | Not in sprint 7 |
+| W06 rule checkboxes and suggestions | Hidden | Not built yet |
 
 ## Acceptance checks for the UI story
 
