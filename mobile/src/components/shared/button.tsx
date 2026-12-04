@@ -18,6 +18,7 @@ export function ActionButton({
   icon,
   disabled = false,
   accessibilityHint,
+  describedBy,
   minHeight = TouchTarget,
 }: {
   label: string;
@@ -26,6 +27,8 @@ export function ActionButton({
   icon?: IconName;
   disabled?: boolean;
   accessibilityHint?: string;
+  /** Web, which has no hints: the `nativeID` of the text that says the same. */
+  describedBy?: string;
   minHeight?: number;
 }) {
   const theme = useTheme();
@@ -39,6 +42,7 @@ export function ActionButton({
     <Pressable
       accessibilityRole="button"
       accessibilityHint={accessibilityHint}
+      aria-describedby={describedBy}
       aria-disabled={disabled}
       disabled={disabled}
       onPress={onPress}

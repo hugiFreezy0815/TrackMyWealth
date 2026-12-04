@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { onlineManager } from '@tanstack/react-query';
 import { IntlProvider } from 'react-intl';
 import { Platform } from 'react-native';
 
@@ -28,6 +29,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
 const original = Platform.OS;
 afterEach(() => {
   Platform.OS = original;
+  onlineManager.setOnline(true);
   mockWindow.width = 1440;
 });
 
@@ -66,6 +68,35 @@ describe('global Import entry (#702)', () => {
     expect(onImport).toHaveBeenCalledTimes(1);
     // The menu closes behind the import.
     expect(screen.queryByRole('button', { name: 'Import statement' })).toBeNull();
+  });
+
+  it.each([
+    ['web', 'Import'],
+    ['ios', 'Import statement'],
+  ] as const)('is disabled offline on %s until the connection returns (#774)', async (os, name) => {
+    Platform.OS = os;
+    onlineManager.setOnline(false);
+    const onAddAccount = jest.fn();
+    const onImport = await mount(onAddAccount);
+    if (os === 'ios') {
+      await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+    }
+    expect(screen.getByRole('button', { name })).toBeDisabled();
+    // Hidden on the desktop web: the button refers to it, because the web has no hints.
+    const reason = screen.getByText('Connect to the internet to import a statement.', {
+      includeHiddenElements: true,
+    });
+    expect(reason.props.nativeID).toBeTruthy();
+    expect(screen.getByRole('button', { name }).props['aria-describedby']).toBe(
+      reason.props.nativeID,
+    );
+    expect(screen.getByRole('button', { name: 'Add account' })).toBeEnabled();
+    await fireEvent.press(screen.getByRole('button', { name }));
+    expect(onImport).not.toHaveBeenCalled();
+
+    await act(async () => onlineManager.setOnline(true));
+    await fireEvent.press(screen.getByRole('button', { name }));
+    expect(onImport).toHaveBeenCalledTimes(1);
   });
 
   it.each([
