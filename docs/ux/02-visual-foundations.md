@@ -307,12 +307,12 @@ unless a path is given.
 | --- | --- | --- |
 | `Icon` | icons `14:5` | Line icons with Figma's paths; never a text character as an icon. Decorative: the name comes from the control or the text beside it |
 | `ActionButton` | Button `14:249` | One `primary` per area. Cancel, refresh and "load more" are `secondary` or `text`; anything that deletes is `destructive` |
-| `IconButton` | M25r header `197:1161` | 44 pt (Android 48 dp), always with an accessible name |
+| `IconButton` | M26 header `190:174` | 44 pt (Android 48 dp), always with an accessible name |
 | `ChipGroup` | Chip `14:310` | Selected: `bg/inverse` fill, no ✓; the state is exposed to assistive technology |
-| `Banner` | Banners in M05 `62:2128` and M25r | Success, warning, error, info: tinted fill, icon and text |
+| `Banner` | Banners in M05 `62:2128` and M25 `115:2999` | Success, warning, error, info: tinted fill, icon and text |
 | `Badge` | M05 `62:2128` | Small label on a tint (neutral, gain, warning), optional icon. Not tappable |
 | `DataNotice` (`features/value-history/`) | M05 `62:2128` | Status badge and at most one warning line per total; the reasons are in the explanation sheet |
-| `ScreenHeader` (`features/shell/`) | M25r header, W16 `198:1484` | Back, title and actions on one row |
+| `ScreenHeader` (`features/shell/`) | M26 header `190:174`, W16 `198:1484` | Back, title and actions on one row |
 | Sidebar and tab bar (`features/shell/app-shell.tsx`) | Sidebar `15:96`, Nav item `15:95`, logo `75:188` | Settings sits at the bottom of the sidebar. Portfolio, account and transaction pages highlight Overview |
 
 **Differences from Figma**

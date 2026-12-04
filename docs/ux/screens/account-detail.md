@@ -176,7 +176,7 @@ Amount sorts show the full calendar date per row, without month headers.
 | Uncategorised banner "Review" | Turns the Uncategorised filter on | |
 | ⋯ → Archive account | Confirmation: "Archive {name}? It stays in your history but no longer counts towards your totals." | `POST /api/v1/accounts/{accountId}/archive` with `If-Match: "{version}"`. Afterwards reload 1–2, and S1/S2 must reload |
 | Archived banner → Restore | | `POST /api/v1/accounts/{accountId}/restore` with `If-Match` |
-| "+" add transaction (M18) | **Hidden** in sprint 7 | |
+| "+" add transaction (M18) | **Hidden** until #769 ships | |
 | ⋯ → Import statement | [S7](import-statement.md) for this account | see S7 |
 | Tap the value | Explanation sheet: value basis, `asOf`, `valueSourceDate`, the status explanation, `warnings[]` | loaded data |
 
@@ -191,7 +191,7 @@ Errors on these actions:
 
 | State | Rule |
 |---|---|
-| No transactions yet (`hasTransactions=true`, empty page 0, no filter) | `EmptyState` with `account.noTransactions`, `account.importHint` and the `account.import` action → [S7](import-statement.md) for this account. (Adding a transaction by hand is not in sprint 7.) |
+| No transactions yet (`hasTransactions=true`, empty page 0, no filter) | `EmptyState` with `account.noTransactions`, `account.importHint` and the `account.import` action → [S7](import-statement.md) for this account. (Adding a transaction by hand comes with #769.) |
 | Filter returns nothing | "No uncategorised transactions" with a "Show all" button. |
 | Account without a ledger (`hasTransactions=false`, e.g. a manually valued property) | No list and no filters. The text reads "The value of this account comes from {valueBasis}" (manual valuation, loan statement…), with the value's date. |
 | Archived (`status = ARCHIVED`) | Archived banner. Changing actions are disabled with the reason "Restore the account to change it". The list stays readable. |
@@ -212,7 +212,7 @@ Errors on these actions:
 | W03 "Add transaction", scope menu, Search, bell, "Group: none" | Hidden | No stories yet |
 | W03 "Portfolios / Yuh / Depot" | "Overview / Yuh / Securities account" | There is no Portfolios page |
 | W03 amounts without a currency, ticker and exchange | With the currency; ISIN only | Every amount names its currency; the positions API has neither ticker nor exchange |
-| M25r header shows only ⋯ | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
+| M25 header draws only "+" | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
 | W06 bulk checkboxes, "Always categorise …", "Apply to 6 earlier" | Hidden | Bulk and rules are not in sprint 7 |
 
 ## Acceptance checks for the UI story
