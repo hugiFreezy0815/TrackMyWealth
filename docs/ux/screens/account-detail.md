@@ -209,7 +209,8 @@ Errors on these actions:
 | W03 "Dividends YTD" | Hidden | Needs #697 |
 | W03 "Weight" column, allocation card | Hidden | Need #696 |
 | W03 Snapshots tab, "View snapshot" | Hidden | Figma draws no content for them |
-| W03 "Add transaction", scope menu, Search, bell, "Group: none" | Hidden | No stories yet |
+| W03 "Add transaction" | Hidden until #769 ships | The form is planned in #769 |
+| W03 scope menu, Search, bell, "Group: none" | Hidden | No stories yet |
 | W03 "Portfolios / Yuh / Depot" | "Overview / Yuh / Securities account" | There is no Portfolios page |
 | W03 amounts without a currency, ticker and exchange | With the currency; ISIN only | Every amount names its currency; the positions API has neither ticker nor exchange |
 | M25 header draws only "+" | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
