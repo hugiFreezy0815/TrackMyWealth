@@ -5,6 +5,7 @@ import { Pressable, Text } from 'react-native';
 import type { DecimalString } from '@/api/decimal';
 import { ActionButton, AmountField, DateField, ErrorBanner } from '@/components/shared';
 import { localDateToIso } from '@/components/shared/date-field';
+import { useDisabledReason } from '@/components/shared/disabled-reason';
 import { TypeScale } from '@/constants/theme';
 import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useTheme } from '@/hooks/use-theme';
@@ -72,11 +73,16 @@ export function StartingValueStep({
     }
   }
 
-  const link = (label: string, onPress: () => void) => (
+  // An import needs the server, and leaving this step loses the amount.
+  const importOffline = useDisabledReason(
+    online ? undefined : msg('account.offlineImportDisabled'),
+  );
+  const link = (label: string, onPress: () => void, disabled?: typeof importOffline.props) => (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={{ minHeight: 44, justifyContent: 'center' }}
+      {...disabled}
+      style={{ minHeight: 44, justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}
     >
       <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>{label}</Text>
     </Pressable>
@@ -124,8 +130,9 @@ export function StartingValueStep({
         onPress={() => void save()}
       />
       {!valuationStep && onImport
-        ? link(msg('addAccount.importInstead'), () => onImport(account.id))
+        ? link(msg('addAccount.importInstead'), () => onImport(account.id), importOffline.props)
         : null}
+      {importOffline.note}
       {link(msg('addFlow.skip'), onDone)}
     </>
   );

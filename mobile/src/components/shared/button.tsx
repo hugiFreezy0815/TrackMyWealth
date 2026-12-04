@@ -3,6 +3,7 @@ import { Pressable, Text } from 'react-native';
 import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
+import { useDisabledReason } from './disabled-reason';
 import { Icon, type IconName } from './icon';
 
 /**
@@ -16,9 +17,9 @@ export function ActionButton({
   onPress,
   variant = 'primary',
   icon,
-  disabled = false,
+  disabled: disabledWithoutReason = false,
+  disabledReason,
   accessibilityHint,
-  describedBy,
   minHeight = TouchTarget,
 }: {
   label: string;
@@ -26,12 +27,14 @@ export function ActionButton({
   variant?: ButtonVariant;
   icon?: IconName;
   disabled?: boolean;
+  /** Disables the button and tells screen readers why. */
+  disabledReason?: string;
   accessibilityHint?: string;
-  /** Web, which has no hints: the `nativeID` of the text that says the same. */
-  describedBy?: string;
   minHeight?: number;
 }) {
   const theme = useTheme();
+  const reason = useDisabledReason(disabledReason);
+  const disabled = disabledWithoutReason || disabledReason != null;
   const { background, color } = {
     primary: { background: theme.brandPrimary, color: theme.textOnBrand },
     secondary: { background: theme.bgSurface, color: theme.textPrimary },
@@ -39,41 +42,44 @@ export function ActionButton({
     destructive: { background: theme.statusLossSubtle, color: theme.statusLoss },
   }[variant];
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint={accessibilityHint}
-      aria-describedby={describedBy}
-      aria-disabled={disabled}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight,
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: Spacing.two,
-        borderRadius: Radii.control,
-        borderWidth: 1,
-        borderColor: variant === 'secondary' ? theme.borderInteractive : 'transparent',
-        paddingHorizontal: Spacing.three,
-        paddingVertical: Spacing.one,
-        backgroundColor: background,
-        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
-      })}
-    >
-      {icon ? <Icon name={icon} size={18} color={color} /> : null}
-      <Text
-        style={{
-          ...TypeScale.labelMedium,
-          fontWeight: '600',
-          color,
-          flexShrink: 1,
-          textAlign: 'center',
-        }}
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={accessibilityHint}
+        aria-disabled={disabled}
+        disabled={disabled}
+        {...reason.props}
+        onPress={onPress}
+        style={({ pressed }) => ({
+          minHeight,
+          flexDirection: 'row',
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: Spacing.two,
+          borderRadius: Radii.control,
+          borderWidth: 1,
+          borderColor: variant === 'secondary' ? theme.borderInteractive : 'transparent',
+          paddingHorizontal: Spacing.three,
+          paddingVertical: Spacing.one,
+          backgroundColor: background,
+          opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
+        })}
       >
-        {label}
-      </Text>
-    </Pressable>
+        {icon ? <Icon name={icon} size={18} color={color} /> : null}
+        <Text
+          style={{
+            ...TypeScale.labelMedium,
+            fontWeight: '600',
+            color,
+            flexShrink: 1,
+            textAlign: 'center',
+          }}
+        >
+          {label}
+        </Text>
+      </Pressable>
+      {reason.note}
+    </>
   );
 }
 

@@ -129,7 +129,7 @@ export function DataSourceCard({
           icon="upload"
           label={msg(intl, 'portfolio.import')}
           onPress={onImport}
-          disabled={!online}
+          disabledReason={online ? undefined : msg(intl, 'account.offlineImportDisabled')}
         />
       )}
     </SectionCard>

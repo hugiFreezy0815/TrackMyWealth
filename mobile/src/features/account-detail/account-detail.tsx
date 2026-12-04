@@ -624,7 +624,13 @@ export function AccountDetail({
                 variant="secondary"
                 icon="upload"
                 label={intl.formatMessage({ id: 'import.entry.statement' })}
-                disabled={archived || !online}
+                disabledReason={
+                  archived
+                    ? intl.formatMessage({ id: 'account.archivedReason' })
+                    : !online
+                      ? intl.formatMessage({ id: 'account.offlineImportDisabled' })
+                      : undefined
+                }
                 onPress={onImport}
               />
             ) : null}

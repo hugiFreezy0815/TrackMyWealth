@@ -437,6 +437,22 @@ describe('Add account S6 (#491): step 2', () => {
     await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
   });
 
+  it('does not leave the step for an import that cannot work offline (#778)', async () => {
+    create.mutateAsync.mockImplementation(async () => {
+      jest.mocked(useOnline).mockReturnValue(false);
+      return createdAccount();
+    });
+    const { onImport } = await mount();
+    await fireEvent.press(addButton());
+    await startTitle();
+    const link = screen.getByRole('button', { name: 'Import a statement instead' });
+    expect(link).toBeDisabled();
+    expect(link.props.accessibilityHint).toBe('Connect to the internet to import a statement.');
+    await fireEvent.press(link);
+    expect(onImport).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Skip for now' })).toBeEnabled();
+  });
+
   it('skips without posting zero, and offers an import instead', async () => {
     const { onFinished, onImport } = await mount();
     await fireEvent.press(addButton());
