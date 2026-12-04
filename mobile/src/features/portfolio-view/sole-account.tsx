@@ -4,15 +4,10 @@ import { Pressable, Text, View } from 'react-native';
 import { Badge, Icon, ValueStatusBadge } from '@/components/shared';
 import { Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { msg } from '@/features/overview/overview-text';
+import { formatShortDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 
-import {
-  HoldingsReturn,
-  InvestmentsLink,
-  ReconciledBadge,
-  dueText,
-  shortDate,
-} from './account-parts';
+import { HoldingsReturn, InvestmentsLink, ReconciledBadge, dueText } from './account-parts';
 import { accountTestId, rowDetail } from './account-row';
 import { DepotPositions } from './depot-positions';
 import type { PortfolioAccount, PortfolioSection } from './model';
@@ -36,7 +31,7 @@ function SoleCard({ account, asOf, onAccount }: Props) {
     account.maskedIdentifier,
     account.statementDate &&
       msg(intl, 'portfolio.card.statement', {
-        date: shortDate(account.statementDate, asOf, intl.locale),
+        date: formatShortDate(account.statementDate, asOf, intl.locale),
       }),
   ]
     .filter(Boolean)

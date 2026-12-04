@@ -5,7 +5,7 @@ import { moveAccessibilityFocus } from '@/components/shared/accessibility-focus'
 
 import { focusRow } from './row-focus';
 
-type FocusTarget = { focus: () => void; isConnected?: boolean };
+type FocusTarget = { focus: () => void; isConnected?: boolean; id?: string };
 type Fallback = { readonly current: Parameters<typeof moveAccessibilityFocus>[0] };
 
 function activeElement(): FocusTarget | null {
@@ -30,8 +30,13 @@ export function usePanelFocusReturn(open: boolean, fallback: Fallback) {
   useLayoutEffect(() => {
     if (open || !pending.current) return;
     pending.current = false;
-    const target = opener.current;
+    const remembered = opener.current;
     opener.current = null;
+    // The opened panel may have turned the table into a list: the row then has a new element.
+    const target =
+      remembered?.isConnected === false && remembered.id
+        ? document.getElementById(remembered.id)
+        : remembered;
     if (target?.isConnected && activeElement() !== target) target.focus();
     if (!target || activeElement() !== target) moveAccessibilityFocus(fallback.current);
   }, [open, fallback]);

@@ -10,6 +10,7 @@ export const ICON_PATHS = {
   ],
   'arrow-down-left': ['M17 7L7 17', 'M17 17H7V7'],
   'arrow-down-right': ['M7 7L17 17', 'M17 7V17H7'],
+  'arrow-left-right': ['M8 3L4 7L8 11', 'M4 7H20', 'M16 21L20 17L16 13', 'M20 17H4'],
   'arrow-right': ['M5 12H19', 'M12 5L19 12L12 19'],
   'arrow-up-right': ['M7 7H17V17', 'M7 17L17 7'],
   building: [

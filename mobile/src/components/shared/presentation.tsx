@@ -7,6 +7,7 @@ import type { DecimalString } from '@/api/decimal';
 import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { formatDate } from '@/format/date';
+import { useRowLayout } from '@/hooks/use-row-layout';
 import { useTheme } from '@/hooks/use-theme';
 
 import { Amount, amountTexts } from './amount';
@@ -528,22 +529,37 @@ export function KeyValueList({
   items: { key: string; label: string; value: ReactNode }[];
 }) {
   const theme = useTheme();
+  // Large text breaks labels in a word: the value moves below.
+  const { stacked } = useRowLayout();
   return (
     <View style={{ gap: Spacing.compact }}>
       {items.map((item) => (
         <View
           key={item.key}
           style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: Spacing.two,
+            flexDirection: stacked ? 'column' : 'row',
+            columnGap: Spacing.three,
             justifyContent: 'space-between',
           }}
         >
-          <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>{item.label}</Text>
-          <View style={{ flexShrink: 1 }}>
+          <Text
+            style={{
+              ...TypeScale.bodyMedium,
+              color: theme.textSecondary,
+              maxWidth: stacked ? '100%' : '45%',
+            }}
+          >
+            {item.label}
+          </Text>
+          <View style={stacked ? undefined : { flex: 1, alignItems: 'flex-end' }}>
             {typeof item.value === 'string' || typeof item.value === 'number' ? (
-              <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary }}>
+              <Text
+                style={{
+                  ...TypeScale.labelMedium,
+                  color: theme.textPrimary,
+                  textAlign: stacked ? 'left' : 'right',
+                }}
+              >
                 {item.value}
               </Text>
             ) : (

@@ -18,7 +18,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 import type { Position, PositionSort } from './model';
 import { shownGain } from './position-gain';
-import { useRowLayout } from './row-layout';
+import { useRowLayout } from '@/hooks/use-row-layout';
 
 export type PositionViewProps = {
   positions: readonly Position[];

@@ -1169,41 +1169,24 @@ describe('S3 account detail updates (#690)', () => {
     expect(screen.queryByText(/••••/)).toBeNull();
   });
 
-  it('renders month and day, clamps the purpose and exposes the outgoing label', async () => {
+  it('shows each day as a heading and the purpose as one line below the name (M25)', async () => {
     const purpose = 'Card payment for synthetic reference 402100000000';
     fakeServer(summary(), [txn(0, { counterpartyName: 'Shop', merchantDescription: purpose })]);
     await renderDetail();
-    expect(await screen.findByRole('header', { name: 'September 2026' })).toBeTruthy();
-    expect(screen.getByText('1 Sep')).toBeTruthy();
-    expect(screen.getByText(purpose)).toHaveProp('numberOfLines', 2);
+    expect(await screen.findByRole('header', { name: /^1 Sep/ })).toBeTruthy();
+    expect(screen.getByText(purpose)).toHaveProp('numberOfLines', 1);
     expect(
-      screen.getByRole('button', { name: /Shop.*Outgoing.*synthetic reference/ }),
+      screen.getByRole('button', { name: /^Shop, 1 Sep 2026, .*synthetic reference/ }),
     ).toBeTruthy();
   });
 
-  it('gives a purpose-only title the two-line purpose preview', async () => {
-    const purpose = 'Card payment for synthetic reference 402100000000';
-    fakeServer(summary(), [txn(0, { counterpartyName: null, merchantDescription: purpose })]);
-    await renderDetail();
-    expect(await screen.findByText(purpose)).toHaveProp('numberOfLines', 2);
-  });
-
-  it('keeps a counterparty title on one line', async () => {
-    fakeServer(summary(), [txn(0, { counterpartyName: 'Shop', merchantDescription: 'Purpose' })]);
-    await renderDetail();
-    expect(await screen.findByText('Shop')).toHaveProp('numberOfLines', 1);
-  });
-
-  it('hides transaction direction when amounts are hidden', async () => {
+  it('names the kind of booking by its icon, also while amounts are hidden', async () => {
     jest.mocked(useAmountsHidden).mockReturnValue(true);
     try {
-      fakeServer(summary(), [txn(0)]);
+      fakeServer(summary(), [txn(0, { transactionType: 'INCOME', amount: '10.00' })]);
       await renderDetail();
       expect(await screen.findByRole('button', { name: /Shop 000.*hidden/i })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: /Shop 000.*Outgoing/ })).toBeNull();
-      expect(
-        screen.queryByTestId('icon-arrow-up-right', { includeHiddenElements: true }),
-      ).toBeNull();
+      expect(screen.getByTestId('icon-trending-up', { includeHiddenElements: true })).toBeTruthy();
     } finally {
       jest.mocked(useAmountsHidden).mockReturnValue(false);
     }
@@ -1454,7 +1437,7 @@ describe('S3 account detail acceptance checks (#494)', () => {
       expect(await screen.findByText('Showing 100 of 110')).toBeTruthy();
 
       if (selection === 'filter') {
-        await fireEvent.press(screen.getByTestId('account-needs-category'));
+        await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
         expect(await screen.findByText('Showing 50 of 60')).toBeTruthy();
       } else {
         await fireEvent.press(screen.getByRole('button', { name: /^Newest first/ }));
@@ -1494,7 +1477,7 @@ describe('S3 account detail acceptance checks (#494)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Load more' }));
     expect(await screen.findByText('Showing 60 of 60')).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId('account-needs-category'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
     expect(await screen.findByText('Showing 1 of 1')).toBeTruthy();
 
     api.get.mockRejectedValueOnce(new NetworkError('page 0 refresh failed'));
@@ -1835,7 +1818,7 @@ describe('S3 account detail acceptance checks (#494)', () => {
     expect(screen.getByTestId('account-needs-category')).toHaveTextContent(
       /3 transactions need a category.*never hidden/,
     );
-    await fireEvent.press(screen.getByTestId('account-needs-category'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
     expect(await screen.findByText('Showing 3 of 3')).toBeTruthy();
 
     await changeCategory('Uncategorised', 'Food');
@@ -1850,7 +1833,7 @@ describe('S3 account detail acceptance checks (#494)', () => {
     fakeServer(summary(), [txn(0, { categoryId: 'uncat' }), txn(1), txn(2)]);
     await renderDetail();
 
-    await fireEvent.press(await screen.findByTestId('account-needs-category'));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Review' }));
     expect(await screen.findByText('Showing 1 of 1')).toBeTruthy();
     await changeCategory('Uncategorised', 'Food');
 
@@ -1895,7 +1878,7 @@ describe('S3 account detail acceptance checks (#494)', () => {
     const amount = amountTexts(intl, { value: '-84.35', currency: 'EUR', signRole: 'change' });
     expect(voided.props.accessibilityLabel).toContain(amount.label);
     expect(
-      StyleSheet.flatten(within(voided).getByText(amount.display).props.style).textDecorationLine,
+      StyleSheet.flatten(screen.getByText(amount.display).props.style).textDecorationLine,
     ).toBe('line-through');
     expect(screen.getByText('Reversal of 29 Aug 2026')).toBeTruthy();
     expect(api.get).not.toHaveBeenCalledWith(

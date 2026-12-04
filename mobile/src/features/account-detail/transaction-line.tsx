@@ -1,46 +1,60 @@
 import { useIntl } from 'react-intl';
 import { Platform, Pressable, Text, View } from 'react-native';
 
-import { Amount, amountTexts, Icon, IconText } from '@/components/shared';
-import { Spacing, TypeScale } from '@/constants/theme';
+import { Amount, amountTexts, Badge, Icon, IconText } from '@/components/shared';
+import type { BadgeTone } from '@/components/shared/badge';
+import type { IconName } from '@/components/shared/icon';
+import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
-import { formatBookingDay, formatDate } from '@/format/date';
+import { formatDate } from '@/format/date';
+import { useRowLayout } from '@/hooks/use-row-layout';
 import { useTheme } from '@/hooks/use-theme';
 
-import {
-  presentTransaction,
-  transactionDirection,
-  type RowContext,
-  type Transaction,
-} from './model';
+import { presentTransaction, type RowContext, type Transaction } from './model';
 import { transactionElementId } from './row-focus';
+
+/**
+ * With less room than this for the text, the amount moves below it: long categories must fit. Web
+ * only, for the column beside an open transaction. `useRowLayout` covers small screens and large text.
+ */
+const TEXT_MIN_WIDTH = 124;
+
+/** Extends the category badge's touch area without changing the height of the row (M25). */
+const BADGE_REACH = (TouchTarget - 20) / 2;
 
 export type TransactionLineProps = {
   transaction: Transaction;
   context: RowContext;
   byDate: boolean;
+  /** The rows of one day share a card. */
+  first: boolean;
+  last: boolean;
+  selected?: boolean;
   onOpen?: (id: string) => void;
   onCategory: (transaction: Transaction) => void;
   onActions?: (transaction: Transaction) => void;
 };
 
+/** M25 "Transaction row": icon, name with one line and the category below it, and the amount. */
 export function TransactionLine({
   transaction: row,
   context,
   byDate,
+  first,
+  last,
+  selected = false,
   onOpen,
   onCategory,
   onActions,
 }: TransactionLineProps) {
+  const { stacked } = useRowLayout();
   const theme = useTheme();
   const intl = useIntl();
   const hidden = useAmountsHidden();
   const view = presentTransaction(row, context, intl);
-  // Internal transfers use the teal brand link colour (spec S3 row 4).
-  const categoryColor = view.uncategorized ? theme.statusWarning : theme.brandLink;
-  const day = formatBookingDay(row.bookingDate, intl, byDate);
-  const direction = hidden ? null : transactionDirection(row.amount);
   const nativeActions = Platform.OS !== 'web' && onActions ? () => onActions(row) : undefined;
+  const open = onOpen ? () => onOpen(row.id) : undefined;
+  const inactive = !open && !nativeActions;
   const actionsLabel = intl.formatMessage({ id: 'account.rowActions' }, { title: view.title });
   const amount = amountTexts(intl, {
     value: row.amount,
@@ -57,11 +71,11 @@ export function TransactionLine({
       })
     : null;
   const muted = { color: theme.textSecondary, ...TypeScale.caption };
+  const date = formatDate(row.bookingDate, intl.locale);
   // The row's accessible name replaces its children's text, so it carries every visible fact.
   const label = [
     view.title,
-    formatDate(row.bookingDate, intl.locale),
-    direction ? intl.formatMessage({ id: direction.messageId }) : null,
+    date,
     view.purpose,
     view.typeLabel,
     amount.label,
@@ -75,145 +89,151 @@ export function TransactionLine({
     .filter(Boolean)
     .join(', ');
   return (
-    <View
+    // The whole row can be tapped. The button inside it is what keyboards and screen readers use.
+    <Pressable
+      accessible={false}
+      tabIndex={-1}
+      disabled={inactive}
+      onPress={open}
+      onLongPress={nativeActions}
       style={{
-        paddingVertical: Spacing.compact,
-        borderBottomWidth: 1,
-        borderBottomColor: theme.borderDefault,
-        gap: Spacing.one,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: Spacing.compact,
+        paddingHorizontal: Spacing.three,
+        paddingTop: Spacing.compact + (first ? Spacing.one : 0),
+        paddingBottom: Spacing.compact + (last ? Spacing.one : 0),
+        backgroundColor: theme.bgSurface,
+        // A bar, not a fill: a fill would hide the badge and the icon of the same colour.
+        boxShadow: selected ? `inset 3px 0 0 ${theme.brandPrimary}` : undefined,
+        borderColor: theme.borderDefault,
+        borderWidth: 1,
+        borderTopWidth: first ? 1 : 0,
+        borderTopLeftRadius: first ? Radii.card : 0,
+        borderTopRightRadius: first ? Radii.card : 0,
+        borderBottomLeftRadius: last ? Radii.card : 0,
+        borderBottomRightRadius: last ? Radii.card : 0,
       }}
     >
-      <Pressable
-        nativeID={transactionElementId(row.id)}
-        accessibilityRole={onOpen || nativeActions ? 'button' : undefined}
-        accessibilityLabel={label}
-        disabled={!onOpen && !nativeActions}
-        onLongPress={nativeActions}
-        accessibilityActions={
-          nativeActions ? [{ name: 'rowActions', label: actionsLabel }] : undefined
-        }
-        onAccessibilityAction={(event) => {
-          if (event.nativeEvent.actionName === 'rowActions') nativeActions?.();
-        }}
-        onPress={onOpen ? () => onOpen(row.id) : undefined}
+      <RowIcon icon={view.icon} tone={view.tone} />
+      <View
         style={{
-          minHeight: 44,
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          gap: Spacing.two,
-          alignItems: 'center',
+          flex: 1,
+          columnGap: Spacing.compact,
+          rowGap: Spacing.one,
+          ...(!stacked && { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }),
         }}
       >
         <View
-          // Full dates ("01.10.2026") under the amount sort need more room than day labels.
           style={{
-            flexBasis: byDate ? 80 : 96,
-            flexShrink: 1,
-            flexDirection: 'row',
-            gap: Spacing.one,
+            minWidth: 0,
+            gap: 3,
+            ...(!stacked && { flexGrow: 1, flexShrink: 1, flexBasis: TEXT_MIN_WIDTH }),
           }}
         >
-          <Text style={{ ...muted, flexShrink: 1 }}>{day}</Text>
-          {direction ? <Icon name={direction.icon} size={16} color={theme.textSecondary} /> : null}
-        </View>
-        <View style={{ flex: 1, gap: Spacing.one }}>
-          <Text
-            numberOfLines={view.titleIsPurpose ? 2 : 1}
-            ellipsizeMode="tail"
-            style={{ ...TypeScale.bodyMedium, color: theme.textPrimary, fontWeight: '600' }}
+          <Pressable
+            nativeID={transactionElementId(row.id)}
+            accessibilityRole={inactive ? undefined : 'button'}
+            accessibilityLabel={label}
+            aria-current={selected ? 'true' : undefined}
+            disabled={inactive}
+            onLongPress={nativeActions}
+            accessibilityActions={
+              nativeActions ? [{ name: 'rowActions', label: actionsLabel }] : undefined
+            }
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === 'rowActions') nativeActions?.();
+            }}
+            onPress={open}
+            style={{ gap: 3 }}
           >
-            {view.title}
-          </Text>
-          {view.purpose ? (
-            <Text numberOfLines={2} ellipsizeMode="tail" style={muted}>
-              {view.purpose}
+            <Text
+              numberOfLines={stacked ? 2 : 1}
+              style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}
+            >
+              {view.title}
             </Text>
+            <Text numberOfLines={1} style={muted}>
+              {byDate ? view.subtitle : `${date} · ${view.subtitle}`}
+            </Text>
+            {view.voided ? (
+              <Text style={{ ...muted, color: theme.statusWarning }}>
+                {intl.formatMessage({ id: 'account.voided' })}
+              </Text>
+            ) : null}
+            {view.lifecycle.map((note) => (
+              <Text key={note} style={muted}>
+                {note}
+              </Text>
+            ))}
+            {view.warnings.map((warning) => (
+              <IconText key={warning} icon="alert" color={theme.statusWarning} style={muted}>
+                {warning}
+              </IconText>
+            ))}
+          </Pressable>
+          {view.categoryLabel ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={intl.formatMessage(
+                { id: 'account.changeCategoryOf' },
+                { category: view.categoryLabel },
+              )}
+              aria-disabled={!view.canCategorize}
+              disabled={!view.canCategorize}
+              onPress={() => onCategory(row)}
+              style={{
+                alignSelf: 'flex-start',
+                maxWidth: '100%',
+                minWidth: TouchTarget,
+                paddingVertical: BADGE_REACH,
+                marginVertical: -BADGE_REACH,
+              }}
+            >
+              <Badge label={view.categoryLabel} tone={view.categoryTone} />
+            </Pressable>
           ) : null}
-          <Text style={muted}>{view.typeLabel}</Text>
-          {view.voided ? (
-            <Text style={{ ...muted, color: theme.statusWarning }}>
-              {intl.formatMessage({ id: 'account.voided' })}
-            </Text>
-          ) : null}
-          {view.lifecycle.map((note) => (
-            <Text key={note} style={muted}>
-              {note}
-            </Text>
-          ))}
-          {view.warnings.map((warning) => (
-            <IconText key={warning} icon="alert" color={theme.statusWarning} style={muted}>
-              {warning}
-            </IconText>
-          ))}
         </View>
-        <View style={{ alignItems: 'flex-end', gap: Spacing.one }}>
+        <View style={{ marginLeft: 'auto', alignItems: 'flex-end', gap: Spacing.half }}>
           <Amount
             value={row.amount}
             currency={row.currency}
             signRole="change"
-            style={{
-              ...TypeScale.numberMedium,
-              color: theme.textPrimary,
-              textDecorationLine: view.voided ? 'line-through' : 'none',
-            }}
+            tone={view.voided ? 'neutral' : 'income'}
+            style={[
+              TypeScale.numberMedium,
+              view.excluded && { color: theme.textSecondary },
+              view.voided && { textDecorationLine: 'line-through' },
+            ]}
           />
           {view.converted ? (
-            <Text style={muted}>
-              <Amount
-                value={view.converted.value}
-                currency={view.converted.currency}
-                approx
-                style={muted}
-              />
-              {view.converted.estimated
-                ? ` · ${intl.formatMessage({ id: 'account.estimated' })}`
-                : ''}
-            </Text>
+            <Amount
+              value={view.converted.value}
+              currency={view.converted.currency}
+              approx
+              style={muted}
+            />
+          ) : null}
+          {view.converted?.estimated ? (
+            <Text style={muted}>{intl.formatMessage({ id: 'account.estimated' })}</Text>
           ) : null}
         </View>
-      </Pressable>
-      {Platform.OS === 'web' && onActions ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={actionsLabel}
-          onPress={() => onActions(row)}
-          style={{
-            minWidth: 44,
-            minHeight: 44,
-            alignSelf: 'flex-end',
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-        >
-          <Icon name="more" color={theme.textSecondary} />
-        </Pressable>
-      ) : null}
-      {view.categoryLabel ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={intl.formatMessage(
-            { id: 'account.changeCategoryOf' },
-            { category: view.categoryLabel },
-          )}
-          aria-disabled={!view.canCategorize}
-          disabled={!view.canCategorize}
-          onPress={() => onCategory(row)}
-          style={{
-            minHeight: 44,
-            alignSelf: 'flex-start',
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: Spacing.one,
-            opacity: view.canCategorize ? 1 : 0.75,
-          }}
-        >
-          {view.uncategorized ? <Icon name="alert" size={16} color={categoryColor} /> : null}
-          <Text style={{ ...TypeScale.labelMedium, color: categoryColor, flexShrink: 1 }}>
-            {view.categoryLabel}
-          </Text>
-          {view.canCategorize ? <Icon name="chevron-down" size={16} color={categoryColor} /> : null}
-        </Pressable>
-      ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+function RowIcon({ icon, tone }: { icon: IconName; tone: BadgeTone }) {
+  const theme = useTheme();
+  const { background, color } = {
+    neutral: { background: theme.bgSubtle, color: theme.textSecondary },
+    gain: { background: theme.statusGainSubtle, color: theme.statusGain },
+    warning: { background: theme.statusWarningSubtle, color: theme.statusWarning },
+    brand: { background: theme.brandSubtle, color: theme.brandLink },
+  }[tone];
+  return (
+    <View style={{ padding: 9, borderRadius: 12, backgroundColor: background }}>
+      <Icon name={icon} color={color} />
     </View>
   );
 }

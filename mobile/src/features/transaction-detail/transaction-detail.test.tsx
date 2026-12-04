@@ -220,7 +220,7 @@ describe('S4 transaction detail', () => {
 
   it('shows automatic category provenance and current server values', async () => {
     await show();
-    expect(screen.getByRole('header', { name: 'Migros AG' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: /^Migros AG · / })).toBeTruthy();
     expect(screen.getByText('Purpose')).toBeTruthy();
     expect(screen.getByText('Migros')).not.toHaveProp('numberOfLines');
     expect(screen.getByText('Food › Groceries · automatic')).toBeTruthy();
@@ -1037,7 +1037,7 @@ describe('S4 transaction detail', () => {
         const [target] = moveAccessibilityFocus.mock.calls[0] as [
           { props: Record<string, unknown> },
         ];
-        expect(target.props.accessibilityLabel ?? target.props.children).toBe(focusLabel);
+        expect(target.props.accessibilityLabel ?? target.props.children).toContain(focusLabel);
         // A later close of the conflict dialog (Review) does not repeat the handoff.
         await act(() => onDismiss());
         expect(moveAccessibilityFocus).toHaveBeenCalledTimes(1);

@@ -104,7 +104,7 @@ describe('S3 paging on web at phone width (#494)', () => {
   });
 });
 
-it('presents month headings, direction and overflow in the desktop table', () => {
+it('shows the W06 table with date, name, purpose and actions on one row each', () => {
   const { renderToStaticMarkup } = jest.requireActual<{
     renderToStaticMarkup: (node: ReactNode) => string;
   }>('react-dom/server');
@@ -124,11 +124,9 @@ it('presents month headings, direction and overflow in the desktop table', () =>
         />
       </IntlProvider>,
     );
-    expect(html).toMatch(/November 2026.*Stationery.*October 2026.*Shop 1/);
-    expect(html).toContain('-webkit-line-clamp:2');
+    expect(html).toMatch(/9 Nov.*Stationery.*30 Oct.*Shop 1/);
     expect(html).toContain(purpose);
-    expect(html).toContain('Outgoing');
-    expect(html).toContain('Incoming');
+    expect(html).toContain('>Description<');
     expect(html).toContain('aria-label="Actions for Stationery"');
   } finally {
     mockWindow.width = 390;
@@ -177,7 +175,7 @@ describe('S3 web table growth with Load more (#494)', () => {
     );
   });
 
-  it('re-renders a row at midnight so "Today" becomes "Yesterday"', () => {
+  it('re-renders a row when the day changes, so a new year adds the year to it', () => {
     const before = props(page0[3], page0);
     expect(sameRow(before, { ...before, today: '2026-11-10' })).toBe(false);
   });
