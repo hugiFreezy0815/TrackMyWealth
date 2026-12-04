@@ -441,6 +441,24 @@ describe('depot page on the desktop web (#752, W03)', () => {
     expect(screen.queryByTestId('depot-cash')).toBeNull();
   });
 
+  it('shrinks the market value to the card instead of breaking the number', async () => {
+    depot(txn(0));
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const fontSize = () => {
+      const [figure] = within(screen.getByTestId('account-value')).getAllByText(/\d\.\d\d$/);
+      return StyleSheet.flatten(figure.props.style).fontSize;
+    };
+    await screen.findByTestId('account-value');
+    const layout = (width: number) =>
+      fireEvent(screen.getByTestId('depot-figures'), 'layout', {
+        nativeEvent: { layout: { width } },
+      });
+    await layout(1000);
+    expect(fontSize()).toBe(40);
+    await layout(200);
+    expect(fontSize()).toBeLessThan(40);
+  });
+
   it('filters the positions by name or ISIN', async () => {
     depot(txn(0));
     await renderDetail({ initialTab: 'positions', desktop: true });

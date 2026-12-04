@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
@@ -11,6 +11,7 @@ import {
   SectionCard,
   ValueStatusBadge,
 } from '@/components/shared';
+import { MainAmount } from '@/components/shared/main-amount';
 import { tabKeyProps } from '@/components/shared/tab-key';
 import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { InfoText, msg } from '@/features/overview/overview-text';
@@ -74,9 +75,14 @@ export function DepotValueCard({
   const intl = useIntl();
   const theme = useTheme();
   const reconciliation = reconciliationLine(summary.reconciliation);
+  const [room, setRoom] = useState(0);
   return (
     <SectionCard padding={Spacing.four}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.wide }}>
+      <View
+        testID="depot-figures"
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.wide }}
+      >
         <View style={{ gap: Spacing.one, flexShrink: 1 }}>
           <Text
             style={{
@@ -95,11 +101,12 @@ export function DepotValueCard({
               accessibilityHint={msg(intl, 'account.explain')}
               style={{ minHeight: TouchTarget, justifyContent: 'center', gap: Spacing.one }}
             >
-              <Amount
+              <MainAmount
                 value={value.balance}
                 currency={value.currency}
                 valueKnown={value.valueKnown}
-                style={TypeScale.displayLarge}
+                type={TypeScale.displayLarge}
+                room={room}
               />
               {value.currency !== value.workspaceCurrency &&
               value.balanceInWorkspaceCurrency !== null ? (
