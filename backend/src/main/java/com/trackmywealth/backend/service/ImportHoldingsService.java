@@ -411,8 +411,9 @@ public class ImportHoldingsService {
       UUID id = row.getIsin() == null ? null : byIsin.get(row.getIsin());
       if (id == null && row.getSymbol() != null) {
         UUID mapped = byTicker.get(row.getSymbol());
-        boolean another = row.getIsin() != null && mapped != null && withIsin.contains(mapped);
-        id = another ? null : mapped;
+        if (mapped != null && (row.getIsin() == null || !withIsin.contains(mapped))) {
+          id = mapped;
+        }
       }
       if (id != null) {
         resolved.put(row.getRowNumber(), id);

@@ -59,6 +59,14 @@ public class SecurityService {
   private static final String EQUITY = "EQUITY";
   private static final String ACTIVE = "ACTIVE";
   private static final String DERIVED = "DERIVED";
+  // Field names, as in the API and in security_field_provenance.
+  private static final String DISPLAY_NAME = "displayName";
+  private static final String LEGAL_NAME = "legalName";
+  private static final String DENOMINATION_CURRENCY = "denominationCurrency";
+  private static final String ASSET_CLASS = "assetClass";
+  private static final String INSTRUMENT_TYPE = "instrumentType";
+  private static final String SECURITY_COUNTRY = "securityCountry";
+  private static final String ISSUER_COUNTRY = "issuerCountry";
   private static final int ACCESS_CHECK_BATCH = 20;
 
   private final SecurityRepository securityRepository;
@@ -192,9 +200,9 @@ public class SecurityService {
     provenanceRepository.saveAll(
         List.of(
             provenance(id, "isin", IMPORT, null),
-            provenance(id, "displayName", IMPORT, name == null ? DERIVED : null),
-            provenance(id, "legalName", IMPORT, DERIVED),
-            provenance(id, "denominationCurrency", IMPORT, DERIVED)));
+            provenance(id, DISPLAY_NAME, IMPORT, name == null ? DERIVED : null),
+            provenance(id, LEGAL_NAME, IMPORT, DERIVED),
+            provenance(id, DENOMINATION_CURRENCY, IMPORT, DERIVED)));
     return id;
   }
 
@@ -210,9 +218,9 @@ public class SecurityService {
     if (isin == null || !IMPORT.equals(isin.getSource())) {
       return;
     }
-    String displayName = fill(id, known, "displayName", request.displayName());
-    String legalName = fill(id, known, "legalName", request.legalName());
-    String assetClass = fill(id, known, "assetClass", request.assetClass());
+    String displayName = fill(id, known, DISPLAY_NAME, request.displayName());
+    String legalName = fill(id, known, LEGAL_NAME, request.legalName());
+    String assetClass = fill(id, known, ASSET_CLASS, request.assetClass());
     if (assetClass != null) {
       recordAssetClass(id, assetClass);
     }
@@ -221,10 +229,10 @@ public class SecurityService {
         // Without a legal name, the display name keeps standing in for it.
         legalName == null ? displayName : legalName,
         displayName,
-        fill(id, known, "instrumentType", request.instrumentType()),
-        fill(id, known, "securityCountry", request.securityCountry()),
-        fill(id, known, "issuerCountry", request.issuerCountry()),
-        fill(id, known, "denominationCurrency", request.denominationCurrency()));
+        fill(id, known, INSTRUMENT_TYPE, request.instrumentType()),
+        fill(id, known, SECURITY_COUNTRY, request.securityCountry()),
+        fill(id, known, ISSUER_COUNTRY, request.issuerCountry()),
+        fill(id, known, DENOMINATION_CURRENCY, request.denominationCurrency()));
   }
 
   // The value if the field is still open, now recorded as entered by hand; null otherwise.
@@ -278,17 +286,17 @@ public class SecurityService {
   private static List<String> ignoredFields(
       CreateSecurityRequest request, SecurityResponse existing) {
     List<String> ignored = new ArrayList<>();
-    addIfDiffers(ignored, "displayName", request.displayName(), existing.displayName());
+    addIfDiffers(ignored, DISPLAY_NAME, request.displayName(), existing.displayName());
     addIfDiffers(
         ignored,
-        "denominationCurrency",
+        DENOMINATION_CURRENCY,
         request.denominationCurrency(),
         existing.denominationCurrency());
-    addIfDiffers(ignored, "instrumentType", request.instrumentType(), existing.instrumentType());
-    addIfDiffers(ignored, "assetClass", request.assetClass(), existing.assetClass());
-    addIfDiffers(ignored, "securityCountry", request.securityCountry(), existing.securityCountry());
-    addIfDiffers(ignored, "issuerCountry", request.issuerCountry(), existing.issuerCountry());
-    addIfDiffers(ignored, "legalName", request.legalName(), existing.legalName());
+    addIfDiffers(ignored, INSTRUMENT_TYPE, request.instrumentType(), existing.instrumentType());
+    addIfDiffers(ignored, ASSET_CLASS, request.assetClass(), existing.assetClass());
+    addIfDiffers(ignored, SECURITY_COUNTRY, request.securityCountry(), existing.securityCountry());
+    addIfDiffers(ignored, ISSUER_COUNTRY, request.issuerCountry(), existing.issuerCountry());
+    addIfDiffers(ignored, LEGAL_NAME, request.legalName(), existing.legalName());
     return ignored;
   }
 
@@ -330,16 +338,15 @@ public class SecurityService {
 
   private void recordProvenance(UUID securityId, CreateSecurityRequest request) {
     List<String> fields =
-        new ArrayList<>(
-            List.of("displayName", "denominationCurrency", "instrumentType", "assetClass"));
+        new ArrayList<>(List.of(DISPLAY_NAME, DENOMINATION_CURRENCY, INSTRUMENT_TYPE, ASSET_CLASS));
     if (request.isin() != null) {
       fields.add("isin");
     }
     if (request.securityCountry() != null) {
-      fields.add("securityCountry");
+      fields.add(SECURITY_COUNTRY);
     }
     if (request.issuerCountry() != null) {
-      fields.add("issuerCountry");
+      fields.add(ISSUER_COUNTRY);
     }
     List<SecurityFieldProvenance> rows = new ArrayList<>();
     for (String field : fields) {
@@ -348,7 +355,7 @@ public class SecurityService {
     // A legal name the caller did not give is the display name standing in for it - recorded as
     // such, so nothing downstream mistakes it for an authoritative legal name.
     rows.add(
-        provenance(securityId, "legalName", MANUAL, request.legalName() == null ? DERIVED : null));
+        provenance(securityId, LEGAL_NAME, MANUAL, request.legalName() == null ? DERIVED : null));
     provenanceRepository.saveAll(rows);
   }
 
@@ -385,16 +392,16 @@ public class SecurityService {
   private static SecurityCompleteness completeness(Security security, boolean hasAssetClass) {
     List<String> missing = new ArrayList<>();
     if (security.getInstrumentType() == null) {
-      missing.add("instrumentType");
+      missing.add(INSTRUMENT_TYPE);
     }
     if (!hasAssetClass) {
-      missing.add("assetClass");
+      missing.add(ASSET_CLASS);
     }
     if (security.getSecurityCountry() == null) {
-      missing.add("securityCountry");
+      missing.add(SECURITY_COUNTRY);
     }
     if (security.getIssuerCountry() == null) {
-      missing.add("issuerCountry");
+      missing.add(ISSUER_COUNTRY);
     }
     if (EQUITY.equals(security.getInstrumentType()) && security.getGicsSubIndustryCode() == null) {
       missing.add("gicsSubIndustry");
