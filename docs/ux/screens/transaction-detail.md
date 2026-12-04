@@ -1,7 +1,7 @@
 # S4 Transaction detail with category change
 
 **Figma:** M21 Transaction detail & history (91:2759) · W06 Transactions & categorisation
-(32:1072), right-hand "Categorise" panel.
+(EN 32:1072, DE 66:7883): side panel and category dialog. Dialog states: EN 260:5775, DE 260:5988.
 **Requirements:** FR-CAT-013 (uncategorised default), US-08-02 (a member's override always wins
 and is never silently replaced; "reset to automatic"), FR-LIF-003 / US-07-02 (imported rows are
 voided, manual rows soft-deleted), US-07-07 (restore), US-25-03 (reconciliation adjustments are
@@ -172,7 +172,6 @@ Errors:
 | "Edit" button | Hidden in sprint 7 | The correction form (M18-based) is its own story |
 | "Delete" for every row | Only when `removal != null` and not a reconciliation adjustment | Server rules (US-07-02, US-25-03) |
 | W06 rule checkboxes and suggestions | Hidden | Not in sprint 7 |
-| W06 inline "Categorise" panel | Modal dialog with search and a radio group | Accessibility rule above: a labelled dialog with a focus trap, one radio Tab stop and focus return (#495, PR #624) |
 
 ## Acceptance checks for the UI story
 
