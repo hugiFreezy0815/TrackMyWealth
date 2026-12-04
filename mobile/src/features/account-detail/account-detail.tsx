@@ -525,7 +525,7 @@ export function AccountDetail({
     sharedError && isSharedReadFailure(error) ? null : error;
   /** Why a figure of the depot's value card is missing, or null while nothing is wrong. */
   const readFeedback = (
-    query: typeof portfolioView | typeof holdingsSnapshot,
+    query: typeof portfolioView | typeof positions | typeof holdingsSnapshot,
     offlineId: 'depot.gainOffline' | 'depot.cashOffline',
   ) =>
     inlineError(query.error) ? (
@@ -533,6 +533,13 @@ export function AccountDetail({
     ) : query.isPending && query.isPaused ? (
       <InfoText small>{intl.formatMessage({ id: offlineId })}</InfoText>
     ) : null;
+  // The cash is looked up by the positions' date, so without positions it is never requested. The
+  // Positions tab reports their failure itself.
+  const cashFeedback = positions.data
+    ? readFeedback(holdingsSnapshot, 'depot.cashOffline')
+    : showingPositions && positions.isError
+      ? null
+      : readFeedback(positions, 'depot.cashOffline');
   const valueError = valueQueries.map((query) => inlineError(query.error)).find(Boolean);
   const valuePending = (archived ? archivedAccounts : activeAccounts).isPending;
   const valueFeedback =
@@ -657,7 +664,7 @@ export function AccountDetail({
           row={portfolioRow}
           cash={cash}
           gainFeedback={readFeedback(portfolioView, 'depot.gainOffline')}
-          cashFeedback={readFeedback(holdingsSnapshot, 'depot.cashOffline')}
+          cashFeedback={cashFeedback}
           valuePending={valuePending}
           valueFeedback={valueFeedback}
           onExplainValue={() => setDialog('value')}
@@ -715,25 +722,12 @@ export function AccountDetail({
         ) : inlineError(positions.error) ? (
           <ErrorBanner error={positions.error} onRetry={() => void positions.refetch()} />
         ) : positions.data?.positions.length && depotPage ? (
-          <>
-            <DepotPositionsTable
-              data={positions.data}
-              accountName={summary.name}
-              cash={cash}
-              filter={positionFilter}
-            />
-            {hasLedger ? (
-              <DepotRecentActivity
-                activity={recentActivity}
-                error={inlineError(recentActivity.error)}
-                onAll={() => {
-                  setTab('activity');
-                  // The pressed button goes away with the positions.
-                  moveAccessibilityFocus(activityTab.current);
-                }}
-              />
-            ) : null}
-          </>
+          <DepotPositionsTable
+            data={positions.data}
+            accountName={summary.name}
+            cash={cash}
+            filter={positionFilter}
+          />
         ) : positions.data?.positions.length ? (
           <PositionView
             positions={positions.data.positions}
@@ -843,6 +837,17 @@ export function AccountDetail({
           ) : null}
         </>
       )}
+      {depotPage && showingPositions && hasLedger ? (
+        <DepotRecentActivity
+          activity={recentActivity}
+          error={inlineError(recentActivity.error)}
+          onAll={() => {
+            setTab('activity');
+            // The pressed button goes away with the positions.
+            moveAccessibilityFocus(activityTab.current);
+          }}
+        />
+      ) : null}
     </View>
   );
   // A cached first page can remain visible after a paused or failed refresh.

@@ -468,6 +468,33 @@ describe('depot page on the desktop web (#752, W03)', () => {
     }
   });
 
+  it.each([
+    ['activity', 'Cash in depot'],
+    ['positions', null],
+  ] as const)('reports unreadable positions once on the %s tab', async (initialTab, label) => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path) => {
+      if (failing && path.endsWith('/positions')) throw new ApiError('failed', 500);
+    };
+    await renderDetail({ initialTab, desktop: true });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByText('Cash in depot') !== null).toBe(label !== null);
+    failing = false;
+    await fireEvent.press(retry);
+    expect(
+      await within(await screen.findByTestId('depot-cash')).findByText("EUR 2'065.65"),
+    ).toBeTruthy();
+  });
+
+  it('shows the recent activity of a depot without positions', async () => {
+    const state = depot(txn(0));
+    state.holdings = positionSnapshot();
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    expect(await screen.findByText('Shop 000')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'All activity' })).toBeTruthy();
+  });
+
   it('marks a voided booking in the recent activity, as the Activity tab does', async () => {
     depot(
       txn(0, { counterpartyName: 'Novartis', voidedAt: '2026-10-18T08:00:00Z' }),
