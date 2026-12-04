@@ -40,7 +40,7 @@
   "history.warning.inception": "Vor dem Erfassungsbeginn eines Kontos kann dessen früherer Saldo im Nettovermögen fehlen.",
   "history.warning.other": "Einige Verlaufsdetails müssen geprüft werden.",
   "history.incomplete": "Einige historische Werte oder Teile der Veränderung sind unvollständig.",
-  "history.notice": "Einige frühere Werte sind unvollständig",
+  "history.notice": "Einige Verlaufsdaten sind unvollständig",
   "history.reasons": "Wertverlauf",
   "history.estimated": "Gestrichelte Linien zeigen geschätzte Werte.",
   "history.chartEstimated": "{chart} Enthält geschätzte Werte.",

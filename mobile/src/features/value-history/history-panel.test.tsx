@@ -334,9 +334,13 @@ describe('DataNotice (#752)', () => {
     expect(onExplain).toHaveBeenCalledTimes(1);
   });
 
-  it('mentions gaps in the history when the total itself is complete', async () => {
-    await renderNotice({ history: history({ warningCodes: ['INCEPTION_UNCERTAIN'] }) });
-    expect(texts()).toEqual(['Some past values are incomplete']);
+  it.each([
+    'INCEPTION_UNCERTAIN',
+    // Every past value is complete: only the split of the change is affected.
+    'ATTRIBUTION_PENDING_REVIEW',
+  ] as const)('mentions the history when the total itself is complete (%s)', async (code) => {
+    await renderNotice({ history: history({ warningCodes: [code] }) });
+    expect(texts()).toEqual(['Some history data is incomplete']);
   });
 
   it('keeps the status badge of a complete but estimated value', async () => {

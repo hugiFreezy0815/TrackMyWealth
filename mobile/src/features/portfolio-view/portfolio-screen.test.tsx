@@ -340,7 +340,7 @@ describe('S2 Portfolio View acceptance (#493)', () => {
     expect(screen.queryByText(/9\.24%|1.?122\.33|998.?877\.66|8 Nov 2026/)).toBeNull();
     // One line on the card; every reason is in the explanation sheet (#752).
     expect(screen.queryByText('Some historical exchange rates are unavailable.')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Some past values are incomplete' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Some history data is incomplete' }));
     expect(screen.getByText('Some historical exchange rates are unavailable.')).toBeTruthy();
     // Every reason at large text is taller than the screen: Close must stay reachable.
     expect(screen.getByTestId('shared-dialog-scroll')).toBeTruthy();
@@ -1134,6 +1134,7 @@ describe('S2 header, explanation and data source', () => {
   });
 
   it('puts details and data source in a 340 px right column from 1280 px (W02)', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
     mockWindow.width = 1280;
     setData(view([], { institutionName: 'DKB' }), undefined, [{ ...listItem, country: 'DE' }]);
     await mount();
@@ -1144,6 +1145,14 @@ describe('S2 header, explanation and data source', () => {
     expect(within(side).getByText('Data source')).toBeTruthy();
     // The header has the Import button there.
     expect(within(side).queryByRole('button', { name: 'Import statement' })).toBeNull();
+  });
+
+  it('keeps Import in the data source card of a wide native tablet', async () => {
+    mockWindow.width = 1280;
+    setData(view([]));
+    const { onImport } = await mount();
+    await fireEvent.press(screen.getByRole('button', { name: 'Import statement' }));
+    expect(onImport).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -1214,6 +1223,18 @@ describe('S2 sections with one depot or card (#752, M05)', () => {
     expect(onAccount).toHaveBeenCalledWith('Visa');
   });
 
+  it('keeps the reconciled badge of a card, beside its due date', async () => {
+    setData(
+      view([
+        makeSection('CARDS', [card({ reconciliationStatus: 'RECONCILED', dueDate: '2020-01-31' })]),
+      ]),
+    );
+    await mount();
+    const line = within(screen.getByTestId('account-row-Visa'));
+    expect(line.getByText('Reconciled')).toBeTruthy();
+    expect(line.getByText(/^Overdue since/)).toBeTruthy();
+  });
+
   it('shows the depot amount once, with a link to its investments', async () => {
     setData(view([depotSection({ reconciliationStatus: 'RECONCILED' })]));
     setPositions([position('1', { valueInAccountCurrency: '55.00' })]);
@@ -1252,6 +1273,22 @@ describe('S2 sections with one depot or card (#752, M05)', () => {
 });
 
 describe('S2 states and navigation', () => {
+  it('shows a web refresh over the refresh button, without widening the header', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    setData(view([]));
+    const query = jest.mocked(usePortfolioView)('p-1');
+    jest
+      .mocked(usePortfolioView)
+      .mockReturnValue({ ...query, isRefetching: true } as ReturnType<typeof usePortfolioView>);
+    await mount();
+    expect(screen.getByRole('button', { name: 'Refresh portfolio' })).toBeTruthy();
+    const spinner = screen.getByTestId('portfolio-refreshing');
+    expect(StyleSheet.flatten(spinner.props.style)).toMatchObject({
+      position: 'absolute',
+      pointerEvents: 'none',
+    });
+  });
+
   it('adds an account to this portfolio from the header menu', async () => {
     setData(view([makeSection('CASH_AND_SAVINGS', [makeAccount('Girokonto')])]));
     const { onAddAccount } = await mount();

@@ -1,5 +1,5 @@
 import { useIntl } from 'react-intl';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
 import { labelFor } from '@/api/enum-label';
 import { ActionButton, Icon, KeyValueList, SectionCard } from '@/components/shared';
@@ -64,8 +64,8 @@ export function PortfolioDetails({ data, view }: { data: HeaderData; view: Portf
 }
 
 /**
- * Footer "Data source" (#482): the newest committed import and, on a phone (M05), the Import entry
- * point; W02 has that in the header and titles the card instead. The Personal assets default
+ * Footer "Data source" (#482): the newest committed import and the Import entry point (M05). The
+ * desktop web (W02) has that in the header instead; a wide layout titles the card. The Personal assets default
  * portfolio has no import footer (spec S2, states).
  */
 export function DataSourceCard({
@@ -123,7 +123,7 @@ export function DataSourceCard({
           ) : null}
         </View>
       </View>
-      {desktop ? null : (
+      {desktop && Platform.OS === 'web' ? null : (
         <ActionButton
           variant="secondary"
           icon="upload"

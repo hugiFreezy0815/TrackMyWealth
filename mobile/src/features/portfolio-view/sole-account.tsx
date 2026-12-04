@@ -30,6 +30,7 @@ function SoleCard({ account, asOf, onAccount }: Props) {
   const intl = useIntl();
   const theme = useTheme();
   const due = dueText(intl, account.dueDate);
+  const reconciled = account.reconciliationStatus === 'RECONCILED';
   const detail = [
     account.name,
     account.maskedIdentifier,
@@ -70,7 +71,12 @@ function SoleCard({ account, asOf, onAccount }: Props) {
           <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary, flexShrink: 1 }}>
             {detail}
           </Text>
-          {due ? <Badge tone="warning" icon="clock" label={due} /> : null}
+          {reconciled || due ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one }}>
+              {reconciled ? <ReconciledBadge /> : null}
+              {due ? <Badge tone="warning" icon="clock" label={due} /> : null}
+            </View>
+          ) : null}
         </View>
         <Icon name="chevron-right" size={16} color={theme.textTertiary} />
       </Pressable>

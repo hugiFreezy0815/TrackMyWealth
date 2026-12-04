@@ -320,7 +320,7 @@ describe('Overview S1 (#489)', () => {
     expect(screen.queryByText('Market & FX')).toBeNull();
     // One line on the card; every reason is in the explanation sheet (#752).
     expect(screen.queryByText('Some historical exchange rates are unavailable.')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Some past values are incomplete' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Some history data is incomplete' }));
     expect(screen.getByText(/parts of the change are incomplete/)).toBeTruthy();
     expect(screen.getByText('Some historical exchange rates are unavailable.')).toBeTruthy();
     expect(screen.getByText(/Some transactions still need review/)).toBeTruthy();

@@ -171,14 +171,38 @@ export function PortfolioScreen({
         context={greeting(intl)}
         actions={
           <>
-            {Platform.OS === 'web' && refreshing ? (
-              <ActivityIndicator
-                color={theme.brandPrimary}
-                accessibilityLabel={msg(intl, 'portfolio.refreshing')}
-              />
-            ) : null}
             {Platform.OS === 'web' ? (
-              <IconButton icon="refresh" label={msg(intl, 'portfolio.refresh')} onPress={refresh} />
+              <View>
+                <IconButton
+                  icon="refresh"
+                  label={msg(intl, 'portfolio.refresh')}
+                  onPress={refresh}
+                />
+                {refreshing ? (
+                  // Over the icon, inside the button's border: the header measures its actions, so
+                  // a spinner beside the button would move them to a second row on a narrow page.
+                  <View
+                    testID="portfolio-refreshing"
+                    style={{
+                      position: 'absolute',
+                      top: 1,
+                      right: 1,
+                      bottom: 1,
+                      left: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 11,
+                      backgroundColor: theme.bgSurface,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <ActivityIndicator
+                      color={theme.brandPrimary}
+                      accessibilityLabel={msg(intl, 'portfolio.refreshing')}
+                    />
+                  </View>
+                ) : null}
+              </View>
             ) : null}
             <GlobalImportAction
               onImport={onImport}

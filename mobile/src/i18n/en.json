@@ -40,7 +40,7 @@
   "history.warning.inception": "Net worth before an account's tracking starts may be missing that account's earlier balance.",
   "history.warning.other": "Some history details need a check.",
   "history.incomplete": "Some historical values or parts of the change are incomplete.",
-  "history.notice": "Some past values are incomplete",
+  "history.notice": "Some history data is incomplete",
   "history.reasons": "Value history",
   "history.estimated": "Dashed lines show estimated values.",
   "history.chartEstimated": "{chart} Includes estimated values.",
