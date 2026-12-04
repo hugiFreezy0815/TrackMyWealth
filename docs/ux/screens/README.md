@@ -13,7 +13,7 @@ variants, localized copy, Figma node IDs and recovery behavior.
 | S4 | Transaction detail with category change and change history | [transaction-detail.md](transaction-detail.md) | M21 / W06 side panel |
 | S5 | Add portfolio (catalogue or own) | [add-portfolio.md](add-portfolio.md) | M14 / W11 |
 | S6 | Add account and its starting value (opening balance or valuation) | [add-account.md](add-account.md) | M17, M16 / dialog like W11 |
-| S7 | Import statement: file, review with duplicates, commit | [import-statement.md](import-statement.md) | M08, M09 / W05 |
+| S7 | Import statement: file, review with duplicates, commit | [import-statement.md](import-statement.md) | M32, M34 / W17 |
 | S8 | Update required: blocking native and web system state (EN/DE, light/dark) | [update-required.md](update-required.md) | M24 / W14 (desktop + phone) |
 
 ### Next design round (planned, 2026-11-22)
@@ -23,7 +23,7 @@ each spec has a "Design decisions" table that says what TrackMyWealth does diffe
 **planned**: nothing here is in sprint 7, and the "hidden until the API sends it" rule applies
 to every element.
 
-| # | Screen | Spec | Figma (EN / DE) on page "🧭 Design round S9–S15" |
+| # | Screen | Spec | Figma (EN / DE) |
 |---|---|---|---|
 | S9 | Section view: one account type (cash, cards, mortgage…) across all portfolios | [section-view.md](section-view.md) | M26 190:184 / 190:347 · W15 198:1216 / 198:1740 |
 | S10 | Liability detail: loan schedule, repayments split, card statement (variant of S3) | [loan-detail.md](loan-detail.md) | M27 191:278 / 191:481 · M27b 191:387 / 191:588 |
@@ -33,9 +33,9 @@ to every element.
 | S14 | Dividends & interest | [investments.md](investments.md#s14-dividends--interest-m31) | M31 193:740 / 193:1105 |
 | S15 | Data checks inbox and units check | [data-checks.md](data-checks.md) | M35 196:843 / 196:1078 · M36 196:972 / 196:1201 · W18 200:1710 / 200:2154 |
 | S7 v2 | Import: several files, column mapping (no LLM), editable rows, trades table | [import-statement.md](import-statement.md#version-2-design-round-2026-11-22) | M32 194:662 / 194:1003 · M33 194:782 / 194:1120 · M34 194:903 / 194:1237 · W17 200:1479 / 200:1927 |
-| S1/S2/S3 | Planned updates: section links, By type switch, masked identifiers, month groups | "Planned update" sections in [overview.md](overview.md), [portfolio-view.md](portfolio-view.md), [account-detail.md](account-detail.md) | M03r 197:983 / 197:1294 · M25r 197:1161 / 197:1470 |
+| S1/S2/S3 | Planned updates: section links, masked identifiers | "Planned update" sections in [overview.md](overview.md), [portfolio-view.md](portfolio-view.md), [account-detail.md](account-detail.md) | M03, M25 / W01 |
 
-**Dark mode:** "TMW / Color" has a Dark mode with the values from [02-visual-foundations.css](../02-visual-foundations.css). Dark copies of every EN and DE frame of this round are in the "· Dark" sections on the same page. The older screens have dark copies too: sections "EN — English · Dark" and "DE — Deutsch · Dark" on the pages "📱 Mobile" (M01–M25) and "🖥 Web" (W01–W13). M24/W14 Update required already had dark variants. The Logo component's Theme=Light now follows the colour mode; Theme=Dark is fixed white for always-dark backgrounds. The web overview revision is W01r (202:2089 / 202:2614), and the web column mapping is W17b (202:1807 / 202:2340).
+**Dark mode:** "TMW / Color" has a Dark mode with the values from [02-visual-foundations.css](../02-visual-foundations.css). Dark copies of every EN and DE frame of this round are in the "· Dark" sections of the Mobile and Web pages. The older screens have dark copies too: sections "EN — English · Dark" and "DE — Deutsch · Dark" on the pages "📱 Mobile" (M01–M25) and "🖥 Web" (W01–W13). M24/W14 Update required already had dark variants. The Logo component's Theme=Light now follows the colour mode; Theme=Dark is fixed white for always-dark backgrounds. The web column mapping is W17b (202:1807 / 202:2340).
 
 API gaps of the planned screens and their stories. UI stories: #684 (S9), #685 (S10), #686 (S11/S13), #687 (S12), #688 (S7 v2), #689 (S15), #690 (S3 update). Figma: #680–#683 (sprint 8).
 
@@ -56,7 +56,10 @@ transaction by hand, removed transactions and restore, import history and rollba
 holdings import (#367), notifications, search, the Cash flow and Investments tabs.
 
 Figma file: <https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth>. The mockups
-are **binding** for layout and look (PO). The specs are binding for data and behaviour: some
+are **binding** for layout and look (PO). **Only the pages "📱 Mobile (EN | DE)" and
+"🖥 Web (EN | DE)" count as the reference for screens (PO 2026-12-04).** The frames of the design
+round were moved there. M07, M08, M09, M12, W04, W05 and W08 are replaced, and M03r, M25r and W01r
+are not used. The specs are binding for data and behaviour: some
 drawn details (for example "2.25% p.a.") have no data source. Every difference is listed under
 "Differences from Figma" in the spec with a reason the PO accepted; an unlisted difference is a
 defect. Native apps follow Apple's and Google's guidelines where possible, without differing much

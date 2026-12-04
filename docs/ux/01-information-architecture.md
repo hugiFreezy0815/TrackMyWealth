@@ -87,7 +87,7 @@ no placeholders.
 ```text
 App
 ├─ Overview /overview [S1]
-│  ├─ Section tile or "By type" header → /overview/sections/{section} [S9]
+│  ├─ Section tile → /overview/sections/{section} [S9]
 │  │  └─ account row → S3 / S10 (loan, card) / S11 (depot)
 │  └─ Portfolio tabs [S2] (unchanged)
 ├─ Investments /investments [S11]            ← new bottom tab + sidebar entry when S11 ships
