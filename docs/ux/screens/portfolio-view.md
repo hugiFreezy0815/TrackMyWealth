@@ -69,9 +69,9 @@ stand below the sections. Narrower windows use the phone layout. All widths are 
   positions as a table: Position (name + ISIN) | Units | Value | Unrealised gain (amount + %).
 - Right column, top: "Portfolio details" with Name, Type ("Mixed (suggested)" when
   `portfolioTypeOverridden=false`), Institution, Portfolio currency and Accounts. "Edit" opens
-  edit portfolio (not in sprint 7: hidden).
+  edit portfolio (not built yet: hidden).
 - Right column, below: "Cash flow · {month}". It needs a per-portfolio cash flow, which
-  `/cash-flow` doesn't offer, so it's **hidden in sprint 7** (see Differences).
+  `/cash-flow` doesn't offer, so it's **hidden** (see Differences).
 - Right column, last: "Data source" with the last import (`lastImport`, #482).
 
 ## Requests
@@ -213,9 +213,9 @@ No last import: "No import yet" + the button.
 |---|---|---|
 | "Savings · 2.25% p.a." | "Savings" | No interest rate in the data model |
 | Depot sub-tabs Positions / Allocation / Performance | Positions only | Allocation and performance come with EPIC 16/17 |
-| "+7.8% YTD (TWR)" | "Total return {percent}" once `totalReturn` is sent; hidden in sprint 7 | `totalReturn` is `null` until EPIC 15/16; TWR is EPIC 16 |
+| "+7.8% YTD (TWR)" | "Total return {percent}" once `totalReturn` is sent; hidden until then | `totalReturn` is `null` until EPIC 15/16; TWR is EPIC 16 |
 | W02 "Cash flow · October" per portfolio | Hidden | `/cash-flow` is workspace-wide only |
-| W02 "Edit" portfolio details | Hidden | Edit portfolio is not a sprint-7 screen |
+| W02 "Edit" portfolio details | Hidden | Edit portfolio is not built yet |
 | "+1.9%" in the change chip | "Return +1.9%" | Same chip as the Overview (#607) |
 | Change split below the chip | In the explanation sheet | M05 and W02 have no room for it |
 | W02 subtitle "… · file import" | Not in the subtitle | The data source card shows it |

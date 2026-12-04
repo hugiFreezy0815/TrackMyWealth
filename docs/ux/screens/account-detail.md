@@ -120,7 +120,7 @@ Reconciliation line (FR-REC; the wording is a draft for #379):
 | `reconciliation.status` | Text (EN) | Style |
 |---|---|---|
 | `RECONCILED` | "Reconciled · matches the statement of {asOf}" | success |
-| `OPEN_DIFFERENCE` | "Differs from the statement of {asOf} by {openDifference}" + "Review" (hidden in sprint 7: the reconcile screen M15 is not in scope) | warning |
+| `OPEN_DIFFERENCE` | "Differs from the statement of {asOf} by {openDifference}" + "Review" (hidden: the reconcile screen M15 is not built yet) | warning |
 | `DISMISSED_DIFFERENCE` | "Difference of {openDifference} accepted on {asOf}" | neutral |
 | `NEVER` | "Not yet checked against a statement" | neutral |
 | `NO_OPENING_BALANCE` | "Add an opening balance to check against statements" | neutral |
@@ -214,7 +214,7 @@ Errors on these actions:
 | W03 "Portfolios / Yuh / Depot" | "Overview / Yuh / Securities account" | There is no Portfolios page |
 | W03 amounts without a currency, ticker and exchange | With the currency; ISIN only | Every amount names its currency; the positions API has neither ticker nor exchange |
 | M25 header draws only "+" | The "Hide amounts" eye is there too | Accepted by the PO 2026-12-03, see [shared components](../02-visual-foundations.md#shared-components-as-built-750) |
-| W06 bulk checkboxes, "Always categorise …", "Apply to 6 earlier" | Hidden | Bulk and rules are not in sprint 7 |
+| W06 bulk checkboxes, "Always categorise …", "Apply to 6 earlier" | Hidden | Bulk changes and rules are not built yet |
 
 ## Acceptance checks for the UI story
 
