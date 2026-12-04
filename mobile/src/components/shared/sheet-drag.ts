@@ -19,7 +19,8 @@ export function useSheetDrag(enabled: boolean, reducedMotion: boolean, onClose: 
     }
 
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, { dx, dy }) => enabled && dy > 8 && dy > Math.abs(dx),
+      // Claimed on press: claiming on the first move never moved the sheet on iOS.
+      onStartShouldSetPanResponder: () => enabled,
       onPanResponderGrant: () => offset.stopAnimation(),
       onPanResponderMove: (_, { dy }) => {
         if (!reducedMotion) offset.setValue(Math.max(0, dy));

@@ -352,7 +352,7 @@ describe('depot page on the desktop web (#752, W03)', () => {
     const { onBack } = await renderDetail({ initialTab: 'positions', desktop: true, onPortfolio });
     await fireEvent.press(await screen.findByRole('link', { name: 'Main' }));
     expect(onPortfolio).toHaveBeenCalledWith('p1');
-    expect(screen.queryByRole('button', { name: 'Back to overview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Back/ })).toBeNull();
     await fireEvent.press(screen.getByRole('link', { name: 'Overview' }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
@@ -580,7 +580,7 @@ describe('depot page on the desktop web (#752, W03)', () => {
   it('leaves other accounts and the phone as they are', async () => {
     depot(txn(0));
     await renderDetail({ initialTab: 'positions' });
-    expect(await screen.findByRole('button', { name: 'Back to overview' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Back' })).toBeTruthy();
     await screen.findByText('Fund 1');
     expect(screen.queryByLabelText('Filter positions')).toBeNull();
     expect(api.get.mock.calls.map(([path]) => path)).not.toContain(
