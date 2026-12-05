@@ -9,7 +9,7 @@ import { withIntl } from '@/i18n/test-utils';
 
 import { AppShell } from './app-shell';
 import { leaveScreen } from './leave';
-import { ModalFormScreen } from './modal-form-screen';
+import { ModalFormScreen, useFormClose } from './modal-form-screen';
 import { dismissToast, showToast } from './toast';
 import { useDraftGuard } from './use-draft-guard';
 import { useSignOut } from './use-sign-out';
@@ -60,6 +60,21 @@ function Form() {
   );
 }
 
+/** An import keeps × for itself: it asks before an open batch is discarded (#755). */
+function ImportForm() {
+  const [asked, setAsked] = useState(false);
+  return (
+    <ModalFormScreen kind="import" title="Import">
+      <ImportBody onClose={() => setAsked(true)} />
+      <Text>{asked ? 'asked' : 'Import form'}</Text>
+    </ModalFormScreen>
+  );
+}
+function ImportBody({ onClose }: { onClose: () => void }) {
+  useFormClose(onClose);
+  return null;
+}
+
 function renderApp(initialUrl = '/overview') {
   return renderRouter(
     {
@@ -70,7 +85,7 @@ function renderApp(initialUrl = '/overview') {
       more: () => null,
       settings: Settings,
       'accounts/[accountId]/index': () => null,
-      'imports/new': () => <Text>Import form</Text>,
+      'imports/new': ImportForm,
       'portfolios/new': Form,
     },
     { initialUrl },
@@ -150,4 +165,19 @@ it('shows a toast once, inside the form that covers the shell', async () => {
   await go(() => router.push('/portfolios/new'));
   await go(() => showToast('addAccount.added'));
   expect(screen.getAllByTestId('toast')).toHaveLength(1);
+});
+
+it('shows no eye control in a form; hiding amounts still applies inside (PO 2026-12-05)', async () => {
+  await renderApp();
+  await go(() => router.push('/portfolios/new'));
+  expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Hide amounts|Show amounts/ })).toBeNull();
+});
+
+it('lets the form decide what × does (#755)', async () => {
+  const view = await renderApp();
+  await go(() => router.push('/imports/new'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.getByText('asked')).toBeTruthy();
+  expect(view.getPathname()).toBe('/imports/new');
 });

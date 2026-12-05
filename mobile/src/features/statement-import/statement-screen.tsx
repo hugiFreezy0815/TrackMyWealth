@@ -12,6 +12,7 @@ import {
   SectionCard,
 } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
+import { useFormClose } from '@/features/shell/modal-form-screen';
 import { layoutFor } from '@/features/shell/navigation';
 import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useTheme } from '@/hooks/use-theme';
@@ -119,10 +120,21 @@ export function StatementImportScreen({
   const isDone = batch?.status === 'COMMITTED';
   const openBatch = batch != null && !isDone && batch.status !== 'DISCARDED';
   const unsavedAccount = guarded && batch == null && accountDraft !== 'clean';
-  // v2: the batch's steps open from the card's "Review".
-  const showBatch = !flow.routed || flow.reviewing;
-  const step = isDone && showBatch ? 3 : reviewable && showBatch ? 2 : 1;
+  // M32/M34: the header × does what the bottom Cancel did: ask before an open import or a typed
+  // account is lost. Leaving while the new account is saved would create it without the import.
+  useFormClose(
+    isDone
+      ? null
+      : () => {
+          if (flow.busy || accountDraft === 'saving') return;
+          if (batch) askExit();
+          else if (unsavedAccount) askDiscardEntries();
+          else exit();
+        },
+  );
 
+  // The review's own heading names the account (M34), so the line above it would repeat it.
+  const accountLine = batch && reviewable ? null : <AccountLine flow={flow} />;
   const batchSteps = (
     <>
       {holdings ? (
@@ -173,7 +185,7 @@ export function StatementImportScreen({
   if (!flow.routed) {
     content = (
       <>
-        <AccountLine flow={flow} />
+        {accountLine}
         {batchSteps}
       </>
     );
@@ -183,7 +195,7 @@ export function StatementImportScreen({
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.four }}>
         <View style={{ width: 400, flexShrink: 0 }}>{files}</View>
         <View style={{ flex: 1, minWidth: 0, gap: Spacing.three }}>
-          {flow.reviewing ? <AccountLine flow={flow} /> : null}
+          {flow.reviewing ? accountLine : null}
           {flow.reviewing ? batchSteps : null}
           {createPanel}
         </View>
@@ -202,7 +214,7 @@ export function StatementImportScreen({
             {t('import.backToFile')}
           </Text>
         </Pressable>
-        <AccountLine flow={flow} />
+        {accountLine}
         {batchSteps}
       </>
     );
@@ -224,13 +236,6 @@ export function StatementImportScreen({
         alignSelf: 'center',
       }}
     >
-      {/* The shell (#487) renders the page heading "Import statement"; the screen adds the step. */}
-      <Text
-        accessibilityRole="header"
-        style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}
-      >
-        {t('statement.step', { current: step, title: t(`statement.step.${step}`) })}
-      </Text>
       {!flow.online ? <OfflineBanner /> : null}
       {flow.account.isPending && flow.accountId ? <LoadingSkeleton count={1} /> : null}
       {flow.account.isError ? (
@@ -253,15 +258,6 @@ export function StatementImportScreen({
         />
       ) : null}
       {flow.showOpen && flow.accountId ? <OpenBatches flow={flow} /> : null}
-      {!isDone ? (
-        <ActionButton
-          variant="secondary"
-          label={t('statement.cancel')}
-          // Leaving while the new account is saved would create it without importing into it.
-          disabled={flow.busy || accountDraft === 'saving'}
-          onPress={batch ? askExit : unsavedAccount ? askDiscardEntries : exit}
-        />
-      ) : null}
       {guarded ? (
         <NativeImportBackGuard
           blocked={flow.busy || openBatch || unsavedAccount}

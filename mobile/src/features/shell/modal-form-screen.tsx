@@ -1,45 +1,264 @@
 import { useIsFocused, useRouter } from 'expo-router';
-import { useContext, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type ComponentRef,
+  type MutableRefObject,
+  type ReactNode,
+} from 'react';
+import { Modal, Platform, Text, View, useWindowDimensions } from 'react-native';
 import { useIntl } from 'react-intl';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
+import { IconButton, moveAccessibilityFocus } from '@/components/shared';
+import { useEscapeKey } from '@/components/shared/escape-key';
+import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { leaveScreen } from './leave';
+import { layoutFor } from './navigation';
 import { OfflineBanner } from './offline-banner';
 import { ShellScreen } from './screen';
 import { ScreenHeader } from './screen-header';
 import { ToastHost } from './toast';
 
-export function ModalFormScreen({ title, children }: { title: string; children: ReactNode }) {
+type CloseHandler = (() => void) | null;
+const CloseContext = createContext<MutableRefObject<CloseHandler> | null>(null);
+
+/**
+ * Lets the form decide what the header × does, e.g. ask before discarding an open import (S7).
+ * Without a handler, × leaves the screen.
+ */
+export function useFormClose(handler: CloseHandler) {
+  const ref = useContext(CloseContext);
+  useEffect(() => {
+    if (!ref) return;
+    ref.current = handler;
+    return () => {
+      if (ref.current === handler) ref.current = null;
+    };
+  }, [handler, ref]);
+}
+
+/** W11: the add dialogs are 720 px wide on the desktop web. */
+export const FORM_DIALOG_WIDTH = 720;
+
+type Props = {
+  title: string;
+  children: ReactNode;
+  /**
+   * `add` (S5, S6): a pushed screen with ‹ on the phone web (M14, M17) and a dialog on the desktop
+   * web (W11). `import` (S7): a page with × on the right (M32) and a plain page heading on the
+   * desktop web (W17).
+   */
+  kind?: 'add' | 'import';
+  /** The content scrolls itself and may keep a bar at the bottom (M14), so it gets the height. */
+  fill?: boolean;
+};
+
+/**
+ * The frame of the add and import forms. None of them has the eye control (PO 2026-12-05, #755):
+ * the member's choice to hide amounts still applies inside them.
+ */
+export function ModalFormScreen(props: Props) {
+  const handler = useRef<CloseHandler>(null);
+  return (
+    <CloseContext.Provider value={handler}>
+      <Frame {...props} handler={handler} />
+    </CloseContext.Provider>
+  );
+}
+
+function Frame({
+  title,
+  children,
+  kind = 'add',
+  fill = false,
+  handler,
+}: Props & { handler: MutableRefObject<CloseHandler> }) {
   const router = useRouter();
   const intl = useIntl();
   const theme = useTheme();
   const focused = useIsFocused();
   const insets = useContext(SafeAreaInsetsContext);
+  const { width } = useWindowDimensions();
+  const layout = layoutFor(width);
+  const close = () => (handler.current ?? (() => leaveScreen(router)))();
+  const closeButton = { label: intl.formatMessage({ id: 'ui.close' }), onPress: close };
 
-  if (Platform.OS === 'web') return <ShellScreen title={title}>{children}</ShellScreen>;
+  if (Platform.OS === 'web') {
+    if (layout === 'desktop' && kind === 'add') {
+      return (
+        <FormDialog title={title} onClose={close}>
+          {children}
+        </FormDialog>
+      );
+    }
+    const header =
+      kind === 'add' ? (
+        <ScreenHeader
+          title={title}
+          privacyToggle={false}
+          back={{ label: intl.formatMessage({ id: 'ui.back' }), onPress: close }}
+        />
+      ) : (
+        // W17 has no ×; the app keeps it on every width, the one way to discard an open import.
+        <ScreenHeader
+          title={title}
+          privacyToggle={false}
+          actions={<IconButton icon="x" {...closeButton} />}
+        />
+      );
+    if (fill) return <FillFrame header={header}>{children}</FillFrame>;
+    return (
+      <ShellScreen>
+        {header}
+        {children}
+      </ShellScreen>
+    );
+  }
 
   // An iOS page sheet covers the shell, so its banner, toast and safe area don't reach in here.
   const sheet = Platform.OS === 'ios';
+  const header = (
+    <ScreenHeader title={title} privacyToggle={false} back={{ icon: 'x', ...closeButton }} />
+  );
+  const bottomInset = sheet ? (insets?.bottom ?? 0) : 0;
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
       {sheet ? <OfflineBanner /> : null}
       <View style={{ flex: 1 }}>
-        <ShellScreen bottomInset={sheet ? (insets?.bottom ?? 0) : 0}>
-          <ScreenHeader
-            title={title}
-            back={{
-              icon: 'x',
-              label: intl.formatMessage({ id: 'ui.close' }),
-              onPress: () => leaveScreen(router),
-            }}
-          />
-          {children}
-        </ShellScreen>
+        {fill ? (
+          <FillFrame header={header} bottomInset={bottomInset}>
+            {children}
+          </FillFrame>
+        ) : (
+          <ShellScreen bottomInset={bottomInset}>
+            {header}
+            {children}
+          </ShellScreen>
+        )}
         {sheet && focused ? <ToastHost bottomInset={insets?.bottom ?? 0} /> : null}
       </View>
     </View>
   );
+}
+
+/** The header, then content that takes the remaining height and scrolls itself. */
+function FillFrame({
+  header,
+  children,
+  bottomInset = 0,
+}: {
+  header: ReactNode;
+  children: ReactNode;
+  bottomInset?: number;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: theme.background,
+        paddingHorizontal: Spacing.three,
+        paddingTop: Spacing.three,
+        paddingBottom: bottomInset,
+        gap: Spacing.three,
+      }}
+    >
+      <View style={{ width: '100%', maxWidth: 960, alignSelf: 'center' }}>{header}</View>
+      <View style={{ flex: 1, minHeight: 0, width: '100%', maxWidth: 960, alignSelf: 'center' }}>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+/** W11: the form in a dialog over the page, closed by ×, Escape or its own Cancel. */
+function FormDialog({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const intl = useIntl();
+  const theme = useTheme();
+  const heading = useRef<ComponentRef<typeof View>>(null);
+  useEscapeKey(true, onClose);
+  return (
+    <Modal
+      transparent
+      visible
+      animationType="none"
+      accessibilityLabel={title}
+      onRequestClose={onClose}
+      onShow={() => moveAccessibilityFocus(heading.current)}
+    >
+      <View
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: Spacing.four,
+          backgroundColor: theme.bgOverlay,
+        }}
+      >
+        <View
+          accessibilityViewIsModal
+          role="dialog"
+          aria-modal
+          aria-label={title}
+          style={{
+            width: '100%',
+            maxWidth: FORM_DIALOG_WIDTH,
+            maxHeight: '100%',
+            backgroundColor: theme.bgSurface,
+            borderRadius: Radii.card,
+            paddingVertical: Spacing.four,
+            gap: Spacing.three,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'flex-start',
+              gap: Spacing.two,
+              paddingHorizontal: Spacing.four,
+            }}
+          >
+            {/* Focus lands on the heading when the dialog opens; a View, since only it takes tabIndex. */}
+            <View
+              ref={heading}
+              tabIndex={-1}
+              accessible
+              accessibilityRole="header"
+              style={{ flex: 1 }}
+            >
+              <Text style={{ ...TypeScale.headingMedium, color: theme.textPrimary }}>{title}</Text>
+            </View>
+            <IconButton
+              icon="x"
+              outlined={false}
+              label={intl.formatMessage({ id: 'ui.close' })}
+              onPress={onClose}
+            />
+          </View>
+          <View style={{ flexShrink: 1, minHeight: 0, paddingHorizontal: Spacing.four }}>
+            {children}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** Whether the form shows as the W11 dialog, where its own buttons sit side by side. */
+export function useFormDialog(): boolean {
+  const { width } = useWindowDimensions();
+  return Platform.OS === 'web' && layoutFor(width) === 'desktop';
 }

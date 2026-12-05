@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
-import { Pressable, ScrollView, Text } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ActionButton, ErrorBanner, localDateToIso } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
+import { useFormDialog } from '@/features/shell/modal-form-screen';
 import { showToast } from '@/features/shell/toast';
 import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useOnline } from '@/hooks/use-online';
@@ -52,6 +53,11 @@ type AccountFormProps = {
   onCreated?: (account: Account) => void;
   /** What closing the form now would lose. */
   onDraft?: (draft: DraftState) => void;
+  /**
+   * Inside another screen's scroll (the S7 panel, #702): no own scroll view, and its own Cancel,
+   * since no header × closes it.
+   */
+  embedded?: boolean;
 };
 
 /** S6 Add account and its starting value (US-04-11, add-account.md). */
@@ -64,10 +70,12 @@ export function AccountForm({
   initial,
   onCreated,
   onDraft,
+  embedded = false,
 }: AccountFormProps) {
   const intl = useIntl();
   const theme = useTheme();
   const online = useOnline();
+  const dialog = useFormDialog();
   const msg = (id: string, values?: Record<string, string | number>) =>
     intl.formatMessage({ id }, values);
   const typeName = (type: AccountType) => msg(typeNameKey(type));
@@ -162,13 +170,10 @@ export function AccountForm({
 
   const step = phase === 'starting' ? 2 : 1;
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ gap: Spacing.three, paddingBottom: Spacing.four }}
-    >
+    <Frame embedded={embedded} dialog={dialog}>
       {/* From a statement (#702) there is no step 2: the statement brings the history. */}
       {onCreated ? null : (
-        <Text style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}>
+        <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
           {msg('addFlow.step', { current: step, total: 2 })}
         </Text>
       )}
@@ -209,20 +214,24 @@ export function AccountForm({
               {msg('addFlow.offline')}
             </Text>
           ) : null}
-          <ActionButton
-            label={msg('addAccount.create')}
-            disabled={!canCreate}
-            onPress={() => void submitAccount()}
-          />
-          <Pressable
-            accessibilityRole="button"
-            onPress={onCancel}
-            style={{ minHeight: 44, justifyContent: 'center' }}
-          >
-            <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
-              {msg('addFlow.cancel')}
-            </Text>
-          </Pressable>
+          <FormButtons dialog={dialog} cancelLabel={msg('addFlow.cancel')} onCancel={onCancel}>
+            <ActionButton
+              label={msg('addAccount.create')}
+              disabled={!canCreate}
+              onPress={() => void submitAccount()}
+            />
+          </FormButtons>
+          {embedded ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onCancel}
+              style={{ minHeight: 44, justifyContent: 'center' }}
+            >
+              <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
+                {msg('addFlow.cancel')}
+              </Text>
+            </Pressable>
+          ) : null}
         </>
       ) : null}
 
@@ -278,6 +287,53 @@ export function AccountForm({
           onDraft={onDraft}
         />
       ) : null}
+    </Frame>
+  );
+}
+
+function Frame({
+  embedded,
+  dialog,
+  children,
+}: {
+  embedded: boolean;
+  dialog: boolean;
+  children: ReactNode;
+}) {
+  if (embedded) return <View style={{ gap: Spacing.three }}>{children}</View>;
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      // The focused field and the main button stay above the keyboard (#755).
+      automaticallyAdjustKeyboardInsets
+      style={dialog ? { flexShrink: 1 } : { flex: 1 }}
+      contentContainerStyle={{ gap: Spacing.three, paddingBottom: Spacing.four }}
+    >
+      {children}
     </ScrollView>
+  );
+}
+
+/**
+ * M17: the main button alone (the header closes the form). W11 dialog: Cancel and the main button
+ * side by side on the right.
+ */
+export function FormButtons({
+  dialog,
+  cancelLabel,
+  onCancel,
+  children,
+}: {
+  dialog: boolean;
+  cancelLabel: string;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  if (!dialog) return <>{children}</>;
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.two }}>
+      <ActionButton variant="secondary" label={cancelLabel} onPress={onCancel} />
+      {children}
+    </View>
   );
 }
