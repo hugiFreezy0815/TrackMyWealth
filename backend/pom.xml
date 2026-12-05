@@ -214,7 +214,7 @@
         <dependency>
             <groupId>com.google.re2j</groupId>
             <artifactId>re2j</artifactId>
-            <version>1.8</version>
+            <version>1.9</version>
         </dependency>
 
         <!-- Background jobs (price refresh, daily valuation build, reconciliation runs -
