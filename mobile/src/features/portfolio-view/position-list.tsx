@@ -1,5 +1,5 @@
 import { useIntl } from 'react-intl';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import {
   Amount,
@@ -19,6 +19,9 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Position, PositionSort } from './model';
 import { shownGain } from './position-gain';
 import { useRowLayout } from '@/hooks/use-row-layout';
+
+/** A 12-character ISIN in the caption type at normal text size, with a little to spare. */
+const ISIN_MIN_WIDTH = 104;
 
 export type PositionViewProps = {
   positions: readonly Position[];
@@ -266,6 +269,10 @@ function PositionRow({
   const stacked = rowLayout.stacked && (summary || investments != null);
   // M28: the name takes up to two lines beside the figures; only large text stacks them.
   const sideBySide = investments != null && !rowLayout.stacked;
+  // Beside the figures, the name keeps room for a whole ISIN: long amounts and a gain line
+  // move the figures to their own line instead of breaking the ISIN mid-word.
+  const { fontScale } = useWindowDimensions();
+  const nameMinWidth = Math.ceil(ISIN_MIN_WIDTH * Math.max(1, fontScale || 1));
   const label = usePositionLabel(
     position,
     currency,
@@ -287,18 +294,25 @@ function PositionRow({
   };
   const content = (
     <>
-      <View
-        style={{ flexDirection: 'row', flexWrap: sideBySide ? 'nowrap' : 'wrap', gap: Spacing.two }}
-      >
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
         {investments || summary ? (
           <View aria-hidden importantForAccessibility="no-hide-descendants">
             <InstitutionLogo name={position.displayName} size={summary ? 40 : undefined} />
           </View>
         ) : null}
-        <View style={{ flex: 1, minWidth: sideBySide ? 0 : 120, gap: Spacing.one }}>
+        <View
+          style={{
+            flex: 1,
+            // Grows from nothing, so a long name wraps to two lines before the figures wrap.
+            flexBasis: sideBySide ? 0 : undefined,
+            minWidth: sideBySide ? nameMinWidth : 120,
+            gap: Spacing.one,
+          }}
+        >
           <Text
-            // M28: up to two lines on Investments, the whole name in the row's label.
-            numberOfLines={investments ? 2 : summary && !stacked ? 1 : undefined}
+            // M28: up to two lines beside the figures, the whole name in the row's label; a
+            // stacked row has the full width for the whole name.
+            numberOfLines={!stacked && investments ? 2 : summary && !stacked ? 1 : undefined}
             style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}
           >
             {position.displayName}

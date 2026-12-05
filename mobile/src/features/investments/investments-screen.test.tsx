@@ -1019,3 +1019,83 @@ it('shows one error banner for a selected depot whose summary the directory alre
   await act(() => client.refetchQueries({ queryKey: queryKeys.account(fresh.accountId) }));
   await waitFor(() => expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1));
 });
+
+it('keeps the phone sort menu when the first depot of All depots lists no positions', async () => {
+  const { get } = mockInvestments({ views: [view] });
+  const listed = get.getMockImplementation();
+  get.mockImplementation(async (path, request) => {
+    const params = request?.params;
+    if (
+      path === '/api/v1/accounts/{accountId}/positions' &&
+      params &&
+      'accountId' in params &&
+      params.accountId === depot.accountId
+    ) {
+      return { ...snapshot, accountId: depot.accountId, positions: [] } as never;
+    }
+    return listed!(path, request);
+  });
+  const { route } = setupScreen();
+  await render(route());
+  expect(await screen.findByText(`${depot.name} · 0`)).toBeOnTheScreen();
+  expect(
+    await screen.findByRole('button', { name: 'Sort positions: Value, highest first' }),
+  ).toBeOnTheScreen();
+});
+
+it('names the portfolio of a namesake depot in its card titles and list heading', async () => {
+  const named = (portfolioId: string, name: string, accountId: string): PortfolioView => ({
+    ...view,
+    portfolioId,
+    name,
+    sections: [{ ...view.sections[0], accounts: [{ ...depot, accountId, name: 'Depot' }] }],
+  });
+  const { get } = mockInvestments({
+    views: [named('ubs', 'UBS', 'depot-ubs'), named('sq', 'Swissquote', 'depot-sq')],
+  });
+  const base = get.getMockImplementation();
+  get.mockImplementation(async (path, request) => {
+    const params = request?.params;
+    const accountId = params && 'accountId' in params ? params.accountId : undefined;
+    return path === '/api/v1/accounts/{accountId}/balance'
+      ? ({ ...ownBalance, accountId, name: 'Depot' } as never)
+      : base!(path, request);
+  });
+  const { route } = setupScreen();
+  await render(route('depot-ubs'));
+  expect(await screen.findByText('Market value · Depot (UBS)')).toBeOnTheScreen();
+  await render(route());
+  expect(await screen.findByText(/^Depot \(Swissquote\) · \d+$/)).toBeOnTheScreen();
+});
+
+it('leaves the web refresh out while offline', async () => {
+  Platform.OS = 'web';
+  mockWindow.width = 1280;
+  mockInvestments({ views: [view] });
+  const { route } = setupScreen();
+  try {
+    await render(route(depot.accountId));
+    expect(await screen.findByRole('button', { name: 'Refresh investments' })).toBeOnTheScreen();
+    await act(() => onlineManager.setOnline(false));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Refresh investments' })).toBeNull(),
+    );
+  } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
+it('shows the whole position name when large text stacks the row', async () => {
+  mockWindow.fontScale = 2;
+  try {
+    mockInvestments({
+      views: [view],
+      snapshot: { ...snapshot, positions: [{ ...position, displayName: 'A very long fund name' }] },
+    });
+    const { route } = setupScreen();
+    await render(route(depot.accountId));
+    expect((await screen.findByText('A very long fund name')).props.numberOfLines).toBeUndefined();
+  } finally {
+    mockWindow.fontScale = 1;
+  }
+});

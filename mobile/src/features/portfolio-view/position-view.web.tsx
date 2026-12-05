@@ -209,8 +209,9 @@ function PositionTable({
           ...(compactHeader
             ? {
                 backgroundColor: undefined,
-                paddingTop: Spacing.one,
-                paddingBottom: Spacing.one,
+                // The button's 44 px target is the row's height: no padding above or below.
+                paddingTop: 0,
+                paddingBottom: 0,
                 paddingInlineStart: key === 'name' ? Spacing.three : Spacing.compact,
               }
             : null),
@@ -225,8 +226,8 @@ function PositionTable({
               ...headerText,
               // A plain DOM element: a unitless line height would multiply the font size.
               lineHeight: `${headerText.lineHeight}px`,
-              // A pointer target: WCAG 2.5.8 asks for 24 px; the phone list has no headers.
-              minHeight: compactHeader ? 32 : 44,
+              // The app's 44 px target, as the rows and the phone's sort menu (small type only).
+              minHeight: 44,
               padding: 0,
               border: 0,
               background: 'transparent',

@@ -54,6 +54,7 @@ function ListHeading({ text, action }: { text: string; action?: ReactNode }) {
 export function DepotPositions({
   group,
   showDepotName,
+  depotName,
   sort,
   onSort,
   sortControl,
@@ -61,9 +62,11 @@ export function DepotPositions({
 }: {
   group: ReturnType<typeof useInvestments>['groups'][number];
   showDepotName: boolean;
+  /** The scope chips' label, which tells namesake depots apart; else the account name. */
+  depotName?: string;
   sort: PositionSort;
   onSort: (key: PositionSort['key']) => void;
-  /** The phone's sort menu: on the first list's heading only. */
+  /** The phone's sort menu: on the heading of the first list that shows rows only. */
   sortControl?: ReactNode;
   onAccount: () => void;
 }) {
@@ -73,7 +76,7 @@ export function DepotPositions({
   const data = query.data;
   const sorted = data ? orderPositions(data, sort, intl.locale) : [];
   const collapsed = Platform.OS !== 'web' && !expanded && sorted.length > COLLAPSED_ROWS;
-  const name = showDepotName ? account.name : msg(intl, 'investments.positions');
+  const name = showDepotName ? (depotName ?? account.name) : msg(intl, 'investments.positions');
   const heading = data ? `${name} · ${data.positions.length}` : name;
 
   return (

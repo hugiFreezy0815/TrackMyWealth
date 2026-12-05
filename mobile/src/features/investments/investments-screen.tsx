@@ -101,14 +101,18 @@ export function InvestmentsScreen({
     .filter((at) => at > 0);
   const lastUpdated = loadedAt.length > 0 ? Math.min(...loadedAt) : 0;
   const { value, performance } = data.figures;
+  // The chips' label, so namesake depots stay told apart in the card titles too.
+  const depotName = data.depot ? depotLabel(intl, data.depot, data.depots) : '';
+  const groupLabel = (accountId: string) => {
+    const depot = data.depots.find(({ account }) => account.accountId === accountId);
+    return depot ? depotLabel(intl, depot, data.depots) : undefined;
+  };
   const marketValueTitle = data.showAll
     ? msg(intl, 'investments.depotSubtotal')
-    : msg(intl, 'investments.marketValueOf', { depot: data.depot?.account.name ?? '' });
+    : msg(intl, 'investments.marketValueOf', { depot: depotName });
   const performanceOpen = selectedId != null && selectedId === performanceAccount;
   const closePerformance = () => setPerformanceAccount(undefined);
-  const performanceTitle = msg(intl, 'investments.performance.title', {
-    depot: data.depot?.account.name ?? '',
-  });
+  const performanceTitle = msg(intl, 'investments.performance.title', { depot: depotName });
   const breakdown =
     performance && value && performanceOpen ? (
       <PerformanceBreakdown data={performance} value={value} />
@@ -136,6 +140,9 @@ export function InvestmentsScreen({
       performanceCard
     )
   ) : null;
+  // M28's menu sits on the first list that shows rows: an empty, loading or failed first
+  // depot must not take it away from the depots below.
+  const sortGroup = data.groups.findIndex(({ query }) => (query.data?.positions.length ?? 0) > 0);
   const noDepots = data.directoryComplete && data.depots.length === 0;
   // The subtotal leaves out Pillar 3a: say so only when such an account is in the list below.
   const listsPillar3a = data.depots.some(({ section }) => section === 'PILLAR_3A');
@@ -149,8 +156,9 @@ export function InvestmentsScreen({
       title={msg(intl, 'nav.investments')}
       actions={
         <>
-          {/* W16 has no refresh: the same icon button as the Overview's (#745). */}
-          {Platform.OS === 'web' ? (
+          {/* W16 has no refresh: the same icon button as the Overview's (#745). Offline it
+              would only fail and swap cached figures for errors, so it is left out. */}
+          {Platform.OS === 'web' && online ? (
             <IconButton icon="refresh" label={msg(intl, 'investments.refresh')} onPress={refresh} />
           ) : null}
           {onImport ? <GlobalImportAction onImport={onImport} /> : null}
@@ -338,11 +346,14 @@ export function InvestmentsScreen({
             key={group.account.accountId}
             group={group}
             showDepotName={data.showAll}
+            depotName={groupLabel(group.account.accountId)}
             sort={sort}
             onSort={selectSort}
             // The web table sorts by its headers; the list has the M28 menu, once for all depots.
             sortControl={
-              !webTable && index === 0 ? <SortControl sort={sort} onSort={setSort} /> : undefined
+              !webTable && index === sortGroup ? (
+                <SortControl sort={sort} onSort={setSort} />
+              ) : undefined
             }
             onAccount={() => onAccount(group.account.accountId, 'positions')}
           />
