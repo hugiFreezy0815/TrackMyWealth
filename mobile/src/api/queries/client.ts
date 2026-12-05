@@ -23,7 +23,9 @@ const RECHECK_OFFLINE_MS = 5_000;
  * `useNativeReachability: false`), so a network that blocks those stayed "offline" (#751).
  */
 function watchServer(): () => void {
-  let connected: boolean | null = null;
+  // The network the last check ran on (type and address), or null without one.
+  let network: string | null = null;
+  let paused = AppState.currentState === 'background';
   let run = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: AbortController | undefined;
@@ -36,6 +38,7 @@ function watchServer(): () => void {
 
   const check = async () => {
     cancel();
+    if (paused || network === null) return;
     const current = run;
     const controller = new AbortController();
     abort = controller;
@@ -53,7 +56,7 @@ function watchServer(): () => void {
     } finally {
       clearTimeout(timeout);
     }
-    // A newer check, a lost network or the end of the watch replaced this one.
+    // A newer check, a lost network, the background or the end of the watch replaced this one.
     if (current !== run) return;
     onlineManager.setOnline(reachable);
     timer = setTimeout(() => void check(), reachable ? RECHECK_ONLINE_MS : RECHECK_OFFLINE_MS);
@@ -62,26 +65,36 @@ function watchServer(): () => void {
   // The system's and Google's checks never run; only "is there a network" is taken from NetInfo.
   NetInfo.configure({ reachabilityShouldRun: () => false, useNativeReachability: false });
   const stopNetInfo = NetInfo.addEventListener((state) => {
-    const now = state.isConnected !== false;
-    if (!now) {
-      connected = false;
+    if (state.isConnected === false) {
+      network = null;
       cancel();
       onlineManager.setOnline(false);
       return;
     }
-    // Capability updates repeat while connected; a new network, or none answering yet, checks again.
-    if (connected !== true || !onlineManager.isOnline()) {
-      if (connected === false) onlineManager.setOnline(true);
-      connected = true;
+    // Android repeats capability updates on the same network: those leave the running check and
+    // its retry timer alone. A new network (another type or address, or back after none) checks
+    // at once, and the app stays as it was (offline after none) until the server answers there.
+    const details = state.details as { ipAddress?: string | null } | null | undefined;
+    const key = `${String(state.type)}|${details?.ipAddress ?? ''}`;
+    if (key === network) return;
+    network = key;
+    void check();
+  });
+  const unsubscribe = subscribeApiBaseUrl(() => void check());
+  // No polling in the background; back in the foreground, the server is asked at once.
+  const appSubscription = AppState.addEventListener('change', (state) => {
+    if (state === 'background') {
+      paused = true;
+      cancel();
+    } else if (state === 'active' && paused) {
+      paused = false;
       void check();
     }
-  });
-  const unsubscribe = subscribeApiBaseUrl(() => {
-    if (connected !== false) void check();
   });
   return () => {
     unsubscribe();
     stopNetInfo();
+    appSubscription.remove();
     cancel();
   };
 }

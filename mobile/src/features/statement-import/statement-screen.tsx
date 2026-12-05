@@ -257,7 +257,8 @@ export function StatementImportScreen({
         <ActionButton
           variant="secondary"
           label={t('statement.cancel')}
-          disabled={flow.busy}
+          // Leaving while the new account is saved would create it without importing into it.
+          disabled={flow.busy || accountDraft === 'saving'}
           onPress={batch ? askExit : unsavedAccount ? askDiscardEntries : exit}
         />
       ) : null}

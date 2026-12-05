@@ -1,3 +1,4 @@
+import { AppState, type AppStateStatus } from 'react-native';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 import { onlineManager } from '@tanstack/react-query';
 
@@ -18,8 +19,14 @@ describe('query environment (iOS/Android)', () => {
   let unsubscribeNetInfo: jest.Mock;
   const originalFetch = global.fetch;
 
-  const network = (isConnected: boolean | null, isInternetReachable: boolean | null = null) =>
-    listener({ isConnected, isInternetReachable } as NetInfoState);
+  let appStateListeners: ((state: AppStateStatus) => void)[];
+  const network = (
+    isConnected: boolean | null,
+    isInternetReachable: boolean | null = null,
+    type = 'wifi',
+    ipAddress = '192.168.1.20',
+  ) => listener({ isConnected, isInternetReachable, type, details: { ipAddress } } as NetInfoState);
+  const appState = (state: AppStateStatus) => appStateListeners.forEach((item) => item(state));
   // Lets the awaited fetch settle and the watch apply its answer.
   const settle = async () => {
     for (let i = 0; i < 3; i += 1) await Promise.resolve();
@@ -37,6 +44,15 @@ describe('query environment (iOS/Android)', () => {
     answers = [];
     unsubscribeNetInfo = jest.fn();
     listener = () => undefined;
+    appStateListeners = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, callback) => {
+      appStateListeners.push(callback);
+      return {
+        remove: () => {
+          appStateListeners = appStateListeners.filter((item) => item !== callback);
+        },
+      } as ReturnType<typeof AppState.addEventListener>;
+    });
     mockedAddEventListener.mockImplementation((callback) => {
       listener = callback;
       return unsubscribeNetInfo;
@@ -65,6 +81,7 @@ describe('query environment (iOS/Android)', () => {
     // Only these mocks: resetAllMocks would also strip jest-expo's AppState mock.
     mockedAddEventListener.mockReset();
     jest.mocked(NetInfo.configure).mockClear();
+    jest.mocked(AppState.addEventListener).mockRestore();
   });
 
   it('never runs the system or Google internet check', () => {
@@ -126,17 +143,86 @@ describe('query environment (iOS/Android)', () => {
     expect(answers).toHaveLength(0);
   });
 
-  it('checks at once when the network comes back, not only after the retry delay', async () => {
+  it('checks at once when the network comes back, and stays offline until the server answers', async () => {
     const stop = configureQueryEnvironment();
     network(true);
     await answer(true);
     network(false);
     network(true);
+    // A network that blocks the server must not let paused queries fire first.
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(answers).toHaveLength(1);
+    await answer(false);
+    expect(onlineManager.isOnline()).toBe(false);
+    jest.advanceTimersByTime(5_000);
+    await answer(true);
     expect(onlineManager.isOnline()).toBe(true);
+    stop();
+  });
+
+  it('lets a running check and its retry delay finish while the same network repeats itself', async () => {
+    const stop = configureQueryEnvironment();
+    network(true);
+    await answer(false);
+    expect(onlineManager.isOnline()).toBe(false);
+
+    // Android repeats capability updates every few seconds (#751).
+    network(true, false);
+    network(true, true);
+    expect(answers).toHaveLength(0);
+    jest.advanceTimersByTime(5_000);
+    expect(answers).toHaveLength(1);
+    const running = answers[0];
+    network(true, false);
+    expect(answers).toEqual([running]);
+    await answer(true);
+    expect(onlineManager.isOnline()).toBe(true);
+    stop();
+  });
+
+  it('checks again when the device moves to another network without losing the connection', async () => {
+    const stop = configureQueryEnvironment();
+    network(true);
+    await answer(true);
+
+    network(true, null, 'cellular', '');
+    expect(answers).toHaveLength(1);
+    await answer(false);
+    expect(onlineManager.isOnline()).toBe(false);
+
+    network(true, null, 'wifi', '192.168.1.20');
+    await answer(true);
+    // Another Wi-Fi: same type, other address.
+    network(true, null, 'wifi', '10.0.0.7');
     expect(answers).toHaveLength(1);
     await answer(false);
     expect(onlineManager.isOnline()).toBe(false);
     stop();
+  });
+
+  it('does not ask the server in the background and asks at once back in the foreground', async () => {
+    const stop = configureQueryEnvironment();
+    network(true);
+    await answer(false);
+
+    appState('background');
+    jest.advanceTimersByTime(60_000);
+    expect(answers).toHaveLength(0);
+    // A new network in the background waits for the foreground too.
+    network(true, null, 'cellular', '');
+    expect(answers).toHaveLength(0);
+    appState('inactive');
+    expect(answers).toHaveLength(0);
+
+    appState('active');
+    expect(answers).toHaveLength(1);
+    await answer(true);
+    expect(onlineManager.isOnline()).toBe(true);
+    // Already active: no extra check.
+    appState('active');
+    expect(answers).toHaveLength(0);
+    stop();
+    expect(appStateListeners).toHaveLength(0);
   });
 
   it('drops a check that a newer one replaced', async () => {
@@ -147,9 +233,9 @@ describe('query environment (iOS/Android)', () => {
     network(true);
     first.resolve();
     await settle();
-    expect(onlineManager.isOnline()).toBe(true);
-    await answer(false);
     expect(onlineManager.isOnline()).toBe(false);
+    await answer(true);
+    expect(onlineManager.isOnline()).toBe(true);
     stop();
   });
 

@@ -127,6 +127,15 @@ jest.mock('@/features/add-flow/account-form', () => {
             },
             React.createElement(Text, {}, `Type in ${portfolio.id}`),
           ),
+          React.createElement(
+            Pressable,
+            {
+              accessibilityRole: 'button',
+              accessibilityLabel: `Save in ${portfolio.id}`,
+              onPress: () => onDraft?.('saving'),
+            },
+            React.createElement(Text, {}, `Save in ${portfolio.id}`),
+          ),
         ),
     ),
   };
@@ -813,6 +822,35 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await act(async () => alert.mock.calls[1][2]?.[1].onPress?.());
     expect(discard.style).toBe('destructive');
     expect(onExit).toHaveBeenCalledTimes(1);
+    alert.mockRestore();
+  });
+
+  it('keeps Cancel disabled while the new account is being created', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    jest.mocked(usePortfolios).mockReturnValue({
+      data: [{ id: 'p-1', name: 'DKB', catalogueInstitutionId: 'cat-dkb' }],
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+    } as unknown as ReturnType<typeof usePortfolios>);
+    pickFile();
+    serve(null).routeAnswers = [
+      syntheticRouting({ outcome: 'NO_ACCOUNT', accountProposal: proposal }),
+    ];
+    const { onExit } = await mount({ accountId: undefined, guardNativeBack: true });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Create account from this statement' }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Type in p-1' }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Save in p-1' }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(alert).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
+    expect(mockGuard?.busy).toBe(true);
     alert.mockRestore();
   });
 
