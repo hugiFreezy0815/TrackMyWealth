@@ -30,14 +30,21 @@ import { SLOW_UPLOAD_MS } from './use-statement-import';
 
 let mockHidden = false;
 const mockUseEffect = useEffect;
+let mockGuard: { blocked: boolean; busy: boolean } | null = null;
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'statement-upload-uuid') }));
 // The guard needs a navigator (native-import-back-guard.test.tsx); here only its exit.
 jest.mock('./native-import-back-guard', () => ({
-  NativeImportBackGuard: function Guard(props: { exitRequested: boolean; onExit: () => void }) {
+  NativeImportBackGuard: function Guard(props: {
+    blocked: boolean;
+    busy: boolean;
+    exitRequested: boolean;
+    onExit: () => void;
+  }) {
     const { exitRequested, onExit } = props;
+    mockGuard = { blocked: props.blocked, busy: props.busy };
     mockUseEffect(() => {
       if (exitRequested) onExit();
     }, [exitRequested, onExit]);
@@ -93,18 +100,42 @@ jest.mock('@/features/add-flow/account-form', () => {
       ({
         portfolio,
         onCreated,
+        onDraft,
       }: {
         portfolio: { id: string };
         onCreated: (account: { id: string }) => void;
+        onDraft?: (draft: string) => void;
       }) =>
         React.createElement(
-          Pressable,
-          {
-            accessibilityRole: 'button',
-            accessibilityLabel: `Add account in ${portfolio.id}`,
-            onPress: () => onCreated({ id: 'a-new' }),
-          },
-          React.createElement(Text, {}, `Add account in ${portfolio.id}`),
+          React.Fragment,
+          {},
+          React.createElement(
+            Pressable,
+            {
+              accessibilityRole: 'button',
+              accessibilityLabel: `Add account in ${portfolio.id}`,
+              onPress: () => onCreated({ id: 'a-new' }),
+            },
+            React.createElement(Text, {}, `Add account in ${portfolio.id}`),
+          ),
+          React.createElement(
+            Pressable,
+            {
+              accessibilityRole: 'button',
+              accessibilityLabel: `Type in ${portfolio.id}`,
+              onPress: () => onDraft?.('unsaved'),
+            },
+            React.createElement(Text, {}, `Type in ${portfolio.id}`),
+          ),
+          React.createElement(
+            Pressable,
+            {
+              accessibilityRole: 'button',
+              accessibilityLabel: `Save in ${portfolio.id}`,
+              onPress: () => onDraft?.('saving'),
+            },
+            React.createElement(Text, {}, `Save in ${portfolio.id}`),
+          ),
         ),
     ),
   };
@@ -749,6 +780,78 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     expect(await screen.findByText('Recognised')).toBeTruthy();
     const uploads = fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports');
     expect(uploads.map((call) => call.options.params)).toEqual([{ accountId: 'a-new' }]);
+  });
+
+  it('asks before the entries for a new account are lost, and only while the form is open', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    jest.mocked(usePortfolios).mockReturnValue({
+      data: [{ id: 'p-1', name: 'DKB', catalogueInstitutionId: 'cat-dkb' }],
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+    } as unknown as ReturnType<typeof usePortfolios>);
+    pickFile();
+    serve(null).routeAnswers = [
+      syntheticRouting({ outcome: 'NO_ACCOUNT', accountProposal: proposal }),
+    ];
+    const { onExit } = await mount({ accountId: undefined, guardNativeBack: true });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    const create = await screen.findByRole('button', {
+      name: 'Create account from this statement',
+    });
+    await fireEvent.press(create);
+    expect(mockGuard?.blocked).toBe(false);
+
+    // No batch yet: system back and Cancel ask the add forms' question (#751).
+    await fireEvent.press(screen.getByRole('button', { name: 'Type in p-1' }));
+    expect(mockGuard?.blocked).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(alert.mock.calls[0][0]).toBe('Discard your entries?');
+    expect(alert.mock.calls[0][3]).toEqual({ cancelable: true });
+    const [keep, discard] = alert.mock.calls[0][2] ?? [];
+    expect(keep.text).toBe('Keep editing');
+    await act(async () => keep.onPress?.());
+    expect(onExit).not.toHaveBeenCalled();
+
+    // A closed form holds no entries any more.
+    await fireEvent.press(create);
+    expect(mockGuard?.blocked).toBe(false);
+    await fireEvent.press(create);
+    await fireEvent.press(screen.getByRole('button', { name: 'Type in p-1' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => alert.mock.calls[1][2]?.[1].onPress?.());
+    expect(discard.style).toBe('destructive');
+    expect(onExit).toHaveBeenCalledTimes(1);
+    alert.mockRestore();
+  });
+
+  it('keeps Cancel disabled while the new account is being created', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    jest.mocked(usePortfolios).mockReturnValue({
+      data: [{ id: 'p-1', name: 'DKB', catalogueInstitutionId: 'cat-dkb' }],
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+    } as unknown as ReturnType<typeof usePortfolios>);
+    pickFile();
+    serve(null).routeAnswers = [
+      syntheticRouting({ outcome: 'NO_ACCOUNT', accountProposal: proposal }),
+    ];
+    const { onExit } = await mount({ accountId: undefined, guardNativeBack: true });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Create account from this statement' }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Type in p-1' }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Save in p-1' }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(alert).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
+    expect(mockGuard?.busy).toBe(true);
+    alert.mockRestore();
   });
 
   it("asks for the portfolio when none belongs to the statement's bank", async () => {
@@ -1413,6 +1516,8 @@ describe('S7 step 3 and cancel (#492)', () => {
 
     const buttons = alert.mock.calls[0][2] ?? [];
     expect(buttons.map((button) => button.text)).toEqual(['Stay', 'Leave']);
+    // Android: system back closes the question and stays.
+    expect(alert.mock.calls[0][3]).toEqual({ cancelable: true });
     await act(async () => buttons[1].onPress?.());
 
     expect(onExit).toHaveBeenCalled();

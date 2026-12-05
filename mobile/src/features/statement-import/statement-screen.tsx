@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { Alert, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import {
@@ -12,6 +13,7 @@ import {
 } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { layoutFor } from '@/features/shell/navigation';
+import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useTheme } from '@/hooks/use-theme';
 
 import { useImportRows } from './api';
@@ -62,26 +64,49 @@ export function StatementImportScreen({
   const desktop = layoutFor(width) === 'desktop';
   const guarded = guardNativeBack && Platform.OS !== 'web';
   const [exitRequested, setExitRequested] = useState(false);
+  // What the inline "Create account from this statement" form would lose (#751).
+  const [accountDraft, setAccountDraft] = useState<DraftState>('clean');
+  const intl = useIntl();
   const exit = guarded ? () => setExitRequested(true) : onExit;
   const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit: exit });
   // Discarding needs the server. Without it, the member may leave and continue the open import later.
   const askExit =
     guarded && (!flow.online || flow.error !== null)
       ? () =>
-          Alert.alert(t('statement.leave.title'), t('statement.leave.body'), [
-            { text: t('statement.leave.stay'), style: 'cancel' },
-            ...(flow.online
-              ? [
-                  {
-                    text: t('statement.discard'),
-                    style: 'destructive' as const,
-                    onPress: () => void flow.discard(),
-                  },
-                ]
-              : []),
-            { text: t('statement.leave.confirm'), onPress: () => setExitRequested(true) },
-          ])
+          Alert.alert(
+            t('statement.leave.title'),
+            t('statement.leave.body'),
+            [
+              { text: t('statement.leave.stay'), style: 'cancel' },
+              ...(flow.online
+                ? [
+                    {
+                      text: t('statement.discard'),
+                      style: 'destructive' as const,
+                      onPress: () => void flow.discard(),
+                    },
+                  ]
+                : []),
+              { text: t('statement.leave.confirm'), onPress: () => setExitRequested(true) },
+            ],
+            { cancelable: true },
+          )
       : flow.askDiscard;
+  // Before the file holds a batch, only the member's account entries can be lost.
+  const askDiscardEntries = () =>
+    Alert.alert(
+      intl.formatMessage({ id: 'addFlow.discard.title' }),
+      intl.formatMessage({ id: 'addFlow.discard.body' }),
+      [
+        { text: intl.formatMessage({ id: 'addFlow.discard.keep' }), style: 'cancel' },
+        {
+          text: intl.formatMessage({ id: 'addFlow.discard.confirm' }),
+          style: 'destructive',
+          onPress: () => setExitRequested(true),
+        },
+      ],
+      { cancelable: true },
+    );
   usePageDropGuard(flow.routed);
   const { batch } = flow;
   const reviewable = reviewableBatch(batch);
@@ -92,6 +117,8 @@ export function StatementImportScreen({
   const unknown = (batch != null && !isKnownBatchStatus(batch.status)) || unknownOutcome;
   const holdings = batch != null && isUnsupportedHoldings(batch);
   const isDone = batch?.status === 'COMMITTED';
+  const openBatch = batch != null && !isDone && batch.status !== 'DISCARDED';
+  const unsavedAccount = guarded && batch == null && accountDraft !== 'clean';
   // v2: the batch's steps open from the card's "Review".
   const showBatch = !flow.routed || flow.reviewing;
   const step = isDone && showBatch ? 3 : reviewable && showBatch ? 2 : 1;
@@ -129,6 +156,7 @@ export function StatementImportScreen({
       portfolioId={flow.proposalPortfolioId}
       onPortfolio={flow.chooseProposalPortfolio}
       onAddPortfolio={() => onAddPortfolio?.()}
+      onDraft={setAccountDraft}
     />
   );
 
@@ -229,17 +257,18 @@ export function StatementImportScreen({
         <ActionButton
           variant="secondary"
           label={t('statement.cancel')}
-          disabled={flow.busy}
-          onPress={batch ? askExit : exit}
+          // Leaving while the new account is saved would create it without importing into it.
+          disabled={flow.busy || accountDraft === 'saving'}
+          onPress={batch ? askExit : unsavedAccount ? askDiscardEntries : exit}
         />
       ) : null}
       {guarded ? (
         <NativeImportBackGuard
-          blocked={flow.busy || (batch != null && !isDone && batch.status !== 'DISCARDED')}
-          busy={flow.busy}
+          blocked={flow.busy || openBatch || unsavedAccount}
+          busy={flow.busy || accountDraft === 'saving'}
           confirming={flow.dialog === 'discard'}
           exitRequested={exitRequested}
-          onConfirmNeeded={askExit}
+          onConfirmNeeded={openBatch ? askExit : askDiscardEntries}
           onExit={onExit}
         />
       ) : null}

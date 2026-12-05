@@ -128,6 +128,8 @@ it('asks before unsaved input is lost, and keeps the form open while it saves', 
   expect(view.getPathname()).toBe('/portfolios/new');
   expect(screen.getByText('typed')).toBeTruthy();
 
+  // Android: system back closes the question and keeps the form.
+  expect(alert.mock.calls[0][3]).toEqual({ cancelable: true });
   const discard = alert.mock.calls[0][2]?.find((button) => button.style === 'destructive');
   await go(() => discard?.onPress?.());
   expect(view.getPathname()).toBe('/overview');
