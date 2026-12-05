@@ -505,8 +505,40 @@ export function ChipGroup({
 }
 export const FilterChips = ChipGroup;
 
-export function CountTile({ label, count }: { label: string; count: number | string }) {
+/**
+ * A count with its label. With a `tone` (M34, W17), the count leads on the status colour's tint and
+ * the tiles share a row.
+ */
+export function CountTile({
+  label,
+  count,
+  tone,
+}: {
+  label: string;
+  count: number | string;
+  tone?: 'gain' | 'info' | 'loss';
+}) {
   const theme = useTheme();
+  if (tone) {
+    const background = {
+      gain: theme.statusGainSubtle,
+      info: theme.statusInfoSubtle,
+      loss: theme.statusLossSubtle,
+    }[tone];
+    return (
+      <View
+        style={{
+          padding: Spacing.three,
+          backgroundColor: background,
+          borderRadius: Radii.card,
+          gap: Spacing.one,
+        }}
+      >
+        <Text style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}>{count}</Text>
+        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{label}</Text>
+      </View>
+    );
+  }
   return (
     <View
       style={{

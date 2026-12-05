@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { useIntl } from 'react-intl';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import {
   ActionButton,
@@ -9,13 +9,16 @@ import {
   ErrorBanner,
   InstitutionLogo,
   LoadingSkeleton,
+  SearchField,
   SelectField,
   TextField,
   moveAccessibilityFocus,
   Icon,
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { useFormDialog } from '@/features/shell/modal-form-screen';
 import type { DraftState } from '@/features/shell/use-draft-guard';
+import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 import { countryName, countryOptions, currencyOptions } from '@/i18n/iso';
@@ -56,6 +59,8 @@ export function PortfolioForm({
   const intl = useIntl();
   const theme = useTheme();
   const online = useOnline();
+  const dialog = useFormDialog();
+  const { height } = useWindowDimensions();
   const msg = (id: string, values?: Record<string, string | number>) =>
     intl.formatMessage({ id }, values);
   const [search, setSearch] = useState('');
@@ -71,6 +76,8 @@ export function PortfolioForm({
   // Guards the non-idempotent POST: a second tap can arrive before `isPending` re-renders.
   const busy = useRef(false);
   const sheetHeading = useRef<ComponentRef<typeof View>>(null);
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const keyboardOverlap = useKeyboardOverlap(frame);
 
   useEffect(() => {
     const timeout = setTimeout(() => setDebounced(search), SEARCH_DEBOUNCE_MS);
@@ -153,10 +160,210 @@ export function PortfolioForm({
     }
   }
 
-  return (
+  const catalogueList = (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={msg('addPortfolio.institution.label')}
+      style={{ gap: Spacing.three }}
+    >
+      {dialog ? (
+        // W11: one grid of cards, in the server's order grouped by country.
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
+          {countries.flatMap((code) =>
+            rows
+              .filter((row) => row.country === code)
+              .map((row) => (
+                <View key={row.id} style={{ width: '32%', flexGrow: 1, maxWidth: '33%' }}>
+                  <CatalogueRow
+                    institution={row}
+                    active={selected?.id === row.id && !own}
+                    onPress={() => choose(row)}
+                    tile
+                  />
+                </View>
+              )),
+          )}
+        </View>
+      ) : (
+        // M14: a card per country, its institutions separated by lines.
+        countries.map((code) => {
+          const inCountry = rows.filter((row) => row.country === code);
+          return (
+            <View key={code} style={{ gap: Spacing.two }}>
+              <Text
+                accessibilityRole="header"
+                style={{
+                  ...TypeScale.overline,
+                  textTransform: 'uppercase',
+                  color: theme.textSecondary,
+                }}
+              >
+                {countryName(code, intl.locale)}
+              </Text>
+              <View
+                style={{
+                  borderRadius: Radii.card,
+                  borderWidth: 1,
+                  borderColor: theme.borderDefault,
+                  backgroundColor: theme.bgSurface,
+                  overflow: 'hidden',
+                }}
+              >
+                {inCountry.map((row, index) => (
+                  <CatalogueRow
+                    key={row.id}
+                    institution={row}
+                    active={selected?.id === row.id && !own}
+                    onPress={() => choose(row)}
+                    divider={index > 0}
+                  />
+                ))}
+              </View>
+            </View>
+          );
+        })
+      )}
+      {list.hasNextPage ? (
+        <ActionButton
+          variant="secondary"
+          label={msg('addPortfolio.loadMore')}
+          onPress={() => void list.fetchNextPage()}
+          disabled={list.isFetchingNextPage}
+        />
+      ) : null}
+      <Pressable
+        accessibilityRole="radio"
+        accessibilityLabel={msg('addPortfolio.createOwn')}
+        aria-checked={own}
+        onPress={chooseOwn}
+        style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}
+      >
+        <Icon name={own ? 'check' : 'plus'} size={18} color={theme.brandLink} />
+        <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink, flexShrink: 1 }}>
+          {msg('addPortfolio.createOwn')}
+        </Text>
+      </Pressable>
+    </View>
+  );
+
+  // M14 "New tab:" with the tab as it will look: logo and name over the selection line.
+  const newTab = (
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' }}
+    >
+      {/* Focus lands here when the panel opens; a View, since only it takes tabIndex. */}
+      <View ref={sheetHeading} tabIndex={-1} accessible accessibilityRole="header">
+        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+          {msg('addPortfolio.newTab')}
+        </Text>
+      </View>
+      {/* A picture of the future tab, not a tab: it is read as one text. */}
+      <View
+        accessible
+        accessibilityLabel={msg('addPortfolio.newTab.preview', { name: tabName })}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: Spacing.one,
+          paddingBottom: Spacing.one,
+          borderBottomWidth: 2,
+          borderBottomColor: theme.brandPrimary,
+          flexShrink: 1,
+        }}
+      >
+        <InstitutionLogo name={tabName} logoUrl={selected?.logoUrl} size={20} />
+        <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary, flexShrink: 1 }}>
+          {tabName}
+        </Text>
+      </View>
+    </View>
+  );
+
+  const nameField = (
+    <TextField
+      label={msg('addPortfolio.name')}
+      value={name}
+      onChangeText={setName}
+      maxLength={MAX_PORTFOLIO_NAME_LENGTH + 1}
+      hint={own ? undefined : msg('addPortfolio.name.optional', { name: selected?.name ?? '' })}
+      error={nameTooLong ? msg('addPortfolio.invalidName') : fieldError('name')}
+      testID="portfolio-name"
+    />
+  );
+  const ownFields = own ? (
+    <>
+      <SelectField
+        label={msg('addPortfolio.own.country')}
+        value={country}
+        options={countryChoices}
+        onChange={(next) => {
+          setCountry(next);
+          setCurrency(preferredCurrency(next, workspaceCurrency));
+        }}
+        error={fieldError('country')}
+      />
+      <ChoiceField
+        label={msg('addPortfolio.own.type')}
+        value={institutionType}
+        options={INSTITUTION_TYPES.map((value) => ({
+          value,
+          label: msg(institutionTypeKey(value)),
+        }))}
+        onChange={setInstitutionType}
+        error={fieldError('institutionType')}
+      />
+    </>
+  ) : null;
+  const currencyField = (
+    <SelectField
+      label={msg('addPortfolio.currency')}
+      value={currency}
+      options={currencies}
+      onChange={setCurrency}
+      hint={msg('addPortfolio.currency.help')}
+      error={fieldError('portfolioCurrency')}
+    />
+  );
+  const status = (
+    <>
+      {create.isError ? <ErrorBanner error={create.error} /> : null}
+      {!online ? (
+        <Text accessibilityRole="alert" style={{ color: theme.statusWarning }}>
+          {msg('addFlow.offline')}
+        </Text>
+      ) : null}
+    </>
+  );
+  const picked = selected !== null || own;
+
+  const intro = dialog ? (
+    <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
+      {msg('addPortfolio.prompt')}
+    </Text>
+  ) : (
+    <View style={{ gap: Spacing.one }}>
+      <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
+        {msg('addFlow.step', { current: 1, total: 2 })}
+      </Text>
+      <Text
+        accessibilityRole="header"
+        style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
+      >
+        {msg('addPortfolio.heading')}
+      </Text>
+      <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
+        {msg('addPortfolio.prompt')}
+      </Text>
+    </View>
+  );
+
+  const catalogue = (
     <ScrollView
+      // Phone: the list takes what the bar leaves, so the bar keeps its size (M14). The W11 dialog
+      // grows with its content up to the window.
+      style={dialog ? { flexShrink: 1 } : { flex: 1 }}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ gap: Spacing.three, paddingBottom: Spacing.four }}
+      contentContainerStyle={{ gap: Spacing.three, paddingBottom: Spacing.three }}
       onScroll={(event) => {
         const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
         if (
@@ -169,19 +376,8 @@ export function PortfolioForm({
       }}
       scrollEventThrottle={120}
     >
-      <Text style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}>
-        {msg('addFlow.step', { current: 1, total: 2 })}
-      </Text>
-      <Text
-        accessibilityRole="header"
-        style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
-      >
-        {msg('addPortfolio.heading')}
-      </Text>
-      <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
-        {msg('addPortfolio.prompt')}
-      </Text>
-      <TextField
+      {intro}
+      <SearchField
         label={msg('addPortfolio.search.label')}
         value={search}
         onChangeText={setSearch}
@@ -209,156 +405,83 @@ export function PortfolioForm({
           {msg('addPortfolio.noMatch', { query: debounced.trim() })}
         </Text>
       ) : null}
-      <View
-        accessibilityRole="radiogroup"
-        accessibilityLabel={msg('addPortfolio.institution.label')}
-        style={{ gap: Spacing.two }}
-      >
-        {countries.map((code) => (
-          <View key={code} style={{ gap: Spacing.one }}>
-            <Text
-              accessibilityRole="header"
-              style={{
-                ...TypeScale.overline,
-                textTransform: 'uppercase',
-                color: theme.textSecondary,
-              }}
-            >
-              {countryName(code, intl.locale)}
-            </Text>
-            {rows
-              .filter((row) => row.country === code)
-              .map((row) => (
-                <CatalogueRow
-                  key={row.id}
-                  institution={row}
-                  active={selected?.id === row.id && !own}
-                  onPress={() => choose(row)}
-                />
-              ))}
-          </View>
-        ))}
-        {list.hasNextPage ? (
-          <ActionButton
-            variant="secondary"
-            label={msg('addPortfolio.loadMore')}
-            onPress={() => void list.fetchNextPage()}
-            disabled={list.isFetchingNextPage}
-          />
-        ) : null}
-        <Pressable
-          accessibilityRole="radio"
-          accessibilityLabel={msg('addPortfolio.createOwn')}
-          aria-checked={own}
-          onPress={chooseOwn}
-          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}
-        >
-          <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink, flexShrink: 1 }}>
-            {msg('addPortfolio.createOwn')}
-          </Text>
-          {own ? <Icon name="check" size={18} color={theme.brandLink} /> : null}
-        </Pressable>
-      </View>
-      {selected || own ? (
+      {catalogueList}
+    </ScrollView>
+  );
+
+  if (dialog) {
+    // W11: below a line, the fields in one row, then Cancel and Create portfolio.
+    return (
+      <View style={{ flexShrink: 1, minHeight: 0, gap: Spacing.three }}>
+        {catalogue}
         <View
           style={{
             gap: Spacing.three,
-            padding: Spacing.three,
-            backgroundColor: theme.bgSurface,
-            borderRadius: Radii.card,
+            paddingTop: Spacing.three,
+            borderTopWidth: 1,
+            borderTopColor: theme.borderDefault,
           }}
         >
-          {/* Focus lands here when the panel opens; a View, since only it takes tabIndex. */}
-          <View ref={sheetHeading} tabIndex={-1} accessible accessibilityRole="header">
-            <Text style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}>
-              {msg('addPortfolio.newTab')}
-            </Text>
+          {picked ? (
+            <View style={{ flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' }}>
+              <View style={{ flex: 1, minWidth: 0, gap: Spacing.three }}>
+                {nameField}
+                {ownFields}
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>{currencyField}</View>
+              <View style={{ maxWidth: 160, paddingTop: Spacing.one }}>{newTab}</View>
+            </View>
+          ) : null}
+          {status}
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.two }}>
+            <ActionButton variant="secondary" label={msg('addFlow.cancel')} onPress={onCancel} />
+            <ActionButton
+              label={msg('addPortfolio.create')}
+              onPress={() => void submit()}
+              disabled={!canCreate}
+            />
           </View>
-          {/* A picture of the future tab, not a tab: it is read as one text. */}
-          <View
-            accessible
-            accessibilityLabel={msg('addPortfolio.newTab.preview', { name: tabName })}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              alignSelf: 'flex-start',
-              gap: Spacing.two,
-              padding: Spacing.two,
-              borderRadius: Radii.pill,
-              backgroundColor: theme.bgSubtle,
-            }}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    // The keyboard lifts the bar: the focused field and Continue stay above it (#755).
+    <View ref={frame} style={{ flex: 1, minHeight: 0, paddingBottom: keyboardOverlap }}>
+      {catalogue}
+      {picked ? (
+        // M14: once an entry is picked, its tab, name, currency and Continue stay at the bottom.
+        <View
+          testID="portfolio-bottom-bar"
+          style={{
+            marginHorizontal: -Spacing.three,
+            maxHeight: height * 0.6,
+            // With the keyboard open, the bar shrinks and scrolls rather than slide under it.
+            flexShrink: 1,
+            borderTopWidth: 1,
+            borderTopColor: theme.borderDefault,
+            backgroundColor: theme.bgSurface,
+          }}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: Spacing.three, padding: Spacing.three }}
           >
-            <InstitutionLogo name={tabName} logoUrl={selected?.logoUrl} />
-            <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary, flexShrink: 1 }}>
-              {tabName}
-            </Text>
-          </View>
-          <TextField
-            label={msg('addPortfolio.name')}
-            value={name}
-            onChangeText={setName}
-            maxLength={MAX_PORTFOLIO_NAME_LENGTH + 1}
-            hint={
-              own ? undefined : msg('addPortfolio.name.optional', { name: selected?.name ?? '' })
-            }
-            error={nameTooLong ? msg('addPortfolio.invalidName') : fieldError('name')}
-            testID="portfolio-name"
-          />
-          {own ? (
-            <>
-              <SelectField
-                label={msg('addPortfolio.own.country')}
-                value={country}
-                options={countryChoices}
-                onChange={(next) => {
-                  setCountry(next);
-                  setCurrency(preferredCurrency(next, workspaceCurrency));
-                }}
-                error={fieldError('country')}
-              />
-              <ChoiceField
-                label={msg('addPortfolio.own.type')}
-                value={institutionType}
-                options={INSTITUTION_TYPES.map((value) => ({
-                  value,
-                  label: msg(institutionTypeKey(value)),
-                }))}
-                onChange={setInstitutionType}
-                error={fieldError('institutionType')}
-              />
-            </>
-          ) : null}
-          <SelectField
-            label={msg('addPortfolio.currency')}
-            value={currency}
-            options={currencies}
-            onChange={setCurrency}
-            hint={msg('addPortfolio.currency.help')}
-            error={fieldError('portfolioCurrency')}
-          />
-          {create.isError ? <ErrorBanner error={create.error} /> : null}
-          {!online ? (
-            <Text accessibilityRole="alert" style={{ color: theme.statusWarning }}>
-              {msg('addFlow.offline')}
-            </Text>
-          ) : null}
-          <ActionButton
-            label={msg('addPortfolio.create')}
-            onPress={() => void submit()}
-            disabled={!canCreate}
-          />
+            {newTab}
+            {nameField}
+            {ownFields}
+            {currencyField}
+            {status}
+            <ActionButton
+              label={msg('addPortfolio.continue')}
+              onPress={() => void submit()}
+              disabled={!canCreate}
+            />
+          </ScrollView>
         </View>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        onPress={onCancel}
-        style={{ minHeight: 44, justifyContent: 'center' }}
-      >
-        <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
-          {msg('addFlow.cancel')}
-        </Text>
-      </Pressable>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -366,15 +489,22 @@ function CatalogueRow({
   institution,
   active,
   onPress,
+  divider = false,
+  tile = false,
 }: {
   institution: Institution;
   active: boolean;
   onPress: () => void;
+  /** A line above it, inside the country's card (M14). */
+  divider?: boolean;
+  /** W11: a card of its own in the grid, naming the country instead of the formats. */
+  tile?: boolean;
 }) {
   const intl = useIntl();
   const theme = useTheme();
+  const type = intl.formatMessage({ id: institutionTypeKey(institution.institutionType) });
   const details = [
-    intl.formatMessage({ id: institutionTypeKey(institution.institutionType) }),
+    type,
     ...institution.importFormats.map((format) =>
       intl.formatMessage({ id: importFormatKey(format) }),
     ),
@@ -386,26 +516,55 @@ function CatalogueRow({
       accessibilityHint={details}
       aria-checked={active}
       onPress={onPress}
-      style={{
+      style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        minHeight: 56,
-        gap: Spacing.two,
-        padding: Spacing.two,
-        borderRadius: Radii.control,
-        borderWidth: 1,
-        borderColor: active ? theme.brandPrimary : theme.borderDefault,
+        minHeight: tile ? 56 : 64,
+        gap: Spacing.compact,
+        paddingHorizontal: Spacing.compact,
+        paddingVertical: Spacing.two,
         backgroundColor: active ? theme.brandSubtle : theme.bgSurface,
-      }}
+        opacity: pressed ? 0.8 : 1,
+        ...(tile
+          ? {
+              borderRadius: Radii.control,
+              borderWidth: 1,
+              borderColor: active ? theme.brandPrimary : theme.borderDefault,
+            }
+          : divider
+            ? { borderTopWidth: 1, borderTopColor: theme.borderDefault }
+            : null),
+      })}
     >
-      <InstitutionLogo name={institution.name} logoUrl={institution.logoUrl} />
+      <InstitutionLogo
+        name={institution.name}
+        logoUrl={institution.logoUrl}
+        size={tile ? 36 : 40}
+      />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
           {institution.name}
         </Text>
-        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{details}</Text>
+        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+          {tile ? institution.country : details}
+        </Text>
       </View>
-      <Icon name={active ? 'check' : 'chevron-right'} color={theme.brandLink} />
+      {active ? (
+        <View
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 11,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: theme.brandPrimary,
+          }}
+        >
+          <Icon name="check" size={14} color={theme.textOnBrand} />
+        </View>
+      ) : tile ? null : (
+        <Icon name="chevron-right" color={theme.textSecondary} />
+      )}
     </Pressable>
   );
 }

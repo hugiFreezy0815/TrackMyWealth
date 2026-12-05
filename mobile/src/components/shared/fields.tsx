@@ -7,6 +7,7 @@ import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { DEVICE_DECIMAL_SEPARATOR } from '@/i18n/device-intl';
 
+import { Icon } from './icon';
 import { ChipGroup, type ChipOption } from './presentation';
 
 /** Number input conventions (#378): de-CH 1'234.5, other German 1.234,5, English 1,234.5. */
@@ -131,6 +132,50 @@ export function TextField({
         {...rest}
       />
       <FieldMessages hint={hint} error={error} />
+    </View>
+  );
+}
+
+/**
+ * M14/W11: a search box with its icon and no visible label. The label is still the field's
+ * accessible name.
+ */
+export function SearchField({
+  label,
+  testID,
+  ...rest
+}: Omit<TextInputProps, 'style'> & { label: string; testID?: string }) {
+  const theme = useTheme();
+  const intl = useIntl();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: Spacing.two,
+        minHeight: 44,
+        paddingHorizontal: Spacing.compact,
+        borderWidth: 1,
+        borderColor: theme.borderInteractive,
+        borderRadius: Radii.control,
+        backgroundColor: theme.bgSurface,
+      }}
+    >
+      <Icon name="search" size={20} color={theme.textSecondary} />
+      <TextInput
+        testID={testID}
+        accessibilityLabel={label}
+        accessibilityLanguage={intl.locale}
+        placeholderTextColor={theme.textTertiary}
+        style={{
+          ...TypeScale.bodyLarge,
+          flex: 1,
+          minWidth: 0,
+          minHeight: 42,
+          color: theme.textPrimary,
+        }}
+        {...rest}
+      />
     </View>
   );
 }

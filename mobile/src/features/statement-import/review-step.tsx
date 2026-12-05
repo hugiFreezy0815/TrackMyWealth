@@ -1,17 +1,17 @@
 import { useIntl } from 'react-intl';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import {
   ActionButton,
   Amount,
+  Banner,
   ChipGroup,
   CountTile,
   ErrorBanner,
   LoadingSkeleton,
-  SectionCard,
-  IconText,
 } from '@/components/shared';
-import { Spacing, TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { layoutFor } from '@/features/shell/navigation';
 import { formatDate, formatDateTime } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 import { usePortfolios } from '@/api/queries/resources';
@@ -33,10 +33,12 @@ import type { StatementImport } from './use-statement-import';
 
 const UNREADABLE_BALANCE: readonly string[] = ['UNREADABLE', 'AMBIGUOUS', 'OUT_OF_RANGE'];
 
-/** Tiles: New, duplicates and errors always; Skipped only when there are any. */
-function showsTile(batch: Batch, filter: RowFilter): boolean {
-  return filter !== 'ALL' && (filter !== 'SKIPPED' || batch.counts.skipped > 0);
-}
+/** M34, W17: three tiles; Skipped keeps its chip and warnings stay on their rows (PO 2026-12-05). */
+const TILES = [
+  { filter: 'PARSED', tone: 'gain' },
+  { filter: 'DUPLICATE', tone: 'info' },
+  { filter: 'ERROR', tone: 'loss' },
+] as const;
 
 /** "Read as {templateName}", or "CAMT bank statement" for a CAMT file (no template). */
 function useFormatName(batch: Batch): string | null {
@@ -47,22 +49,28 @@ function useFormatName(batch: Batch): string | null {
   return null;
 }
 
-function Warnings({ flow, batch }: { flow: StatementImport; batch: Batch }) {
+/** M34: the context line over "Review N rows", then the file and anything to check first. */
+function Heading({ flow, batch }: { flow: StatementImport; batch: Batch }) {
   const intl = useIntl();
   const t = useText();
   const theme = useTheme();
-  const balance = batch.statementBalance;
   const period = statementPeriod(batch);
   const format = useFormatName(batch);
   const account = flow.account.data;
   const portfolios = usePortfolios();
   const portfolio = portfolios.data?.find((candidate) => candidate.id === account?.portfolioId);
   return (
-    <SectionCard title={t('statement.review.title')}>
-      <Text style={{ color: theme.textSecondary }}>
+    <View style={{ gap: Spacing.one }}>
+      <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
         {[portfolio?.name, account?.name, format].filter(Boolean).join(' · ')}
       </Text>
-      <Text style={{ color: theme.textSecondary }}>
+      <Text
+        accessibilityRole="header"
+        style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
+      >
+        {t('statement.review.heading', { count: batch.counts.total })}
+      </Text>
+      <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
         {batch.sourceFileName}
         {period
           ? ` · ${t('statement.review.period', {
@@ -71,32 +79,49 @@ function Warnings({ flow, batch }: { flow: StatementImport; batch: Batch }) {
             })}`
           : ''}
       </Text>
+    </View>
+  );
+}
+
+/** What the member should know before importing: each as a banner, none when all is clear. */
+function Notices({ flow, batch }: { flow: StatementImport; batch: Batch }) {
+  const intl = useIntl();
+  const t = useText();
+  const theme = useTheme();
+  const balance = batch.statementBalance;
+  const account = flow.account.data;
+  const text = { ...TypeScale.bodyMedium, color: theme.textPrimary };
+  return (
+    <>
       {batch.sameFileImportedIn ? (
-        <IconText accessibilityRole="alert" icon="alert" color={theme.statusWarning}>
-          {t('statement.sameFile', {
-            date: formatDateTime(batch.sameFileImportedIn.committedAt, intl.locale),
-          })}
-        </IconText>
+        <Banner tone="warning" accessibilityRole="alert">
+          <Text style={text}>
+            {t('statement.sameFile', {
+              date: formatDateTime(batch.sameFileImportedIn.committedAt, intl.locale),
+            })}
+          </Text>
+        </Banner>
       ) : null}
       {needsAccountConfirmation(batch) ? (
-        <View style={{ gap: Spacing.two }}>
-          <IconText accessibilityRole="alert" icon="alert" color={theme.statusWarning}>
+        <Banner tone="warning" accessibilityRole="alert">
+          <Text style={text}>
             {t(
               batch.accountIdentification?.outcome === 'OTHER_ACCOUNT'
                 ? 'statement.account.other'
                 : 'statement.account.confirmPrompt',
             )}
-          </IconText>
+          </Text>
           <ActionButton
+            variant="secondary"
             label={t('statement.account.confirm')}
             disabled={!flow.online || flow.busy}
             onPress={flow.confirmAccount}
           />
-        </View>
+        </Banner>
       ) : null}
       {balance?.outcome === 'FOUND' && balance.balance != null ? (
-        <View style={{ gap: Spacing.one }}>
-          <Text style={{ color: theme.textPrimary }}>
+        <Banner tone={balance.snapshot === 'CONFLICTING' ? 'warning' : 'info'}>
+          <Text style={text}>
             {t('statement.balance.found', {
               date: balance.date ? formatDate(balance.date, intl.locale) : '',
             })}
@@ -106,45 +131,50 @@ function Warnings({ flow, batch }: { flow: StatementImport; batch: Batch }) {
             currency={balance.currency ?? account?.nativeCurrency ?? ''}
           />
           {balance.snapshot === 'ALREADY_RECORDED' ? (
-            <Text style={{ color: theme.textSecondary }}>{t('statement.balance.recorded')}</Text>
+            <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+              {t('statement.balance.recorded')}
+            </Text>
           ) : null}
           {balance.snapshot === 'CONFLICTING' ? (
-            <IconText accessibilityRole="alert" icon="alert" color={theme.statusWarning}>
+            <Text accessibilityRole="alert" style={text}>
               {t('statement.balance.conflict', {
                 file: balance.existingSnapshot?.importFileName ?? '',
               })}
-            </IconText>
+            </Text>
           ) : null}
-        </View>
+        </Banner>
       ) : null}
       {balance && UNREADABLE_BALANCE.includes(balance.outcome) ? (
-        <Text style={{ color: theme.textSecondary }}>
+        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
           {balance.explanation ?? t('statement.balance.unreadable')}
         </Text>
       ) : null}
-    </SectionCard>
+    </>
   );
 }
 
 function Counts({ flow, batch }: { flow: StatementImport; batch: Batch }) {
   const t = useText();
   return (
-    <SectionCard title={t('statement.counts.title')}>
+    <View style={{ gap: Spacing.three }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
-        {FILTERS.filter((item) => showsTile(batch, item)).map((item) => (
+        {TILES.map(({ filter, tone }) => (
           <Pressable
-            key={item}
+            key={filter}
             accessibilityRole="button"
-            accessibilityLabel={`${t(`statement.filter.${item}`)} ${filterCount(batch, item)}`}
-            onPress={() => flow.setFilter(item)}
+            accessibilityLabel={`${t(`statement.filter.${filter}`)} ${filterCount(batch, filter)}`}
+            onPress={() => flow.setFilter(filter)}
+            style={{ flexGrow: 1, flexBasis: 0, minWidth: 96 }}
           >
-            <CountTile label={t(`statement.filter.${item}`)} count={filterCount(batch, item)} />
+            <CountTile
+              tone={tone}
+              label={t(`statement.filter.${filter}`)}
+              count={filterCount(batch, filter)}
+            />
           </Pressable>
         ))}
-        {batch.counts.warnings > 0 ? (
-          <CountTile label={t('statement.counts.warnings')} count={batch.counts.warnings} />
-        ) : null}
       </View>
+      {/* An accepted difference (PO 2026-12-04): the chips filter the rows, Skipped included. */}
       <ChipGroup
         label={t('statement.filter.label')}
         selected={[flow.filter]}
@@ -154,7 +184,7 @@ function Counts({ flow, batch }: { flow: StatementImport; batch: Batch }) {
         }))}
         onSelect={(value) => flow.setFilter(value as RowFilter)}
       />
-    </SectionCard>
+    </View>
   );
 }
 
@@ -168,20 +198,40 @@ function Rows({
   rows: ReturnType<typeof useImportRows>;
 }) {
   const t = useText();
+  const theme = useTheme();
   const loaded: ImportRow[] = rows.data?.pages.flatMap((page) => page.content) ?? [];
   return (
-    <SectionCard title={t('statement.rows.title')}>
-      {rows.isPending ? <LoadingSkeleton count={4} /> : null}
-      {rows.isError ? <ErrorBanner error={rows.error} onRetry={() => void rows.refetch()} /> : null}
-      {loaded.map((row) => (
-        <StatementRow
-          key={row.rowNumber}
-          row={row}
-          disabled={!flow.online || flow.busy}
-          onSwitch={flow.switchRow}
-          account={flow.account.isError ? undefined : flow.account.data}
-        />
-      ))}
+    <View style={{ gap: Spacing.two }}>
+      <Text
+        accessibilityRole="header"
+        style={{ ...TypeScale.overline, textTransform: 'uppercase', color: theme.textSecondary }}
+      >
+        {t('statement.rows.title')}
+      </Text>
+      <View
+        style={{
+          backgroundColor: theme.bgSurface,
+          borderRadius: Radii.card,
+          borderWidth: 1,
+          borderColor: theme.borderDefault,
+          paddingHorizontal: Spacing.three,
+        }}
+      >
+        {rows.isPending ? <LoadingSkeleton count={4} /> : null}
+        {rows.isError ? (
+          <ErrorBanner error={rows.error} onRetry={() => void rows.refetch()} />
+        ) : null}
+        {loaded.map((row, index) => (
+          <StatementRow
+            key={row.rowNumber}
+            row={row}
+            divider={index > 0}
+            disabled={!flow.online || flow.busy}
+            onSwitch={flow.switchRow}
+            account={flow.account.isError ? undefined : flow.account.data}
+          />
+        ))}
+      </View>
       {rows.hasNextPage ? (
         <ActionButton
           variant="secondary"
@@ -197,11 +247,61 @@ function Rows({
           onPress={() => void flow.downloadErrors(t('statement.errors.download'))}
         />
       ) : null}
-    </SectionCard>
+    </View>
   );
 }
 
-/** Step 2 (M09 / W05). Nothing is counted on the device: every figure is the server's. */
+/** M34: the button with the rollback note below; W17: both in a card, the button on the right. */
+function Commit({
+  flow,
+  batch,
+  unknownRow,
+}: {
+  flow: StatementImport;
+  batch: Batch;
+  unknownRow: boolean;
+}) {
+  const t = useText();
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const button = (
+    <ActionButton
+      label={t('statement.commit', { count: batch.counts.included })}
+      disabled={!canCommit(batch, flow.busy, flow.online) || unknownRow}
+      onPress={() => flow.commit(unknownRow)}
+    />
+  );
+  const note = t('statement.commit.rollback');
+  if (layoutFor(width) === 'desktop') {
+    return (
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: Spacing.three,
+          padding: Spacing.three,
+          backgroundColor: theme.bgSurface,
+          borderRadius: Radii.card,
+          borderWidth: 1,
+          borderColor: theme.borderDefault,
+        }}
+      >
+        <Text style={{ ...TypeScale.caption, color: theme.textSecondary, flex: 1 }}>{note}</Text>
+        {button}
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: Spacing.two }}>
+      {button}
+      <Text style={{ ...TypeScale.caption, color: theme.textSecondary, textAlign: 'center' }}>
+        {note}
+      </Text>
+    </View>
+  );
+}
+
+/** Step 2 (M34 / W17). Nothing is counted on the device: every figure is the server's. */
 export function ReviewStep({
   flow,
   batch,
@@ -213,23 +313,13 @@ export function ReviewStep({
   rows: ReturnType<typeof useImportRows>;
   unknownRow: boolean;
 }) {
-  const t = useText();
-  const theme = useTheme();
   return (
     <>
-      <Warnings flow={flow} batch={batch} />
+      <Heading flow={flow} batch={batch} />
+      <Notices flow={flow} batch={batch} />
       <Counts flow={flow} batch={batch} />
       <Rows flow={flow} batch={batch} rows={rows} />
-      <SectionCard title={t('statement.commit.title')}>
-        <ActionButton
-          label={t('statement.commit', { count: batch.counts.included })}
-          disabled={!canCommit(batch, flow.busy, flow.online) || unknownRow}
-          onPress={() => flow.commit(unknownRow)}
-        />
-        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-          {t('statement.commit.rollback')}
-        </Text>
-      </SectionCard>
+      <Commit flow={flow} batch={batch} unknownRow={unknownRow} />
     </>
   );
 }

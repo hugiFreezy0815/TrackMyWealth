@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { showToast } from '@/features/shell/toast';
 import { useOnline } from '@/hooks/use-online';
+import { useFormDialog } from '@/features/shell/modal-form-screen';
 import type { AppLocale } from '@/i18n';
 import { renderWithIntl } from '@/i18n/test-utils';
 
@@ -34,6 +35,7 @@ jest.mock('./use-create', () => ({
 }));
 jest.mock('@/hooks/use-online', () => ({ useOnline: jest.fn(() => true) }));
 jest.mock('@/features/shell/toast', () => ({ showToast: jest.fn() }));
+jest.mock('@/features/shell/modal-form-screen', () => ({ useFormDialog: jest.fn(() => false) }));
 
 type MutationMock = {
   mutateAsync: jest.Mock;
@@ -85,6 +87,7 @@ beforeEach(() => {
   opening.mutateAsync.mockResolvedValue({});
   valuation.mutateAsync.mockResolvedValue({});
   jest.mocked(useOnline).mockReturnValue(true);
+  jest.mocked(useFormDialog).mockReturnValue(false);
   jest.mocked(useCreateAccount).mockImplementation(() => create as never);
   jest.mocked(useSaveIdentifier).mockImplementation(() => identifier as never);
   jest.mocked(useRecordOpeningBalance).mockImplementation(() => opening as never);
@@ -178,6 +181,37 @@ describe('Add account S6 (#491): step 1', () => {
       warning,
     );
     expect(screen.getByRole('radio', { name: 'Loan' }).props.accessibilityHint).toBe(warning);
+  });
+
+  it('shows the type warning and leaves closing to the header on the phone (#755)', async () => {
+    await mount();
+    expect(screen.getByText(/The account type cannot be changed later/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  });
+
+  it('puts Cancel beside Add account in the W11 dialog (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    const props = await mount();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(addButton()).toBeTruthy();
+  });
+
+  it('keeps its own Cancel inside the import panel, which has no header × (#755)', async () => {
+    const onCancel = jest.fn();
+    await renderWithIntl(
+      <AccountForm
+        embedded
+        portfolio={portfolio}
+        onFinished={jest.fn()}
+        onCancel={onCancel}
+        onPortfolioGone={jest.fn()}
+        onCreated={jest.fn()}
+      />,
+      'en',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it('sends one POST for a double tap', async () => {

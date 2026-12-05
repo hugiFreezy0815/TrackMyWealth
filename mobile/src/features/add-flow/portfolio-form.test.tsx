@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 
+import { useFormDialog } from '@/features/shell/modal-form-screen';
 import { useOnline } from '@/hooks/use-online';
 import type { AppLocale } from '@/i18n';
 import { renderWithIntl } from '@/i18n/test-utils';
@@ -20,6 +21,7 @@ jest.mock('./use-create', () => ({
   useInstitutionCatalogue: jest.fn(),
 }));
 jest.mock('@/hooks/use-online', () => ({ useOnline: jest.fn(() => true) }));
+jest.mock('@/features/shell/modal-form-screen', () => ({ useFormDialog: jest.fn(() => false) }));
 
 const postFinance: Institution = {
   id: 'pf-id',
@@ -69,7 +71,8 @@ async function form(locale: AppLocale = 'en') {
   );
   return { onCreated, onCancel };
 }
-const createButton = () => screen.getByRole('button', { name: 'Create portfolio' });
+/** M14: the phone bar's main button; W11 says "Create portfolio" (see the dialog test). */
+const createButton = () => screen.getByRole('button', { name: 'Continue' });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -81,6 +84,7 @@ beforeEach(() => {
     reset: jest.fn(),
   };
   jest.mocked(useOnline).mockReturnValue(true);
+  jest.mocked(useFormDialog).mockReturnValue(false);
   jest.mocked(useCreatePortfolio).mockImplementation(() => create as never);
   jest.mocked(useInstitutionCatalogue).mockReturnValue(catalogue([dkb, postFinance]));
 });
@@ -240,7 +244,7 @@ describe('Add portfolio S5 (#491)', () => {
     jest.mocked(useOnline).mockReturnValue(false);
     await form('de');
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Portfolio erstellen' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Weiter' }));
     expect(create.mutateAsync).not.toHaveBeenCalled();
     expect(screen.getByText(/Du bist offline/)).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Deutschland' })).toBeTruthy();
@@ -258,5 +262,29 @@ describe('Add portfolio S5 (#491)', () => {
     await fireEvent.changeText(screen.getByLabelText('Portfolio name'), 'Independent');
     await fireEvent.press(createButton());
     expect(create.mutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps name, currency and Continue in the phone bar, shown once a row is picked (M14, #755)', async () => {
+    await form();
+    expect(screen.queryByTestId('portfolio-bottom-bar')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByPlaceholderText('Search banks, brokers, 3a providers')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'DKB' }));
+    expect(screen.getByTestId('portfolio-bottom-bar')).toBeTruthy();
+    expect(screen.getByLabelText('Portfolio name')).toBeTruthy();
+    expect(createButton()).toBeEnabled();
+  });
+
+  it('shows the W11 dialog footer with Cancel and Create portfolio on the desktop web (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    const { onCancel, onCreated } = await form();
+    expect(screen.queryByTestId('portfolio-bottom-bar')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('radio', { name: 'DKB' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Create portfolio' }));
+    expect(create.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(onCreated).toHaveBeenCalled();
   });
 });

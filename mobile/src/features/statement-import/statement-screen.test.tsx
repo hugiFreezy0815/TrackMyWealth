@@ -145,6 +145,15 @@ jest.mock('@/api/queries/resources', () => ({
   useAccounts: jest.fn(),
   usePortfolios: jest.fn(),
 }));
+/** The header × of ModalFormScreen: the screen hands it what to do (#755). */
+let mockCloseHandler: (() => void) | null = null;
+jest.mock('@/features/shell/modal-form-screen', () => ({
+  useFormClose: (handler: (() => void) | null) => {
+    mockCloseHandler = handler;
+  },
+}));
+const pressHeaderClose = () => act(async () => mockCloseHandler?.());
+
 jest.mock('@/components/shared', () => {
   const React = require('react');
   const { Text, View, Pressable } = require('react-native');
@@ -166,6 +175,8 @@ jest.mock('@/components/shared', () => {
     SectionCard: ({ title, children }: { title: string; children: React.ReactNode }) =>
       React.createElement(View, {}, React.createElement(Text, {}, title), children),
     Icon: () => null,
+    Banner: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(View, {}, children),
     IconText: ({ children }: { children: React.ReactNode }) =>
       React.createElement(Text, {}, children),
     ActionButton: ({
@@ -802,10 +813,10 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(create);
     expect(mockGuard?.blocked).toBe(false);
 
-    // No batch yet: system back and Cancel ask the add forms' question (#751).
+    // No batch yet: system back and × ask the add forms' question (#751, #755).
     await fireEvent.press(screen.getByRole('button', { name: 'Type in p-1' }));
     expect(mockGuard?.blocked).toBe(true);
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await pressHeaderClose();
     expect(alert.mock.calls[0][0]).toBe('Discard your entries?');
     expect(alert.mock.calls[0][3]).toEqual({ cancelable: true });
     const [keep, discard] = alert.mock.calls[0][2] ?? [];
@@ -818,14 +829,14 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     expect(mockGuard?.blocked).toBe(false);
     await fireEvent.press(create);
     await fireEvent.press(screen.getByRole('button', { name: 'Type in p-1' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await pressHeaderClose();
     await act(async () => alert.mock.calls[1][2]?.[1].onPress?.());
     expect(discard.style).toBe('destructive');
     expect(onExit).toHaveBeenCalledTimes(1);
     alert.mockRestore();
   });
 
-  it('keeps Cancel disabled while the new account is being created', async () => {
+  it('ignores × while the new account is being created', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     jest.mocked(usePortfolios).mockReturnValue({
       data: [{ id: 'p-1', name: 'DKB', catalogueInstitutionId: 'cat-dkb' }],
@@ -843,11 +854,9 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
       await screen.findByRole('button', { name: 'Create account from this statement' }),
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Type in p-1' }));
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Save in p-1' }));
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await pressHeaderClose();
     expect(alert).not.toHaveBeenCalled();
     expect(onExit).not.toHaveBeenCalled();
     expect(mockGuard?.busy).toBe(true);
@@ -1253,7 +1262,12 @@ describe('S7 step 2: review (#492)', () => {
     expect(screen.getAllByText('Errors · not imported 2').length).toBeGreaterThan(0);
     expect(await screen.findByText('DKB · DKB account · Read as DKB Girokonto (CSV)')).toBeTruthy();
     expect(screen.getByText(/synthetic-dkb\.csv · 1 Oct 2026 – 31 Oct 2026/)).toBeTruthy();
-    expect(await screen.findByText('8 Nov 2026 · Expense · New')).toBeTruthy();
+    expect(await screen.findByText('Expense · 8 Nov 2026 · New')).toBeTruthy();
+    // M34: three tiles; Skipped and the warnings total stay off the tiles (PO 2026-12-05, #755).
+    expect(screen.getByRole('header', { name: 'Review 48 rows' })).toBeTruthy();
+    expect(screen.getAllByText('New 41')).toHaveLength(2); // tile and chip
+    expect(screen.getAllByText('Skipped 0')).toHaveLength(1); // chip only
+    expect(screen.queryByText(/With warnings/)).toBeNull();
     expect(
       screen.getByText('Matches the booking of 8 Nov 2026: Synthetic shop EUR -12.50'),
     ).toBeTruthy();
@@ -1490,11 +1504,11 @@ describe('S7 step 3 and cancel (#492)', () => {
     expect(invalidateFinancialData).toHaveBeenCalledTimes(1);
   });
 
-  it('asks before cancel and discards the uncommitted batch with its version', async () => {
+  it('asks before × leaves and discards the uncommitted batch with its version', async () => {
     reviewFixture();
     const { onExit } = await mount({ initialBatchId: 'b-1' });
     await commitButton(41);
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await pressHeaderClose();
     expect(
       server.callsOf('post', '/api/v1/accounts/{accountId}/imports/{batchId}/discard'),
     ).toEqual([]);
@@ -1512,7 +1526,7 @@ describe('S7 step 3 and cancel (#492)', () => {
     const { onExit } = await mount({ initialBatchId: 'b-1', guardNativeBack: true });
     await commitButton(41);
     await act(async () => onlineManager.setOnline(false));
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await pressHeaderClose();
 
     const buttons = alert.mock.calls[0][2] ?? [];
     expect(buttons.map((button) => button.text)).toEqual(['Stay', 'Leave']);

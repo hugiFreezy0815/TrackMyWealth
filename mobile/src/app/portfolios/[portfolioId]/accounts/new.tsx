@@ -7,10 +7,9 @@ import {
   type Href,
 } from 'expo-router';
 import { useIntl } from 'react-intl';
-import { Platform, View } from 'react-native';
+import { Platform } from 'react-native';
 
 import { ErrorBanner, LoadingSkeleton } from '@/components/shared';
-import { Spacing } from '@/constants/theme';
 import { AccountForm } from '@/features/add-flow/account-form';
 import { isNotFound } from '@/features/add-flow/model';
 import { usePortfolio } from '@/features/add-flow/use-create';
@@ -53,8 +52,8 @@ export default function AddAccountRoute() {
   }, [focused, gone, leaveRemovedPortfolio]);
 
   return (
-    <ModalFormScreen title={intl.formatMessage({ id: 'addAccount.title' })}>
-      <View style={{ width: '100%', maxWidth: 720, alignSelf: 'center', padding: Spacing.three }}>
+    <ModalFormScreen kind="add" fill title={intl.formatMessage({ id: 'addAccount.title' })}>
+      <>
         {portfolio.isPending ? <LoadingSkeleton count={4} /> : null}
         {portfolio.isError && !gone ? (
           <ErrorBanner error={portfolio.error} onRetry={() => void portfolio.refetch()} />
@@ -78,7 +77,7 @@ export default function AddAccountRoute() {
             }
           />
         ) : null}
-      </View>
+      </>
     </ModalFormScreen>
   );
 }
