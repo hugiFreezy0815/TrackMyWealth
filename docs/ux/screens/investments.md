@@ -47,12 +47,12 @@ Investments                                    [👁] [+]
 │ Total return  +CHF 9'812.30 · +11.9 %                │
 │ Cost basis missing for 2 positions                   │
 └──────────────────────────────────────────────────────┘
-Positions · 12                         [↕ Value ⌄]
-┌ [V] Vanguard FTSE All-World         CHF 31'204.10  ┐
-│     VWRL · 312.5 units · Swissquote  ↗ +CHF 4'120.30 │
-│                                       +15.2 %        │
+POSITIONS · 12                              Value ⌄     ← sort menu (dialog)
+┌ [V] Vanguard FTSE                   CHF 31'204.10  ┐
+│     All-World            ↗ +CHF 4'120.30 · +15.2 %   │
+│     312.5 units · IE00B3RBWM25                       │
 │ [i] iShares Core SPI                CHF 18'770.00    │
-│     CSSPI · 120 units · VIAC 3a      no cost basis   │
+│     120 units · CH0237935652          No cost basis  │
 │ [₿] Bitcoin ETP                     CHF  6'100.00    │
 │     … [Price from 31 Oct]           ↘ −CHF 410.00    │
 │                                       −6.3 %         │
@@ -73,15 +73,19 @@ Activity                                       See all   ← trades, dividends, 
 
 ### Web (W16)
 
-- Main column: scope chips, the value card with the chart, the check card, the positions
-  table: Security | Units | Cost basis | Value | Unrealised gain (amount, %). The Security cell
-  shows the name and, under it, "{symbol} · price {price}". With "All depots" it also names the
-  depot there, and a value status shows as a badge in the Value cell (PO 2026-11-22: no
-  separate Price, Depot or Status columns, so the table fits beside the 360 px rail). Column
-  headers sort. A row opens [S12](position-detail.md) in the right panel.
-- Right rail (360 px): Performance card (opens S13 in the rail), Allocation, Dividends &
-  interest.
-- Below 1024 px the phone order.
+- Header: title, refresh icon button, Import, the eye. Scope chips across the full width below.
+- Main column: the value card with the chart, the check card, the positions table: Security |
+  Units | Cost basis | Value | Unrealised gain (amount · %, one line, no arrow). The header row
+  is compact (small capitals, as high as its text). The Security cell shows the name and, under
+  it, "{ISIN} · price {price}". With "All depots" each depot's table sits under its own
+  "{DEPOT} · {n}" heading, and a value status shows as a badge in the Value cell (PO
+  2026-11-22: no separate Price, Depot or Status columns, so the table fits beside the 360 px
+  rail). Column headers sort. A row opens [S12](position-detail.md) in the right panel.
+- Right rail (360 px), starting level with the value card: Performance card (opens S13 in the
+  rail), Allocation, Dividends & interest. The rail needs a window of **1340 px**: the sidebar,
+  the padding and the rail leave the table about 630 px there, which the German headers need.
+  Narrower, Performance sits above the positions and S13 opens as the sheet.
+- From 600 px the positions are the table; narrower the phone rows.
 
 ## Requests
 
@@ -122,12 +126,12 @@ are tracked in #687 and #689 respectively.
 | # | Element | Source: `AccountPositionResponse` | Rule |
 |---|---|---|---|
 | 1 | Logo | security logo (G11-6) | initials of `displayName` until logos exist |
-| 2 | Name | `displayName` | one line, ellipsis; full name in the accessible label |
-| 3 | Sub line | ISIN short form or symbol, `quantity` "{n} units" / "{n} Anteile", depot name (All depots only) | units with up to 6 decimals as sent, no rounding beyond the format rules |
+| 2 | Name | `displayName` | up to two lines (M28), then ellipsis; full name in the accessible label. Value and gain stay on the right; with large text (less than 340 px of room at the font scale) they take their own line |
+| 3 | Sub line | `quantity` "{n} units" / "{n} Anteile", ISIN | units with up to 6 decimals as sent, no rounding beyond the format rules. The depot is named by the list heading ("SWISSQUOTE DEPOT · 4"), not in every row |
 | 4 | Value | `valueInAccountCurrency` (account currency); `value` + `priceCurrency` `[advanced]` | `valueStatus ≠ CURRENT` ⇒ badge; null ⇒ "–" |
 | 5 | Unrealised gain | `unrealisedGain`, `unrealisedGainPercent` | `PLChip`: arrow + sign + amount, percent one decimal (#440). Null with `costBasis = null` ⇒ text `position.noCostBasis` "No cost basis" (with a link to fix: S15 item). Shown in its own currency (#527): `unrealisedGainInAccountCurrency` when known, else `unrealisedGain` in `unrealisedGainCurrency`; with a cost basis but neither ⇒ "Cost basis currency unknown" when `costBasisCurrency` is null, else "Gain not available for a cost basis in {currency}" |
 | 6 | Estimated cost basis / cost basis from orders | `costBasisEstimated`, `costBasisSource` | `Estimated` badge next to 5; `costBasisSource = ORDERS` (US-15-15, #714) ⇒ tag `portfolio.position.fromOrders` "Cost basis from orders" instead, as on S2 (a cost basis from orders is never estimated) |
-| 7 | Sort | Value (server order, default), Name, Gain % | ordering only |
+| 7 | Sort | Value (server order, default), Name, Gain % | ordering only. Phone: "Value ⌄" right of the first list heading opens a dialog with six orders (highest/lowest first, A to Z / Z to A), as the transaction sort on S3 (#753) |
 
 Native shows 20 rows and then "Show all {n}". Web shows all rows at every width. The wide web
 table sorts by selectable column headers, with cost basis grouped by reported currency.
@@ -232,6 +236,31 @@ A full screen from the card (phone push, web main column).
 | G11-5 income per month and per security | S14 | #697 |
 | G11-6 security logo URL | row logos | later, low priority |
 | cost basis from statements / currency | fewer "No cost basis" rows | #589, #527 (open) |
+
+## Differences from Figma
+
+Sprint 9 alignment (#754). Hidden parts reappear with their stories; nothing shows before the API
+sends it.
+
+| Figma | App | Why |
+|---|---|---|
+| M28/W16 ticker ("VWRL") in the sub line and the Security cell | ISIN | `AccountPositionResponse` has no ticker or symbol |
+| M28/W16 security logos | Initials (`InstitutionLogo`), as on S2 | G11-6 |
+| M28 chips in one scrolling row, 32 px | 44 px chips that wrap | Touch targets (README rules), as on S1 and S3 |
+| M28 value card change chip, chart, period chips | Hidden | G11-1, #694 |
+| M28 "As of … · prices from the statement" | "As of …" | The response says when, not where the prices come from |
+| M28/W16 "Check your units" card, W16 "Data checks" button | Hidden | S15, #689 |
+| M28/W16 Allocation card | Hidden | G11-4, #696 |
+| M28 Dividends & interest card | Hidden | G11-5, #697 |
+| M28 no explanation on the value card | ⓘ beside the title opens the explanation | NFR-UX-003; a link would add a line Figma does not have |
+| W16 header without refresh | Refresh icon button beside Import | As the Overview (#745); the web has no pull to refresh |
+| W16 rail at every desktop width | Rail from a 1340 px window | Below that, the table would be cut beside it |
+| W16 rail lists every breakdown line | Performance card (total return and cost basis notes); the lines open in the rail | The lines have no source yet (G11-2, #695) |
+| "All depots" value card | Titled "Depot section subtotal" | It excludes Pillar 3a, see the table above |
+| M30 "Since 1 Jan 2024" | "As of …" only | The API sends no start date for the return |
+| M30 ⓘ on lines without a figure | ⓘ on every line, each opens its explanation | NFR-UX-003: every line explains itself |
+| M30 "Add cost basis" | Hidden | S15, #689 |
+| M28 no Activity block | Activity under the positions | This spec (Requests 5) |
 
 ## Acceptance checks for the UI story
 
