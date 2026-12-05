@@ -12,29 +12,77 @@ export const queryClient = new QueryClient({
   },
 });
 
+const CHECK_TIMEOUT_MS = 15_000;
+const RECHECK_ONLINE_MS = 60_000;
+const RECHECK_OFFLINE_MS = 5_000;
+
 /**
- * Online means: the member's own server answers, with any status. NetInfo would otherwise ask
- * Google (and Android its own check), so a network that blocks those showed the app as offline.
+ * Online means: the device has a network and the member's own server answers, with any status.
+ * NetInfo only says whether there is a network. Its internet check would ask Google, and on
+ * Android it reports the system's own validation with every network change (even with
+ * `useNativeReachability: false`), so a network that blocks those stayed "offline" (#751).
  */
 function watchServer(): () => void {
-  let stop: () => void = () => undefined;
-  const watch = () => {
-    // `configure` drops existing listeners, so a new server address subscribes again.
-    stop();
-    NetInfo.configure({
-      reachabilityUrl: `${getApiBaseUrl()}/actuator/health`,
-      reachabilityTest: async () => true,
-      useNativeReachability: false,
-    });
-    stop = NetInfo.addEventListener((state) =>
-      onlineManager.setOnline(Boolean(state.isConnected) && state.isInternetReachable !== false),
-    );
+  let connected: boolean | null = null;
+  let run = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let abort: AbortController | undefined;
+
+  const cancel = () => {
+    run += 1;
+    clearTimeout(timer);
+    abort?.abort();
   };
-  watch();
-  const unsubscribe = subscribeApiBaseUrl(watch);
+
+  const check = async () => {
+    cancel();
+    const current = run;
+    const controller = new AbortController();
+    abort = controller;
+    const timeout = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
+    let reachable: boolean;
+    try {
+      await fetch(`${getApiBaseUrl()}/actuator/health`, {
+        method: 'HEAD',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      reachable = true;
+    } catch {
+      reachable = false;
+    } finally {
+      clearTimeout(timeout);
+    }
+    // A newer check, a lost network or the end of the watch replaced this one.
+    if (current !== run) return;
+    onlineManager.setOnline(reachable);
+    timer = setTimeout(() => void check(), reachable ? RECHECK_ONLINE_MS : RECHECK_OFFLINE_MS);
+  };
+
+  // The system's and Google's checks never run; only "is there a network" is taken from NetInfo.
+  NetInfo.configure({ reachabilityShouldRun: () => false, useNativeReachability: false });
+  const stopNetInfo = NetInfo.addEventListener((state) => {
+    const now = state.isConnected !== false;
+    if (!now) {
+      connected = false;
+      cancel();
+      onlineManager.setOnline(false);
+      return;
+    }
+    // Capability updates repeat while connected; a new network, or none answering yet, checks again.
+    if (connected !== true || !onlineManager.isOnline()) {
+      if (connected === false) onlineManager.setOnline(true);
+      connected = true;
+      void check();
+    }
+  });
+  const unsubscribe = subscribeApiBaseUrl(() => {
+    if (connected !== false) void check();
+  });
   return () => {
     unsubscribe();
-    stop();
+    stopNetInfo();
+    cancel();
   };
 }
 

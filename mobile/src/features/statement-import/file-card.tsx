@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useAccounts, usePortfolios } from '@/api/queries/resources';
@@ -15,6 +16,7 @@ import {
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { AccountForm } from '@/features/add-flow/account-form';
 import { usePortfolio } from '@/features/add-flow/use-create';
+import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useTheme } from '@/hooks/use-theme';
 
 import { useFileDrop } from './file-drop';
@@ -447,12 +449,16 @@ function ProposalForm({
   flow,
   portfolioId,
   proposal,
+  onDraft,
 }: {
   flow: StatementImport;
   portfolioId: string;
   proposal: AccountProposal;
+  onDraft?: (draft: DraftState) => void;
 }) {
   const portfolio = usePortfolio(portfolioId);
+  // A closed form, or one for another portfolio, holds no entries any more.
+  useEffect(() => () => onDraft?.('clean'), [onDraft, portfolioId]);
   if (portfolio.isPending) return <LoadingSkeleton count={4} />;
   if (portfolio.isError) {
     return <ErrorBanner error={portfolio.error} onRetry={() => void portfolio.refetch()} />;
@@ -470,6 +476,7 @@ function ProposalForm({
       onFinished={() => flow.openPanel(null)}
       onCancel={() => flow.openPanel(null)}
       onPortfolioGone={() => void portfolio.refetch()}
+      onDraft={onDraft}
     />
   );
 }
@@ -483,11 +490,14 @@ export function CreateAccountPanel({
   portfolioId,
   onPortfolio,
   onAddPortfolio,
+  onDraft,
 }: {
   flow: StatementImport;
   portfolioId: string;
   onPortfolio: (id: string) => void;
   onAddPortfolio: () => void;
+  /** What closing the import now would lose of the new account's entries. */
+  onDraft?: (draft: DraftState) => void;
 }) {
   const t = useText();
   const theme = useTheme();
@@ -518,7 +528,9 @@ export function CreateAccountPanel({
           <LinkAction label={t('import.card.addPortfolio')} onPress={onAddPortfolio} />
         </View>
       ) : null}
-      {chosen ? <ProposalForm flow={flow} portfolioId={chosen} proposal={proposal} /> : null}
+      {chosen ? (
+        <ProposalForm flow={flow} portfolioId={chosen} proposal={proposal} onDraft={onDraft} />
+      ) : null}
     </SectionCard>
   );
 }
