@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useIntl, type IntlShape } from 'react-intl';
-import { Platform, Pressable, RefreshControl, Text, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, RefreshControl, Text, View, useWindowDimensions } from 'react-native';
 
 import {
   ActionButton,
   BottomSheet,
   ChipGroup,
   ErrorBanner,
+  Icon,
+  IconButton,
   LoadingSkeleton,
   OfflineBanner,
   RefreshingIndicator,
@@ -14,9 +16,9 @@ import {
   ValueStatusBadge,
   isValueKnown,
 } from '@/components/shared';
-import { TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { InfoText, msg } from '@/features/overview/overview-text';
-import { ShellScreen } from '@/features/shell/screen';
+import { DETAIL_PANEL_WIDTH, ShellScreen } from '@/features/shell/screen';
 import { GlobalImportAction } from '@/features/statement-import/import-action';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
@@ -30,12 +32,13 @@ import {
 } from '@/features/portfolio-view/model';
 
 import { InvestmentActivity } from './activity';
-import { CHIP_SORT_KEYS, DEFAULT_POSITION_SORT, visiblePositionSort, type Depot } from './model';
+import { DEFAULT_POSITION_SORT, visiblePositionSort, type Depot } from './model';
 import { PerformanceBreakdown, PerformanceCard } from './performance';
-import { DepotPositions } from './positions';
+import { DepotPositions, SortControl } from './positions';
 import { useInvestments } from './use-investments';
 
 const ALL_DEPOTS = 'all-depots';
+const RAIL_MIN_WINDOW_WIDTH = 1340;
 
 export function InvestmentsScreen({
   accountId,
@@ -58,7 +61,9 @@ export function InvestmentsScreen({
   const theme = useTheme();
   const online = useOnline();
   const { width } = useWindowDimensions();
-  const desktop = Platform.OS === 'web' && width >= 1024;
+  // W16's right column only where the positions table still fits beside it (sidebar, padding,
+  // the 384 px column): narrower, Performance stays above the positions as on a tablet.
+  const desktop = Platform.OS === 'web' && width >= RAIL_MIN_WINDOW_WIDTH;
   const webTable = Platform.OS === 'web' && width >= POSITION_TABLE_MIN_WIDTH;
   const [chosenSort, setSort] = useState<PositionSort>(DEFAULT_POSITION_SORT);
   const sort = visiblePositionSort(chosenSort, webTable);
@@ -96,10 +101,9 @@ export function InvestmentsScreen({
     .filter((at) => at > 0);
   const lastUpdated = loadedAt.length > 0 ? Math.min(...loadedAt) : 0;
   const { value, performance } = data.figures;
-  const marketValueTitle = msg(
-    intl,
-    data.showAll ? 'investments.depotSubtotal' : 'investments.performance.marketValue',
-  );
+  const marketValueTitle = data.showAll
+    ? msg(intl, 'investments.depotSubtotal')
+    : msg(intl, 'investments.marketValueOf', { depot: data.depot?.account.name ?? '' });
   const performanceOpen = selectedId != null && selectedId === performanceAccount;
   const closePerformance = () => setPerformanceAccount(undefined);
   const performanceTitle = msg(intl, 'investments.performance.title', {
@@ -117,6 +121,21 @@ export function InvestmentsScreen({
         onOpen={() => setPerformanceAccount(selectedId)}
       />
     ) : null;
+  // W16: Performance in a right column that starts below the chips, beside the value card.
+  const rail = desktop ? (
+    breakdown ? (
+      <SectionCard title={performanceTitle}>
+        <ActionButton
+          variant="secondary"
+          label={msg(intl, 'ui.close')}
+          onPress={closePerformance}
+        />
+        {breakdown}
+      </SectionCard>
+    ) : (
+      performanceCard
+    )
+  ) : null;
   const noDepots = data.directoryComplete && data.depots.length === 0;
   // The subtotal leaves out Pillar 3a: say so only when such an account is in the list below.
   const listsPillar3a = data.depots.some(({ section }) => section === 'PILLAR_3A');
@@ -128,44 +147,26 @@ export function InvestmentsScreen({
   return (
     <ShellScreen
       title={msg(intl, 'nav.investments')}
-      actions={onImport ? <GlobalImportAction onImport={onImport} /> : undefined}
+      actions={
+        <>
+          {/* W16 has no refresh: the same icon button as the Overview's (#745). */}
+          {Platform.OS === 'web' ? (
+            <IconButton icon="refresh" label={msg(intl, 'investments.refresh')} onPress={refresh} />
+          ) : null}
+          {onImport ? <GlobalImportAction onImport={onImport} /> : null}
+        </>
+      }
       refreshControl={
         Platform.OS === 'web' ? undefined : (
           <RefreshControl refreshing={refreshing} onRefresh={refresh} />
         )
       }
-      aside={
-        desktop ? (
-          breakdown ? (
-            <SectionCard title={performanceTitle}>
-              <ActionButton
-                variant="secondary"
-                label={msg(intl, 'ui.close')}
-                onPress={closePerformance}
-              />
-              {breakdown}
-            </SectionCard>
-          ) : (
-            performanceCard
-          )
-        ) : undefined
-      }
+      wide={rail != null}
     >
       {!online ? (
         <OfflineBanner
           lastUpdated={lastUpdated ? new Date(lastUpdated).toISOString() : undefined}
         />
-      ) : null}
-      {Platform.OS === 'web' && online ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={refresh}
-          style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
-        >
-          <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
-            {msg(intl, 'investments.refresh')}
-          </Text>
-        </Pressable>
       ) : null}
       <RefreshingIndicator active={refreshing} />
       {data.directoryPending ? <LoadingSkeleton count={2} /> : null}
@@ -228,120 +229,131 @@ export function InvestmentsScreen({
           }}
         />
       ) : null}
-      {(data.showAll &&
-        data.depots.length > 0 &&
-        data.valueQueries.some(({ isPending }) => isPending)) ||
-      value?.pending ? (
-        <LoadingSkeleton count={2} />
-      ) : null}
-      {value && !value.pending && !noDepots ? (
-        <SectionCard overline title={marketValueTitle}>
-          <MainAmount
-            value={value.amount}
-            currency={value.currency}
-            valueKnown={value.known && isValueKnown(value.status)}
-          />
-          <ValueStatusBadge
-            status={value.status}
-            valueSourceDate={data.showAll ? undefined : value.asOf}
-          />
-          {value.asOf ? (
-            <InfoText>
-              {msg(intl, 'overview.explain.asOf', { date: formatDate(value.asOf, intl.locale) })}
-            </InfoText>
-          ) : null}
-          {value.statusUnavailable ? (
-            <InfoText>{msg(intl, 'investments.valueStatusUnavailable')}</InfoText>
-          ) : null}
-          {data.showAll ? (
-            <InfoText>
-              {msg(
-                intl,
-                listsPillar3a
-                  ? 'investments.depotSubtotalScopePillar3a'
-                  : 'investments.depotSubtotalScope',
-              )}
-            </InfoText>
-          ) : null}
-          {!value.complete ? <InfoText warning>{msg(intl, 'total.incomplete')}</InfoText> : null}
-          <Pressable
-            accessibilityRole="button"
-            aria-expanded={scope === explainedScope}
-            onPress={() => setExplainedScope(scope === explainedScope ? undefined : scope)}
-            style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
+      <WithRail rail={rail}>
+        {(data.showAll &&
+          data.depots.length > 0 &&
+          data.valueQueries.some(({ isPending }) => isPending)) ||
+        value?.pending ? (
+          <LoadingSkeleton count={2} />
+        ) : null}
+        {value && !value.pending && !noDepots ? (
+          <View
+            style={{
+              padding: Spacing.three,
+              gap: Spacing.compact,
+              borderWidth: 1,
+              borderColor: theme.borderDefault,
+              borderRadius: Radii.card,
+              backgroundColor: theme.bgSurface,
+            }}
           >
-            <Text style={{ color: theme.brandLink }}>
-              {msg(intl, 'investments.explain', {
-                label: marketValueTitle,
-              })}
-            </Text>
-          </Pressable>
-          {scope === explainedScope ? (
-            <InfoText>
-              {msg(
-                intl,
-                data.showAll
-                  ? 'investments.explanation.depotSubtotal'
-                  : 'investments.explanation.marketValue',
-                { currency: value.currency },
-              )}
-            </InfoText>
-          ) : null}
-        </SectionCard>
-      ) : null}
-      {data.showAll &&
-      !value &&
-      data.depots.length > 0 &&
-      !data.directoryPending &&
-      !data.directoryFailed &&
-      data.valueQueries.every(({ isSuccess }) => isSuccess) ? (
-        <InfoText>
-          {msg(
-            intl,
-            listsPillar3a
-              ? 'investments.depotSubtotalAbsentPillar3a'
-              : 'investments.depotSubtotalAbsent',
-          )}
-        </InfoText>
-      ) : null}
-      {!desktop ? performanceCard : null}
-      {!webTable && data.groups.some(({ query }) => query.data?.positions.length) ? (
-        <ChipGroup
-          label={msg(intl, 'investments.sort')}
-          options={CHIP_SORT_KEYS.map((value) => {
-            const label = msg(intl, 'investments.sort.' + value);
-            if (value !== sort.key) return { value, label };
-            // Tapping the selected chip again reverses the order, as the web table headers do.
-            return {
-              value,
-              label,
-              icon: sort.direction === 'ascending' ? 'chevron-up' : 'chevron-down',
-              accessibilityLabel: msg(intl, 'investments.sort.' + sort.direction, { label }),
-            };
-          })}
-          selected={[sort.key]}
-          onSelect={(next) => {
-            const option = CHIP_SORT_KEYS.find((value) => value === next);
-            if (option) selectSort(option);
-          }}
-        />
-      ) : null}
-      {data.groups.map((group) => (
-        <DepotPositions
-          key={group.account.accountId}
-          group={group}
-          showDepotName={data.showAll}
-          sort={sort}
-          onSort={selectSort}
-          onAccount={() => onAccount(group.account.accountId, 'positions')}
-        />
-      ))}
-      {selectedId && data.activity ? (
-        <InvestmentActivity
-          activity={data.activity}
-          onOpen={() => onAccount(selectedId, 'activity')}
-        />
-      ) : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+              <Text
+                accessibilityRole="header"
+                style={{
+                  ...TypeScale.overline,
+                  color: theme.textSecondary,
+                  textTransform: 'uppercase',
+                  flex: 1,
+                }}
+              >
+                {marketValueTitle}
+              </Text>
+              {/* M28 draws no explanation link: an ⓘ opens the same text (NFR-UX-003). */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={msg(intl, 'investments.explain', { label: marketValueTitle })}
+                aria-expanded={scope === explainedScope}
+                onPress={() => setExplainedScope(scope === explainedScope ? undefined : scope)}
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  alignItems: 'flex-end',
+                  justifyContent: 'center',
+                  margin: -Spacing.compact,
+                }}
+              >
+                <Icon name="info" size={16} color={theme.textSecondary} />
+              </Pressable>
+            </View>
+            <MainAmount
+              value={value.amount}
+              currency={value.currency}
+              valueKnown={value.known && isValueKnown(value.status)}
+            />
+            <ValueStatusBadge
+              status={value.status}
+              valueSourceDate={data.showAll ? undefined : value.asOf}
+            />
+            {value.asOf ? (
+              <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+                {msg(intl, 'overview.explain.asOf', { date: formatDate(value.asOf, intl.locale) })}
+              </Text>
+            ) : null}
+            {value.statusUnavailable ? (
+              <InfoText>{msg(intl, 'investments.valueStatusUnavailable')}</InfoText>
+            ) : null}
+            {data.showAll ? (
+              <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+                {msg(
+                  intl,
+                  listsPillar3a
+                    ? 'investments.depotSubtotalScopePillar3a'
+                    : 'investments.depotSubtotalScope',
+                )}
+              </Text>
+            ) : null}
+            {!value.complete ? <InfoText warning>{msg(intl, 'total.incomplete')}</InfoText> : null}
+            {scope === explainedScope ? (
+              <InfoText>
+                {msg(
+                  intl,
+                  data.showAll
+                    ? 'investments.explanation.depotSubtotal'
+                    : 'investments.explanation.marketValue',
+                  { currency: value.currency },
+                )}
+              </InfoText>
+            ) : null}
+          </View>
+        ) : null}
+        {data.showAll &&
+        !value &&
+        data.depots.length > 0 &&
+        !data.directoryPending &&
+        !data.directoryFailed &&
+        data.valueQueries.every(({ isSuccess }) => isSuccess) ? (
+          <InfoText>
+            {msg(
+              intl,
+              listsPillar3a
+                ? 'investments.depotSubtotalAbsentPillar3a'
+                : 'investments.depotSubtotalAbsent',
+            )}
+          </InfoText>
+        ) : null}
+        {!desktop ? performanceCard : null}
+        {data.groups.map((group, index) => (
+          <DepotPositions
+            key={group.account.accountId}
+            group={group}
+            showDepotName={data.showAll}
+            sort={sort}
+            onSort={selectSort}
+            // The web table sorts by its headers; the list has the M28 menu, once for all depots.
+            sortControl={
+              !webTable && index === 0 ? <SortControl sort={sort} onSort={setSort} /> : undefined
+            }
+            onAccount={() => onAccount(group.account.accountId, 'positions')}
+          />
+        ))}
+        {selectedId && data.activity ? (
+          <InvestmentActivity
+            activity={data.activity}
+            onOpen={() => onAccount(selectedId, 'activity')}
+          />
+        ) : null}
+      </WithRail>
       {!desktop && breakdown ? (
         <BottomSheet
           title={performanceTitle}
@@ -354,6 +366,23 @@ export function InvestmentsScreen({
         </BottomSheet>
       ) : null}
     </ShellScreen>
+  );
+}
+
+/** W16: the content and, when there is one, the right column beside it. */
+function WithRail({ rail, children }: { rail: ReactNode; children: ReactNode }) {
+  if (rail == null) return <>{children}</>;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 24 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 20 }}>{children}</View>
+      <View
+        role="complementary"
+        testID="investments-rail"
+        style={{ width: DETAIL_PANEL_WIDTH, flexShrink: 0, gap: 20 }}
+      >
+        {rail}
+      </View>
+    </View>
   );
 }
 

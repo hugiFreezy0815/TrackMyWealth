@@ -185,7 +185,7 @@ it('shows the Investments cost-basis column and uses the snapshot date for a sta
     />,
   );
   expect(host('th').map(textOf)).toEqual([
-    'Position',
+    'Security',
     'Units',
     'Cost basis',
     'Value',
@@ -218,7 +218,7 @@ it('makes each Investments column sortable and announces the active sort directi
     undefined,
   ]);
   expect(host('button').map((button) => textOf(button).trim())).toEqual([
-    'Position',
+    'Security',
     'Units',
     'Cost basis',
     'Value',
@@ -319,5 +319,46 @@ describe('the depot page table (W03)', () => {
     jest.mocked(useAmountsHidden).mockReturnValue(true);
     await renderDepot();
     expect(screen.getAllByText('••••').map(colorOf)).not.toContain(shown);
+  });
+});
+
+describe('the Investments gain (#754)', () => {
+  const props = {
+    positions: [positions[0]],
+    currency: 'EUR',
+    accountName: 'DKB Depot',
+    investments: { asOf: '2026-11-21', showDepotName: true },
+  };
+  afterEach(() => {
+    mockWindow.width = 1280;
+    mockWindow.fontScale = 1;
+  });
+
+  it('draws the W16 table gain without the arrow', async () => {
+    await renderWithIntl(<PositionView {...props} />);
+    expect(textOf(host('td')[4])).toContain('+11.2%');
+    expect(screen.queryByTestId('icon-arrow-up-right', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('draws the M28 row gain with the arrow and leaves the depot to the list heading', async () => {
+    mockWindow.width = 390;
+    await renderWithIntl(<PositionView {...props} />);
+    expect(screen.getByTestId('icon-arrow-up-right', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText('iShares Core MSCI World').props.numberOfLines).toBe(2);
+    expect(screen.queryByText('DKB Depot')).toBeNull();
+  });
+
+  it('puts the figures on their own line with large text, so the ISIN never breaks mid-word', async () => {
+    mockWindow.width = 390;
+    await renderWithIntl(<PositionView {...props} />);
+    expect(StyleSheet.flatten(screen.getByTestId('position-figures').props.style).width).toBe(
+      undefined,
+    );
+    mockWindow.fontScale = 2;
+    screen.unmount();
+    await renderWithIntl(<PositionView {...props} />);
+    expect(StyleSheet.flatten(screen.getByTestId('position-figures').props.style).width).toBe(
+      '100%',
+    );
   });
 });

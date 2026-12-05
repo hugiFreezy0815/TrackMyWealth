@@ -11,7 +11,7 @@ import {
   figureTexts,
 } from '@/components/shared';
 import { isValueKnown, valueStatusTexts } from '@/components/shared/value-status';
-import { Spacing, TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { msg } from '@/features/overview/overview-text';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { useTheme } from '@/hooks/use-theme';
@@ -109,6 +109,68 @@ export function NoGainNote({
   );
 }
 
+/**
+ * M28: "↗ +CHF 4'120.30 · +15.2 %", both in the gain's colour (W16: no arrow). The arrow repeats
+ * the sign, so it is left out while amounts are hidden.
+ */
+export function GainLine({
+  position,
+  currency,
+  style = TypeScale.caption,
+  table = false,
+}: {
+  position: Position;
+  currency: string;
+  style?: typeof TypeScale.caption | typeof TypeScale.bodyMedium;
+  /** W16's gain column: one line, without the arrow. */
+  table?: boolean;
+}) {
+  const theme = useTheme();
+  const hidden = useAmountsHidden();
+  const gain = shownGain(position, currency);
+  if (!gain) return null;
+  const negative = gain.amount.startsWith('-');
+  const zero = /^[-+]?0*(\.0*)?$/.test(gain.amount);
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: table ? 'nowrap' : 'wrap',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        columnGap: Spacing.one,
+      }}
+    >
+      {!table && !hidden && !zero ? (
+        <Icon
+          name={negative ? 'arrow-down-right' : 'arrow-up-right'}
+          size={12}
+          color={negative ? theme.statusLoss : theme.statusGain}
+        />
+      ) : null}
+      <Amount
+        value={gain.amount}
+        currency={gain.currency}
+        signRole="change"
+        tone="gainLoss"
+        style={style}
+      />
+      {gain.percent != null ? (
+        <>
+          <Text style={{ ...style, color: theme.textSecondary }}>{'·'}</Text>
+          <Figure
+            value={gain.percent}
+            kind="percent"
+            signRole="change"
+            tone="gainLoss"
+            style={style}
+          />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
 /** The note on where the cost basis comes from (costBasisNoteId); nothing for none. */
 export function CostBasisNote({ position }: { position: Position }) {
   const intl = useIntl();
@@ -198,7 +260,12 @@ function PositionRow({
   const depotName = investments?.showDepotName ? accountName : undefined;
   const summary = onOpen != null;
   // The whole name, then the figures on their own line, instead of a cut-off name.
-  const stacked = useRowLayout().stacked && summary;
+  const rowLayout = useRowLayout();
+  // With large text, Investments rows stack too: else a short value leaves the name 120 px and
+  // the ISIN breaks mid-word (#754, Android 200 %).
+  const stacked = rowLayout.stacked && (summary || investments != null);
+  // M28: the name takes up to two lines beside the figures; only large text stacks them.
+  const sideBySide = investments != null && !rowLayout.stacked;
   const label = usePositionLabel(
     position,
     currency,
@@ -211,23 +278,27 @@ function PositionRow({
   const rowStyle = {
     minHeight: 44,
     borderColor: theme.borderDefault,
-    // M05: lines between the rows only.
-    borderTopWidth: summary && !first ? 1 : 0,
-    borderBottomWidth: summary ? 0 : 1,
-    paddingVertical: Spacing.two,
+    // M05, M28: lines between the rows only.
+    borderTopWidth: (summary || investments) && !first ? 1 : 0,
+    borderBottomWidth: summary || investments ? 0 : 1,
+    paddingVertical: investments ? Spacing.compact : Spacing.two,
+    paddingHorizontal: investments ? Spacing.three : 0,
     gap: Spacing.one,
   };
   const content = (
     <>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
+      <View
+        style={{ flexDirection: 'row', flexWrap: sideBySide ? 'nowrap' : 'wrap', gap: Spacing.two }}
+      >
         {investments || summary ? (
           <View aria-hidden importantForAccessibility="no-hide-descendants">
             <InstitutionLogo name={position.displayName} size={summary ? 40 : undefined} />
           </View>
         ) : null}
-        <View style={{ flex: 1, minWidth: 120, gap: Spacing.one }}>
+        <View style={{ flex: 1, minWidth: sideBySide ? 0 : 120, gap: Spacing.one }}>
           <Text
-            numberOfLines={investments || (summary && !stacked) ? 1 : undefined}
+            // M28: up to two lines on Investments, the whole name in the row's label.
+            numberOfLines={investments ? 2 : summary && !stacked ? 1 : undefined}
             style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}
           >
             {position.displayName}
@@ -242,7 +313,8 @@ function PositionRow({
               },
             )}
           </Text>
-          {depotName ? (
+          {/* Investments names the depot above its list (M28), not in every row. */}
+          {depotName && !investments ? (
             <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{depotName}</Text>
           ) : null}
           {!investments && !summary && position.price != null && position.priceCurrency ? (
@@ -266,11 +338,13 @@ function PositionRow({
           ) : null}
         </View>
         <View
+          testID="position-figures"
           style={{
             alignItems: 'flex-end',
             gap: Spacing.one,
+            flexShrink: sideBySide ? 0 : undefined,
             // Stays on the right when it needs its own line.
-            marginStart: summary ? 'auto' : undefined,
+            marginStart: summary || investments ? 'auto' : undefined,
             width: stacked ? '100%' : undefined,
           }}
         >
@@ -278,8 +352,18 @@ function PositionRow({
             value={position.valueInAccountCurrency}
             currency={currency}
             valueKnown={isValueKnown(position.valueStatus)}
+            style={investments ? TypeScale.numberMedium : undefined}
           />
-          {gain != null ? (
+          {investments ? (
+            <>
+              <GainLine position={position} currency={currency} />
+              {gain?.percent == null && showsGainPercent(position, currency, true) ? (
+                <Figure value={null} kind="percent" style={TypeScale.caption} />
+              ) : null}
+              <NoGainNote position={position} currency={currency} investments />
+            </>
+          ) : null}
+          {!investments && gain != null ? (
             <Amount
               value={gain.amount}
               currency={gain.currency}
@@ -287,7 +371,7 @@ function PositionRow({
               style={TypeScale.caption}
             />
           ) : null}
-          {showsGainPercent(position, currency, Boolean(investments)) && (
+          {!investments && (
             <Figure
               value={gain?.percent ?? null}
               kind="percent"
@@ -306,7 +390,7 @@ function PositionRow({
           valueSourceDate={investments?.asOf}
           interactive={false}
         />
-        <NoGainNote position={position} currency={currency} investments={Boolean(investments)} />
+        {!investments ? <NoGainNote position={position} currency={currency} /> : null}
         <CostBasisNote position={position} />
       </View>
     </>
@@ -337,8 +421,22 @@ export function PositionList({
   investments,
   accountName,
 }: PositionViewProps) {
+  const theme = useTheme();
   return (
-    <View style={{ gap: Spacing.one }}>
+    <View
+      style={
+        investments
+          ? {
+              // M28: the rows in one card.
+              borderWidth: 1,
+              borderColor: theme.borderDefault,
+              borderRadius: Radii.card,
+              backgroundColor: theme.bgSurface,
+              overflow: 'hidden',
+            }
+          : { gap: Spacing.one }
+      }
+    >
       {positions.map((position, index) => (
         <PositionRow
           key={position.securityId}
