@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ActionButton, ErrorBanner, localDateToIso } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
-import { useFormDialog } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormDialog } from '@/features/shell/modal-form-screen';
 import { showToast } from '@/features/shell/toast';
 import type { DraftState } from '@/features/shell/use-draft-guard';
+import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -171,7 +172,7 @@ export function AccountForm({
 
   const step = phase === 'starting' ? 2 : 1;
   return (
-    <Frame embedded={embedded} dialog={dialog}>
+    <Frame embedded={embedded} dialog={dialog} saving={inFlight}>
       {/* From a statement (#702) there is no step 2: the statement brings the history. */}
       {onCreated ? null : (
         <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
@@ -215,7 +216,12 @@ export function AccountForm({
               {msg('addFlow.offline')}
             </Text>
           ) : null}
-          <FormButtons dialog={dialog} cancelLabel={msg('addFlow.cancel')} onCancel={onCancel}>
+          <FormButtons
+            dialog={dialog}
+            cancelLabel={msg('addFlow.cancel')}
+            onCancel={onCancel}
+            cancelDisabled={inFlight}
+          >
             <ActionButton
               label={msg('addAccount.create')}
               disabled={!canCreate}
@@ -223,10 +229,14 @@ export function AccountForm({
             />
           </FormButtons>
           {embedded ? (
+            // Closing the panel mid-POST would release the import's guard while the account is
+            // still created, so Cancel waits for the save like the header ×.
             <Pressable
               accessibilityRole="button"
+              aria-disabled={inFlight}
+              disabled={inFlight}
               onPress={onCancel}
-              style={{ minHeight: 44, justifyContent: 'center' }}
+              style={{ minHeight: 44, justifyContent: 'center', opacity: inFlight ? 0.5 : 1 }}
             >
               <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
                 {msg('addFlow.cancel')}
@@ -295,23 +305,56 @@ export function AccountForm({
 function Frame({
   embedded,
   dialog,
+  saving,
   children,
 }: {
   embedded: boolean;
   dialog: boolean;
+  saving: boolean;
   children: ReactNode;
 }) {
   if (embedded) return <View style={{ gap: Spacing.three }}>{children}</View>;
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      // The focused field and the main button stay above the keyboard (#755).
-      automaticallyAdjustKeyboardInsets
-      style={dialog ? { flexShrink: 1 } : { flex: 1 }}
-      contentContainerStyle={{ gap: Spacing.three, paddingBottom: Spacing.four }}
-    >
+    <ScreenFrame dialog={dialog} saving={saving}>
       {children}
-    </ScrollView>
+    </ScreenFrame>
+  );
+}
+
+/** The form as its own screen (S6): it owns the header × and the keyboard space. */
+function ScreenFrame({
+  dialog,
+  saving,
+  children,
+}: {
+  dialog: boolean;
+  saving: boolean;
+  children: ReactNode;
+}) {
+  // Closing mid-POST would leave while the account is still created: × waits for the save.
+  useFormClose(null, saving);
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const keyboardOverlap = useKeyboardOverlap(frame);
+  return (
+    // iOS: the scroll view moves the focused field above the keyboard itself. Android draws
+    // edge-to-edge, so the window no longer shrinks: the frame leaves the keyboard's space (#755).
+    <View
+      ref={frame}
+      style={[
+        dialog ? { flexShrink: 1 } : { flex: 1 },
+        { minHeight: 0, paddingBottom: Platform.OS === 'android' ? keyboardOverlap : 0 },
+      ]}
+    >
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        // The focused field and the main button stay above the keyboard (#755).
+        automaticallyAdjustKeyboardInsets
+        style={dialog ? { flexShrink: 1 } : { flex: 1 }}
+        contentContainerStyle={{ gap: Spacing.three, paddingBottom: Spacing.four }}
+      >
+        {children}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -323,17 +366,25 @@ export function FormButtons({
   dialog,
   cancelLabel,
   onCancel,
+  cancelDisabled = false,
   children,
 }: {
   dialog: boolean;
   cancelLabel: string;
   onCancel: () => void;
+  /** While a save runs, Cancel waits like the header ×. */
+  cancelDisabled?: boolean;
   children: ReactNode;
 }) {
   if (!dialog) return <>{children}</>;
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.two }}>
-      <ActionButton variant="secondary" label={cancelLabel} onPress={onCancel} />
+      <ActionButton
+        variant="secondary"
+        label={cancelLabel}
+        onPress={onCancel}
+        disabled={cancelDisabled}
+      />
       {children}
     </View>
   );

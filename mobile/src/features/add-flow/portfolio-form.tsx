@@ -16,7 +16,8 @@ import {
   Icon,
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
-import { useFormDialog } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormDialog } from '@/features/shell/modal-form-screen';
+import { layoutFor } from '@/features/shell/navigation';
 import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useOnline } from '@/hooks/use-online';
@@ -60,7 +61,10 @@ export function PortfolioForm({
   const theme = useTheme();
   const online = useOnline();
   const dialog = useFormDialog();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  // The W11 cards and the one-row fields need the desktop width; a narrowed window or 200 % zoom
+  // keeps the dialog but stacks its content like the phone (#755).
+  const wide = dialog && layoutFor(width) === 'desktop';
   const msg = (id: string, values?: Record<string, string | number>) =>
     intl.formatMessage({ id }, values);
   const [search, setSearch] = useState('');
@@ -92,6 +96,8 @@ export function PortfolioForm({
 
   const draftState = create.isPending ? 'saving' : own || selected ? 'unsaved' : 'clean';
   useEffect(() => onDraft?.(draftState), [draftState, onDraft]);
+  // Closing mid-POST would still open Add account once the portfolio exists: × waits for it.
+  useFormClose(null, create.isPending);
 
   const list = useInstitutionCatalogue(debounced, countryFilter);
   const rows = list.data?.pages.flatMap((page) => page.content) ?? [];
@@ -166,7 +172,7 @@ export function PortfolioForm({
       accessibilityLabel={msg('addPortfolio.institution.label')}
       style={{ gap: Spacing.three }}
     >
-      {dialog ? (
+      {wide ? (
         // W11: one grid of cards, in the server's order grouped by country.
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
           {countries.flatMap((code) =>
@@ -423,18 +429,29 @@ export function PortfolioForm({
           }}
         >
           {picked ? (
-            <View style={{ flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' }}>
-              <View style={{ flex: 1, minWidth: 0, gap: Spacing.three }}>
+            <View
+              style={
+                wide
+                  ? { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' }
+                  : { gap: Spacing.three }
+              }
+            >
+              <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: Spacing.three }}>
                 {nameField}
                 {ownFields}
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>{currencyField}</View>
-              <View style={{ maxWidth: 160, paddingTop: Spacing.one }}>{newTab}</View>
+              <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>{currencyField}</View>
+              <View style={wide ? { maxWidth: 160, paddingTop: Spacing.one } : null}>{newTab}</View>
             </View>
           ) : null}
           {status}
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.two }}>
-            <ActionButton variant="secondary" label={msg('addFlow.cancel')} onPress={onCancel} />
+            <ActionButton
+              variant="secondary"
+              label={msg('addFlow.cancel')}
+              onPress={onCancel}
+              disabled={create.isPending}
+            />
             <ActionButton
               label={msg('addPortfolio.create')}
               onPress={() => void submit()}

@@ -18,11 +18,18 @@ import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 import { showToast } from '@/features/shell/toast';
 import { useDraftGuard } from '@/features/shell/use-draft-guard';
 
-/** S6 Add account. Native closes on the screen that opened it, web on the overview. */
+/**
+ * S6 Add account. Native closes on the screen that opened it; the web, which keeps no stack, on
+ * Investments when opened there and on the portfolio otherwise.
+ */
 export default function AddAccountRoute() {
   const intl = useIntl();
   const router = useRouter();
-  const { portfolioId } = useLocalSearchParams<{ portfolioId: string }>();
+  const { portfolioId, from } = useLocalSearchParams<{ portfolioId: string; from?: string }>();
+  const leaveTo: Href =
+    from === 'investments'
+      ? '/investments'
+      : { pathname: '/overview/[portfolioId]', params: { portfolioId: portfolioId ?? '' } };
   const portfolio = usePortfolio(portfolioId ?? '');
   const gone = portfolio.isError && isNotFound(portfolio.error);
 
@@ -52,7 +59,12 @@ export default function AddAccountRoute() {
   }, [focused, gone, leaveRemovedPortfolio]);
 
   return (
-    <ModalFormScreen kind="add" fill title={intl.formatMessage({ id: 'addAccount.title' })}>
+    <ModalFormScreen
+      kind="add"
+      fill
+      title={intl.formatMessage({ id: 'addAccount.title' })}
+      leaveTo={leaveTo}
+    >
       <>
         {portfolio.isPending ? <LoadingSkeleton count={4} /> : null}
         {portfolio.isError && !gone ? (
@@ -62,8 +74,8 @@ export default function AddAccountRoute() {
           <AccountForm
             portfolio={portfolio.data}
             onDraft={onDraft}
-            onCancel={() => leaveScreen(router)}
-            onFinished={() => leave(() => leaveScreen(router))}
+            onCancel={() => leaveScreen(router, leaveTo)}
+            onFinished={() => leave(() => leaveScreen(router, leaveTo))}
             onPortfolioGone={leaveRemovedPortfolio}
             onImport={(accountId) =>
               leave(() =>

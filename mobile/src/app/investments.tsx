@@ -33,8 +33,11 @@ export default function InvestmentsRoute() {
       onAddDepot={(portfolioId) =>
         router.push(
           portfolioId
-            ? { pathname: '/portfolios/[portfolioId]/accounts/new', params: { portfolioId } }
-            : '/portfolios/new',
+            ? {
+                pathname: '/portfolios/[portfolioId]/accounts/new',
+                params: { portfolioId, from: 'investments' },
+              }
+            : { pathname: '/portfolios/new', params: { from: 'investments' } },
         )
       }
       onImport={() => router.push('/imports/new' as Href)}

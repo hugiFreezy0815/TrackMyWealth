@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { useWindowDimensions } from 'react-native';
 
-import { useFormDialog } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormDialog } from '@/features/shell/modal-form-screen';
 import { useOnline } from '@/hooks/use-online';
 import type { AppLocale } from '@/i18n';
 import { renderWithIntl } from '@/i18n/test-utils';
@@ -21,7 +22,16 @@ jest.mock('./use-create', () => ({
   useInstitutionCatalogue: jest.fn(),
 }));
 jest.mock('@/hooks/use-online', () => ({ useOnline: jest.fn(() => true) }));
-jest.mock('@/features/shell/modal-form-screen', () => ({ useFormDialog: jest.fn(() => false) }));
+jest.mock('@/features/shell/modal-form-screen', () => ({
+  useFormDialog: jest.fn(() => false),
+  useFormClose: jest.fn(),
+}));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+const windowWidth = (width: number) =>
+  jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 800, scale: 2, fontScale: 1 });
 
 const postFinance: Institution = {
   id: 'pf-id',
@@ -85,6 +95,7 @@ beforeEach(() => {
   };
   jest.mocked(useOnline).mockReturnValue(true);
   jest.mocked(useFormDialog).mockReturnValue(false);
+  windowWidth(390);
   jest.mocked(useCreatePortfolio).mockImplementation(() => create as never);
   jest.mocked(useInstitutionCatalogue).mockReturnValue(catalogue([dkb, postFinance]));
 });
@@ -277,13 +288,38 @@ describe('Add portfolio S5 (#491)', () => {
 
   it('names the country on the W11 cards, not its ISO code (#755)', async () => {
     jest.mocked(useFormDialog).mockReturnValue(true);
+    windowWidth(1300);
     await form('de');
+    // Cards, not the phone list with a heading per country.
+    expect(screen.queryByRole('header', { name: 'Schweiz' })).toBeNull();
     expect(screen.getAllByText('Schweiz').length).toBeGreaterThan(0);
     expect(screen.queryByText('CH')).toBeNull();
   });
 
+  it('stacks the dialog like the phone once the window narrows (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    windowWidth(700);
+    await form();
+    expect(screen.getByRole('header', { name: 'Switzerland' })).toBeTruthy();
+    expect(screen.getByText('Bank · CSV · PDF')).toBeTruthy();
+    // Still the dialog's own footer, not the phone bar.
+    expect(screen.getByRole('button', { name: 'Create portfolio' })).toBeTruthy();
+  });
+
+  it('keeps Cancel and × waiting while the portfolio is created (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    windowWidth(1300);
+    create.isPending = true;
+    const { onCancel } = await form();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(useFormClose).toHaveBeenLastCalledWith(null, true);
+  });
+
   it('shows the W11 dialog footer with Cancel and Create portfolio on the desktop web (#755)', async () => {
     jest.mocked(useFormDialog).mockReturnValue(true);
+    windowWidth(1300);
     const { onCancel, onCreated } = await form();
     expect(screen.queryByTestId('portfolio-bottom-bar')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();

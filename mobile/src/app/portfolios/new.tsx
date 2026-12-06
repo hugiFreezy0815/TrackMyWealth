@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
 
 import { useWorkspace } from '@/api/queries/resources';
@@ -13,8 +13,16 @@ export default function AddPortfolioRoute() {
   const intl = useIntl();
   const workspace = useWorkspace();
   const { onDraft, leave } = useDraftGuard();
+  // The web keeps no stack: back to Investments when opened there, else the overview.
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const leaveTo: Href = from === 'investments' ? '/investments' : '/overview';
   return (
-    <ModalFormScreen kind="add" fill title={intl.formatMessage({ id: 'addPortfolio.title' })}>
+    <ModalFormScreen
+      kind="add"
+      fill
+      title={intl.formatMessage({ id: 'addPortfolio.title' })}
+      leaveTo={leaveTo}
+    >
       <>
         {workspace.isPending ? <LoadingSkeleton count={4} /> : null}
         {workspace.isError ? (
@@ -24,12 +32,12 @@ export default function AddPortfolioRoute() {
           <PortfolioForm
             workspaceCurrency={workspace.data.currency}
             onDraft={onDraft}
-            onCancel={() => leaveScreen(router)}
+            onCancel={() => leaveScreen(router, leaveTo)}
             onCreated={(portfolio) =>
               leave(() =>
                 router.replace({
                   pathname: '/portfolios/[portfolioId]/accounts/new',
-                  params: { portfolioId: portfolio.id },
+                  params: { portfolioId: portfolio.id, ...(from ? { from } : {}) },
                 } as Href),
               )
             }

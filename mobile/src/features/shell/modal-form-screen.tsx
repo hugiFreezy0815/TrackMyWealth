@@ -1,4 +1,4 @@
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, useRouter, type Href } from 'expo-router';
 import {
   createContext,
   useContext,
@@ -15,6 +15,7 @@ import { useIntl } from 'react-intl';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { IconButton, moveAccessibilityFocus } from '@/components/shared';
+import { EscapeDepth } from '@/components/shared/escape-depth';
 import { useEscapeKey } from '@/components/shared/escape-key';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -70,6 +71,8 @@ type Props = {
   kind?: 'add' | 'import';
   /** The content scrolls itself and may keep a bar at the bottom (M14), so it gets the height. */
   fill?: boolean;
+  /** Where × and ‹ lead on the web (native goes back): the page that opened the form. */
+  leaveTo?: Href;
 };
 
 /**
@@ -92,6 +95,7 @@ function Frame({
   children,
   kind = 'add',
   fill = false,
+  leaveTo,
   handler,
   closeDisabled,
 }: Props & { handler: MutableRefObject<CloseHandler>; closeDisabled: boolean }) {
@@ -106,7 +110,7 @@ function Frame({
   const [asDialog] = useState(
     () => Platform.OS === 'web' && layoutFor(width) === 'desktop' && kind === 'add',
   );
-  const close = () => (handler.current ?? (() => leaveScreen(router)))();
+  const close = () => (handler.current ?? (() => leaveScreen(router, leaveTo)))();
   const closeButton = {
     label: intl.formatMessage({ id: 'ui.close' }),
     onPress: close,
@@ -220,14 +224,18 @@ function FormDialog({
   const intl = useIntl();
   const theme = useTheme();
   const heading = useRef<ComponentRef<typeof View>>(null);
-  useEscapeKey(true, onClose);
+  // Escape and the browser's close request obey a greyed-out × too, as the shared Dialog does.
+  const requestClose = () => {
+    if (!closeDisabled) onClose();
+  };
+  const escapeDepth = useEscapeKey(true, requestClose);
   return (
     <Modal
       transparent
       visible
       animationType="none"
       accessibilityLabel={title}
-      onRequestClose={onClose}
+      onRequestClose={requestClose}
       onShow={() => moveAccessibilityFocus(heading.current)}
     >
       <View
@@ -281,7 +289,9 @@ function FormDialog({
             />
           </View>
           <View style={{ flexShrink: 1, minHeight: 0, paddingHorizontal: Spacing.four }}>
-            <FormDialogContext.Provider value>{children}</FormDialogContext.Provider>
+            <EscapeDepth.Provider value={escapeDepth}>
+              <FormDialogContext.Provider value>{children}</FormDialogContext.Provider>
+            </EscapeDepth.Provider>
           </View>
         </View>
       </View>

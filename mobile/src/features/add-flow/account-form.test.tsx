@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { showToast } from '@/features/shell/toast';
 import { useOnline } from '@/hooks/use-online';
-import { useFormDialog } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormDialog } from '@/features/shell/modal-form-screen';
 import type { AppLocale } from '@/i18n';
 import { renderWithIntl } from '@/i18n/test-utils';
 
@@ -35,7 +35,10 @@ jest.mock('./use-create', () => ({
 }));
 jest.mock('@/hooks/use-online', () => ({ useOnline: jest.fn(() => true) }));
 jest.mock('@/features/shell/toast', () => ({ showToast: jest.fn() }));
-jest.mock('@/features/shell/modal-form-screen', () => ({ useFormDialog: jest.fn(() => false) }));
+jest.mock('@/features/shell/modal-form-screen', () => ({
+  useFormDialog: jest.fn(() => false),
+  useFormClose: jest.fn(),
+}));
 
 type MutationMock = {
   mutateAsync: jest.Mock;
@@ -211,6 +214,35 @@ describe('Add account S6 (#491): step 1', () => {
       'en',
     );
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+  });
+
+  it('keeps Cancel and × waiting while the account is created (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    create.isPending = true;
+    const props = await mount();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(props.onCancel).not.toHaveBeenCalled();
+    expect(useFormClose).toHaveBeenLastCalledWith(null, true);
+  });
+
+  it('keeps its Cancel link waiting inside the import panel and leaves × to the import (#755)', async () => {
+    create.isPending = true;
+    const onCancel = jest.fn();
+    await renderWithIntl(
+      <AccountForm
+        embedded
+        portfolio={portfolio}
+        onFinished={jest.fn()}
+        onCancel={onCancel}
+        onPortfolioGone={jest.fn()}
+        onCreated={jest.fn()}
+      />,
+      'en',
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(useFormClose).not.toHaveBeenCalled();
   });
 
   it('keeps its own Cancel inside the import panel, which has no header × (#755)', async () => {

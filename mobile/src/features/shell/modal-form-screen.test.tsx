@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { useEffect, useState } from 'react';
 import { Platform, Text, TextInput, useWindowDimensions } from 'react-native';
 
@@ -9,10 +9,20 @@ import { ModalFormScreen, useFormClose, useFormDialog } from './modal-form-scree
 jest.mock('@/global.css', () => ({}));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: jest.fn(), replace: jest.fn(), canGoBack: () => false }),
+  useRouter: () => ({ back: jest.fn(), replace: mockReplace, canGoBack: () => true }),
   useIsFocused: () => true,
 }));
+// The web Escape listener, on a target of its own (the test has no document).
+const mockKeys = new EventTarget();
+jest.mock('@/components/shared/escape-key', () => {
+  const web = jest.requireActual('@/components/shared/escape-key.web');
+  return {
+    useEscapeKey: (active: boolean, onEscape: () => void) =>
+      web.useEscapeKey(active, onEscape, mockKeys),
+  };
+});
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: jest.fn(),
@@ -52,6 +62,7 @@ const close = () => screen.getByRole('button', { name: 'Close' });
 
 beforeEach(() => {
   mounts = 0;
+  mockReplace.mockClear();
   jest.replaceProperty(Platform, 'OS', 'web');
 });
 afterAll(() => {
@@ -82,7 +93,28 @@ describe('ModalFormScreen on the web (#755)', () => {
     await view.rerender(screenWith({ onClose, saving: true }));
     expect(close()).toBeDisabled();
     await fireEvent.press(close());
+    await act(async () => {
+      mockKeys.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    });
     expect(onClose).not.toHaveBeenCalled();
+
+    await view.rerender(screenWith({ onClose }));
+    await act(async () => {
+      mockKeys.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('leads ‹ back to the page that opened the form, not always the overview', async () => {
+    width(390);
+    const portfolioPage = { pathname: '/overview/[portfolioId]', params: { portfolioId: 'p-1' } };
+    await renderWithIntl(
+      <ModalFormScreen title="Add account" leaveTo={portfolioPage as never}>
+        <Text>form</Text>
+      </ModalFormScreen>,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(mockReplace).toHaveBeenCalledWith(portfolioPage);
   });
 
   it('is no dialog for a form outside it', async () => {

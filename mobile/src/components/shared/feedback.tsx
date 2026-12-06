@@ -24,6 +24,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 import { Banner } from './banner';
 import { ActionButton } from './button';
+import { EscapeDepth } from './escape-depth';
 import { useEscapeKey } from './escape-key';
 import { useSheetDrag } from './sheet-drag';
 
@@ -236,7 +237,7 @@ export function Dialog({
     requestClose,
   );
   const Surface = nativeSheet ? Animated.View : View;
-  useEscapeKey(visible, requestClose);
+  const escapeDepth = useEscapeKey(visible, requestClose);
   const contentLayout = { padding: Spacing.four, gap: Spacing.three };
   const content = (
     <>
@@ -246,7 +247,7 @@ export function Dialog({
       >
         {title}
       </Text>
-      {children}
+      <EscapeDepth.Provider value={escapeDepth}>{children}</EscapeDepth.Provider>
       <Pressable
         accessibilityRole="button"
         disabled={closeDisabled}

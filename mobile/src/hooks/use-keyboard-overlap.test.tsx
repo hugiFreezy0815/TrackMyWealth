@@ -37,8 +37,18 @@ it('pads by how far the keyboard covers the view in window coordinates (#755)', 
   restore();
 });
 
-it('leaves Android to the resized window', async () => {
-  const { ref, restore } = setup('android');
+it('pads on Android too, which draws edge-to-edge and no longer resizes the window (#755)', async () => {
+  const { listeners, ref, restore } = setup('android');
+  const { result } = await renderHook(() => useKeyboardOverlap(ref as never));
+  await act(async () => listeners.keyboardDidShow({ endCoordinates: { screenY: 520 } }));
+  expect(result.current).toBe(280);
+  await act(async () => listeners.keyboardDidHide({ endCoordinates: { screenY: 874 } }));
+  expect(result.current).toBe(0);
+  restore();
+});
+
+it('does nothing on the web', async () => {
+  const { ref, restore } = setup('web');
   const { result } = await renderHook(() => useKeyboardOverlap(ref as never));
   expect(Keyboard.addListener).not.toHaveBeenCalled();
   expect(result.current).toBe(0);
