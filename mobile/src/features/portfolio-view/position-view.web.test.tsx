@@ -322,6 +322,22 @@ describe('the depot page table (W03)', () => {
   });
 });
 
+it('scrolls a framed table sideways inside its card instead of cutting off columns', async () => {
+  await renderWithIntl(
+    <PositionView
+      positions={positions}
+      currency="EUR"
+      accountName="DKB Depot"
+      investments={{ asOf: '2026-11-21', showDepotName: true }}
+    />,
+  );
+  const [scroller] = host('div').filter(
+    ({ props }) => props['data-testid'] === 'positions-table-scroller',
+  );
+  expect(scroller.props.style).toEqual({ overflowX: 'auto' });
+  expect(scroller.children?.map((child) => (child as JsonNode).type)).toEqual(['table']);
+});
+
 describe('the Investments gain (#754)', () => {
   const props = {
     positions: [positions[0]],

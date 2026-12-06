@@ -429,7 +429,11 @@ function PositionTable({
         backgroundColor: theme.bgSurface,
       }}
     >
-      {table}
+      {/* Large amounts can make the table wider than its card: it scrolls sideways inside the
+          rounded frame instead of losing its last columns (#754). */}
+      <div data-testid="positions-table-scroller" style={{ overflowX: 'auto' }}>
+        {table}
+      </div>
     </View>
   ) : (
     table
