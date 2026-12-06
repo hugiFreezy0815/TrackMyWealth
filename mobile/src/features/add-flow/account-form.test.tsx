@@ -38,6 +38,7 @@ jest.mock('@/features/shell/toast', () => ({ showToast: jest.fn() }));
 jest.mock('@/features/shell/modal-form-screen', () => ({
   useFormDialog: jest.fn(() => false),
   useFormClose: jest.fn(),
+  useFormRoot: () => null,
 }));
 
 type MutationMock = {

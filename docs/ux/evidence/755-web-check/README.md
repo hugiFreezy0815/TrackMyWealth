@@ -26,24 +26,40 @@ the file" on a phone, × on the desktop import, and no eye control (PO 2026-12-0
 
 ## Native (release builds, English)
 
-iPhone 17 simulator (iOS 27.2), driven by Maestro. The import was opened through the API and then
-by deep link, since the file picker is not part of this change. Screens: `native-ios.png`.
+Run again on 2026-12-06 on the branch with both review rounds: an iPhone 17 simulator (iOS 27.2)
+and an Android emulator (Medium Phone, API 37), both driven by Maestro. The import was opened
+through the API and then by deep link, since the file picker is not part of this change.
 
-| Point | Result |
-| --- | --- |
-| Header: × on the left, no eye control (S5, S6, S7) | Passed |
-| S5: country cards, bottom bar with name, currency and Continue | Passed |
-| Keyboard, S5: the focused name field and Continue stay above it | Passed after a fix (below) |
-| Keyboard, S6: the focused field stays above it | Passed |
-| Keyboard, S6: scrolling to "Add account" with the keyboard open | Not confirmed: Maestro hung on the loaded Mac; the form scrolls with `automaticallyAdjustKeyboardInsets` |
-| S6: the type warning as a banner before "Add account" | Passed |
-| S7 review: three tiles, amount and switch on the right | Passed |
-| S7: × asks "Discard this import?", Discard returns to the screen below | Passed |
+iOS screens: `native-ios.png`. The app sets FLAG_SECURE while signed in (#487), so Android
+screenshots come out black. The Android results are therefore Maestro assertions plus the element
+bounds from `uiautomator dump`, compared with the keyboard's top edge from `dumpsys window
+InputMethod`, which is y = 1517 of 2400 px.
 
-Found and fixed: in the iOS page sheet, `KeyboardAvoidingView` lifted the S5 bar too little, and
-the catalogue and the bar shrank in proportion to their content. So Continue sat under the
-keyboard. The form now pads by the keyboard overlap measured in window coordinates
-(`useKeyboardOverlap`), and the catalogue takes only the space the bar leaves.
+| Point | iOS | Android |
+| --- | --- | --- |
+| Header: × on the left, no eye control (S5, S6, S7) | Passed | Passed |
+| S5: country cards, bottom bar with name, currency and Continue | Passed | Passed |
+| Keyboard, S5 opened on its own: the name field and Continue stay above it | Passed | Passed |
+| Keyboard, S5 opened over S6 (a second sheet): the same | Passed after a fix (below) | Passed: name field 795–919, Continue 1287–1413 |
+| Keyboard, S6: the focused IBAN field stays above it | Passed | Passed: 1336–1454 |
+| Keyboard, S6: "Add account" can be scrolled into view with the keyboard open | Passed | Passed: 1265–1391 |
+| S6: the type warning as a banner before "Add account" | Passed | Passed |
+| S7 review: three tiles, amount and switch on the right | Passed | Passed (tile labels asserted) |
+| System back on S6 with entries asks "Discard your entries?" | – | Passed |
+| System back on S7 asks "Discard this import?" | – | Passed |
+| S7: × asks "Discard this import?"; Discard returns to the screen below | Passed | Passed; the batch is DISCARDED on the server |
 
-Not checked: Android. The emulator could not run on the shared Mac that day, so the Android check
-of the #749 checklist is still open.
+Found and fixed on day 1: in the iOS page sheet, `KeyboardAvoidingView` lifted the S5 bar too
+little, and the catalogue and the bar shrank in proportion to their content, so Continue sat under
+the keyboard. The form now pads by the keyboard overlap (`useKeyboardOverlap`), and the catalogue
+takes only the space the bar leaves.
+
+Found and fixed on day 2: when S5 opens over another sheet, such as Add account, iOS window
+coordinates start at that sheet, while the keyboard's position comes in screen coordinates. The
+overlap came out about 70 pt short, and Continue sat under the keyboard again. The hook now
+measures the form against its frame (`useFormRoot`), which reaches the bottom of the screen. S5
+and S6 both use it.
+
+Still open: a check on a real device. The S7 "Create account from this statement" panel scrolls
+inside the import's own scroll view, which has no keyboard handling on either platform. That has
+been so since #702, and this change leaves it as it is.

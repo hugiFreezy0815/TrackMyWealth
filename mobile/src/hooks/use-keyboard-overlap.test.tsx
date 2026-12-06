@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { Keyboard, Platform } from 'react-native';
+import { Dimensions, Keyboard, Platform } from 'react-native';
 
 import { useKeyboardOverlap } from './use-keyboard-overlap';
 
@@ -34,6 +34,23 @@ it('pads by how far the keyboard covers the view in window coordinates (#755)', 
   expect(result.current).toBe(300);
   await act(async () => listeners.keyboardWillHide({ endCoordinates: { screenY: 874 } }));
   expect(result.current).toBe(0);
+  restore();
+});
+
+it('measures inside a sheet against its root, which reaches the screen bottom (#755)', async () => {
+  const { listeners, ref, restore } = setup('ios');
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ width: 402, height: 874, scale: 3, fontScale: 1 });
+  // In sheet coordinates the view ends at 768 and the sheet at 804; on screen the sheet ends at 874.
+  ref.current.measureInWindow = (done) => done(0, 76, 390, 692);
+  const root = {
+    current: { measureInWindow: (done: (...a: number[]) => void) => done(0, 0, 402, 804) },
+  };
+  const { result } = await renderHook(() => useKeyboardOverlap(ref as never, root as never));
+  await act(async () => listeners.keyboardWillChangeFrame({ endCoordinates: { screenY: 546 } }));
+  // The view ends 36 pt above the screen bottom (838 on screen): the keyboard from 546 covers 292.
+  expect(result.current).toBe(292);
   restore();
 });
 

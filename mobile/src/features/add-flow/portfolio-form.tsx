@@ -16,7 +16,7 @@ import {
   Icon,
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
-import { useFormClose, useFormDialog } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormDialog, useFormRoot } from '@/features/shell/modal-form-screen';
 import { layoutFor } from '@/features/shell/navigation';
 import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
@@ -81,7 +81,7 @@ export function PortfolioForm({
   const busy = useRef(false);
   const sheetHeading = useRef<ComponentRef<typeof View>>(null);
   const frame = useRef<ComponentRef<typeof View>>(null);
-  const keyboardOverlap = useKeyboardOverlap(frame);
+  const keyboardOverlap = useKeyboardOverlap(frame, useFormRoot());
 
   useEffect(() => {
     const timeout = setTimeout(() => setDebounced(search), SEARCH_DEBOUNCE_MS);

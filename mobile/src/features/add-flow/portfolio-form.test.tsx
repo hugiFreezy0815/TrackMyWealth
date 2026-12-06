@@ -25,6 +25,7 @@ jest.mock('@/hooks/use-online', () => ({ useOnline: jest.fn(() => true) }));
 jest.mock('@/features/shell/modal-form-screen', () => ({
   useFormDialog: jest.fn(() => false),
   useFormClose: jest.fn(),
+  useFormRoot: () => null,
 }));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,

@@ -4,7 +4,7 @@ import { Platform, Text, TextInput, useWindowDimensions } from 'react-native';
 
 import { renderWithIntl } from '@/i18n/test-utils';
 
-import { ModalFormScreen, useFormClose, useFormDialog } from './modal-form-screen';
+import { ModalFormScreen, useFormClose, useFormDialog, useFormRoot } from './modal-form-screen';
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
@@ -121,5 +121,23 @@ describe('ModalFormScreen on the web (#755)', () => {
     width(1300);
     await renderWithIntl(<Form onClose={jest.fn()} />);
     expect(screen.getByText('on page')).toBeTruthy();
+  });
+});
+
+describe('ModalFormScreen on a phone (#755)', () => {
+  it('gives the form its frame, which reaches the screen bottom, to measure the keyboard against', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    width(390);
+    let root: ReturnType<typeof useFormRoot> = null;
+    function Reader() {
+      root = useFormRoot();
+      return null;
+    }
+    await renderWithIntl(
+      <ModalFormScreen title="Add portfolio">
+        <Reader />
+      </ModalFormScreen>,
+    );
+    expect(root?.current).toBeTruthy();
   });
 });

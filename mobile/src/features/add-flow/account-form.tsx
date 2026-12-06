@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ActionButton, ErrorBanner, localDateToIso } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
-import { useFormClose, useFormDialog } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormDialog, useFormRoot } from '@/features/shell/modal-form-screen';
 import { showToast } from '@/features/shell/toast';
 import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
@@ -334,7 +334,7 @@ function ScreenFrame({
   // Closing mid-POST would leave while the account is still created: × waits for the save.
   useFormClose(null, saving);
   const frame = useRef<ComponentRef<typeof View>>(null);
-  const keyboardOverlap = useKeyboardOverlap(frame);
+  const keyboardOverlap = useKeyboardOverlap(frame, useFormRoot());
   return (
     // iOS: the scroll view moves the focused field above the keyboard itself. Android draws
     // edge-to-edge, so the window no longer shrinks: the frame leaves the keyboard's space (#755).

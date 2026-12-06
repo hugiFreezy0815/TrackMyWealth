@@ -9,6 +9,7 @@ import {
   type ComponentRef,
   type MutableRefObject,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { Modal, Platform, Text, View, useWindowDimensions } from 'react-native';
 import { useIntl } from 'react-intl';
@@ -28,6 +29,17 @@ import { ScreenHeader } from './screen-header';
 import { ToastHost } from './toast';
 
 type CloseHandler = (() => void) | null;
+type RootRef = RefObject<ComponentRef<typeof View> | null>;
+
+/**
+ * The native frame, which reaches the bottom of the screen. `useKeyboardOverlap` measures against
+ * it: inside a sheet, window coordinates start at the sheet (#755).
+ */
+const RootContext = createContext<RootRef | null>(null);
+
+export function useFormRoot(): RootRef | null {
+  return useContext(RootContext);
+}
 type CloseControl = {
   handler: MutableRefObject<CloseHandler>;
   setDisabled: (disabled: boolean) => void;
@@ -83,9 +95,12 @@ export function ModalFormScreen(props: Props) {
   const handler = useRef<CloseHandler>(null);
   const [closeDisabled, setDisabled] = useState(false);
   const control = useMemo(() => ({ handler, setDisabled }), []);
+  const root = useRef<ComponentRef<typeof View>>(null);
   return (
     <CloseContext.Provider value={control}>
-      <Frame {...props} handler={handler} closeDisabled={closeDisabled} />
+      <RootContext.Provider value={root}>
+        <Frame {...props} handler={handler} closeDisabled={closeDisabled} root={root} />
+      </RootContext.Provider>
     </CloseContext.Provider>
   );
 }
@@ -98,7 +113,8 @@ function Frame({
   leaveTo,
   handler,
   closeDisabled,
-}: Props & { handler: MutableRefObject<CloseHandler>; closeDisabled: boolean }) {
+  root,
+}: Props & { handler: MutableRefObject<CloseHandler>; closeDisabled: boolean; root: RootRef }) {
   const router = useRouter();
   const intl = useIntl();
   const theme = useTheme();
@@ -160,7 +176,7 @@ function Frame({
   );
   const bottomInset = sheet ? (insets?.bottom ?? 0) : 0;
   return (
-    <View style={{ flex: 1, backgroundColor: theme.background }}>
+    <View ref={root} style={{ flex: 1, backgroundColor: theme.background }}>
       {sheet ? <OfflineBanner /> : null}
       <View style={{ flex: 1 }}>
         {fill ? (
