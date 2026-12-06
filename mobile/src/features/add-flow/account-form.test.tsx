@@ -197,6 +197,22 @@ describe('Add account S6 (#491): step 1', () => {
     expect(addButton()).toBeTruthy();
   });
 
+  it('shows one Cancel inside the import panel on the desktop web too (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    await renderWithIntl(
+      <AccountForm
+        embedded
+        portfolio={portfolio}
+        onFinished={jest.fn()}
+        onCancel={jest.fn()}
+        onPortfolioGone={jest.fn()}
+        onCreated={jest.fn()}
+      />,
+      'en',
+    );
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+  });
+
   it('keeps its own Cancel inside the import panel, which has no header × (#755)', async () => {
     const onCancel = jest.fn();
     await renderWithIntl(

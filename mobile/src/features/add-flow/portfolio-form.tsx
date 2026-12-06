@@ -546,7 +546,7 @@ function CatalogueRow({
           {institution.name}
         </Text>
         <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-          {tile ? institution.country : details}
+          {tile ? countryName(institution.country, intl.locale) : details}
         </Text>
       </View>
       {active ? (

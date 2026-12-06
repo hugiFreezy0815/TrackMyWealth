@@ -122,15 +122,18 @@ export function StatementImportScreen({
   const unsavedAccount = guarded && batch == null && accountDraft !== 'clean';
   // M32/M34: the header × does what the bottom Cancel did: ask before an open import or a typed
   // account is lost. Leaving while the new account is saved would create it without the import.
+  const saving = flow.busy || accountDraft === 'saving';
   useFormClose(
     isDone
       ? null
       : () => {
-          if (flow.busy || accountDraft === 'saving') return;
+          if (saving) return;
           if (batch) askExit();
           else if (unsavedAccount) askDiscardEntries();
           else exit();
         },
+    // Greyed out like the old bottom Cancel while a save runs.
+    !isDone && saving,
   );
 
   // The review's own heading names the account (M34), so the line above it would repeat it.

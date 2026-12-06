@@ -24,7 +24,7 @@ type Props = {
 
 /**
  * One `ImportRowResponse` of the review (M34, W17): what it is on the left, the amount and the
- * switch on the right. A skipped row is dimmed.
+ * switch on the right. A skipped row is dimmed: one the server skipped or the member switched off.
  */
 export function StatementRow({ row, disabled, onSwitch, account, divider = false }: Props) {
   const intl = useIntl();
@@ -43,7 +43,7 @@ export function StatementRow({ row, disabled, onSwitch, account, divider = false
     canonical?.bookingDate ? formatDate(canonical.bookingDate, intl.locale) : null,
     t(`statement.filter.${row.status}`),
   ].filter(Boolean);
-  const dimmed = canToggleRow(row) && !row.included;
+  const dimmed = row.status === 'SKIPPED' || (canToggleRow(row) && !row.included);
 
   return (
     <View

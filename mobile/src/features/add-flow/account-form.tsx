@@ -75,7 +75,8 @@ export function AccountForm({
   const intl = useIntl();
   const theme = useTheme();
   const online = useOnline();
-  const dialog = useFormDialog();
+  // Embedded in the import (S7), the form has its own Cancel link below, not the dialog's.
+  const dialog = useFormDialog() && !embedded;
   const msg = (id: string, values?: Record<string, string | number>) =>
     intl.formatMessage({ id }, values);
   const typeName = (type: AccountType) => msg(typeNameKey(type));

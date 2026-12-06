@@ -24,3 +24,25 @@ describe('useEscapeKey (web dialogs)', () => {
     expect(onEscape).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('useEscapeKey (stacked dialogs)', () => {
+  it('closes only the dialog opened last, then the one below it', async () => {
+    const target = new EventTarget();
+    const closeForm = jest.fn();
+    const closePicker = jest.fn();
+    await renderHook(() => useEscapeKey(true, closeForm, target));
+    const picker = await renderHook(
+      ({ open }: { open: boolean }) => useEscapeKey(open, closePicker, target),
+      { initialProps: { open: true } },
+    );
+
+    target.dispatchEvent(key('Escape'));
+    expect(closePicker).toHaveBeenCalledTimes(1);
+    expect(closeForm).not.toHaveBeenCalled();
+
+    await picker.rerender({ open: false });
+    target.dispatchEvent(key('Escape'));
+    expect(closePicker).toHaveBeenCalledTimes(1);
+    expect(closeForm).toHaveBeenCalledTimes(1);
+  });
+});

@@ -275,6 +275,13 @@ describe('Add portfolio S5 (#491)', () => {
     expect(createButton()).toBeEnabled();
   });
 
+  it('names the country on the W11 cards, not its ISO code (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    await form('de');
+    expect(screen.getAllByText('Schweiz').length).toBeGreaterThan(0);
+    expect(screen.queryByText('CH')).toBeNull();
+  });
+
   it('shows the W11 dialog footer with Cancel and Create portfolio on the desktop web (#755)', async () => {
     jest.mocked(useFormDialog).mockReturnValue(true);
     const { onCancel, onCreated } = await form();

@@ -147,9 +147,11 @@ jest.mock('@/api/queries/resources', () => ({
 }));
 /** The header × of ModalFormScreen: the screen hands it what to do (#755). */
 let mockCloseHandler: (() => void) | null = null;
+let mockCloseDisabled = false;
 jest.mock('@/features/shell/modal-form-screen', () => ({
-  useFormClose: (handler: (() => void) | null) => {
+  useFormClose: (handler: (() => void) | null, disabled = false) => {
     mockCloseHandler = handler;
+    mockCloseDisabled = disabled;
   },
 }));
 const pressHeaderClose = () => act(async () => mockCloseHandler?.());
@@ -854,8 +856,11 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
       await screen.findByRole('button', { name: 'Create account from this statement' }),
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Type in p-1' }));
+    expect(mockCloseDisabled).toBe(false);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Save in p-1' }));
+    // × is greyed out like the old bottom Cancel while the account is saved.
+    expect(mockCloseDisabled).toBe(true);
     await pressHeaderClose();
     expect(alert).not.toHaveBeenCalled();
     expect(onExit).not.toHaveBeenCalled();

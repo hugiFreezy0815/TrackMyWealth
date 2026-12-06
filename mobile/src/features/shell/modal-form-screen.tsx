@@ -3,7 +3,9 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
+  useState,
   type ComponentRef,
   type MutableRefObject,
   type ReactNode,
@@ -25,21 +27,33 @@ import { ScreenHeader } from './screen-header';
 import { ToastHost } from './toast';
 
 type CloseHandler = (() => void) | null;
-const CloseContext = createContext<MutableRefObject<CloseHandler> | null>(null);
+type CloseControl = {
+  handler: MutableRefObject<CloseHandler>;
+  setDisabled: (disabled: boolean) => void;
+};
+const CloseContext = createContext<CloseControl | null>(null);
+/** True only inside the W11 dialog, so a form embedded elsewhere keeps its page buttons. */
+const FormDialogContext = createContext(false);
 
 /**
  * Lets the form decide what the header × does, e.g. ask before discarding an open import (S7).
- * Without a handler, × leaves the screen.
+ * Without a handler, × leaves the screen. `disabled` greys × out, e.g. while a save runs.
  */
-export function useFormClose(handler: CloseHandler) {
-  const ref = useContext(CloseContext);
+export function useFormClose(handler: CloseHandler, disabled = false) {
+  const control = useContext(CloseContext);
   useEffect(() => {
-    if (!ref) return;
+    if (!control) return;
+    const ref = control.handler;
     ref.current = handler;
     return () => {
       if (ref.current === handler) ref.current = null;
     };
-  }, [handler, ref]);
+  }, [handler, control]);
+  useEffect(() => {
+    if (!control) return;
+    control.setDisabled(disabled);
+    return () => control.setDisabled(false);
+  }, [disabled, control]);
 }
 
 /** W11: the add dialogs are 720 px wide on the desktop web. */
@@ -64,9 +78,11 @@ type Props = {
  */
 export function ModalFormScreen(props: Props) {
   const handler = useRef<CloseHandler>(null);
+  const [closeDisabled, setDisabled] = useState(false);
+  const control = useMemo(() => ({ handler, setDisabled }), []);
   return (
-    <CloseContext.Provider value={handler}>
-      <Frame {...props} handler={handler} />
+    <CloseContext.Provider value={control}>
+      <Frame {...props} handler={handler} closeDisabled={closeDisabled} />
     </CloseContext.Provider>
   );
 }
@@ -77,21 +93,30 @@ function Frame({
   kind = 'add',
   fill = false,
   handler,
-}: Props & { handler: MutableRefObject<CloseHandler> }) {
+  closeDisabled,
+}: Props & { handler: MutableRefObject<CloseHandler>; closeDisabled: boolean }) {
   const router = useRouter();
   const intl = useIntl();
   const theme = useTheme();
   const focused = useIsFocused();
   const insets = useContext(SafeAreaInsetsContext);
   const { width } = useWindowDimensions();
-  const layout = layoutFor(width);
+  // Chosen once: switching between the dialog and the page swaps the parent tree, which would
+  // remount the form and drop what the member entered when the window is resized (#755).
+  const [asDialog] = useState(
+    () => Platform.OS === 'web' && layoutFor(width) === 'desktop' && kind === 'add',
+  );
   const close = () => (handler.current ?? (() => leaveScreen(router)))();
-  const closeButton = { label: intl.formatMessage({ id: 'ui.close' }), onPress: close };
+  const closeButton = {
+    label: intl.formatMessage({ id: 'ui.close' }),
+    onPress: close,
+    disabled: closeDisabled,
+  };
 
   if (Platform.OS === 'web') {
-    if (layout === 'desktop' && kind === 'add') {
+    if (asDialog) {
       return (
-        <FormDialog title={title} onClose={close}>
+        <FormDialog title={title} onClose={close} closeDisabled={closeDisabled}>
           {children}
         </FormDialog>
       );
@@ -101,7 +126,11 @@ function Frame({
         <ScreenHeader
           title={title}
           privacyToggle={false}
-          back={{ label: intl.formatMessage({ id: 'ui.back' }), onPress: close }}
+          back={{
+            label: intl.formatMessage({ id: 'ui.back' }),
+            onPress: close,
+            disabled: closeDisabled,
+          }}
         />
       ) : (
         // W17 has no ×; the app keeps it on every width, the one way to discard an open import.
@@ -180,10 +209,12 @@ function FillFrame({
 function FormDialog({
   title,
   onClose,
+  closeDisabled,
   children,
 }: {
   title: string;
   onClose: () => void;
+  closeDisabled: boolean;
   children: ReactNode;
 }) {
   const intl = useIntl();
@@ -246,10 +277,11 @@ function FormDialog({
               outlined={false}
               label={intl.formatMessage({ id: 'ui.close' })}
               onPress={onClose}
+              disabled={closeDisabled}
             />
           </View>
           <View style={{ flexShrink: 1, minHeight: 0, paddingHorizontal: Spacing.four }}>
-            {children}
+            <FormDialogContext.Provider value>{children}</FormDialogContext.Provider>
           </View>
         </View>
       </View>
@@ -257,8 +289,7 @@ function FormDialog({
   );
 }
 
-/** Whether the form shows as the W11 dialog, where its own buttons sit side by side. */
+/** Whether the form shows inside the W11 dialog, where its own buttons sit side by side. */
 export function useFormDialog(): boolean {
-  const { width } = useWindowDimensions();
-  return Platform.OS === 'web' && layoutFor(width) === 'desktop';
+  return useContext(FormDialogContext);
 }
