@@ -24,6 +24,8 @@ import forms open above the tab bar.
 
 A header with a back button follows the platform board: round white buttons and a centred title on
 iOS (`229:204`), plain icons with `←` and `⋮` and a left-aligned title on Android (`229:467`).
+When the iOS title would need more than two lines beside the buttons (long names, large text), the
+buttons keep their row and the context and title take the full width below it.
 
 ## Leaving a screen on iOS and Android
 
@@ -41,6 +43,7 @@ iOS (`229:204`), plain icons with `←` and `⋮` and a left-aligned title on An
 | Control           | Current implementation                                                   | Status                         |
 | ----------------- | ------------------------------------------------------------------------ | ------------------------------ |
 | Native tab bar    | System tab bar; an account keeps the tab it was opened from               | Selection: PO 2026-12-07       |
+| iOS back header   | Title below the buttons when it would need more than two lines           | Not drawn; large text only     |
 
 Use the [platform checklist](../04-platform-guidelines.md#checklist) for device acceptance. The
 [ADR](../../architecture/adr/0010-native-navigation.md) tracks the tab navigator decision.

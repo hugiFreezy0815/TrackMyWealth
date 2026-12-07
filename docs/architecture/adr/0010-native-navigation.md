@@ -31,6 +31,22 @@ bar of each platform, which is what the boards show: the floating bar on iOS 26 
 the Material navigation bar with a pill behind the selected tab on Android (`229:439`). Each tab
 keeps its own history, as in other apps on the phone.
 
+### Trial result (2026-12-07)
+
+Checked with Release builds on the iPhone 17 simulator (iOS 26) and the Pixel 10 Pro emulator.
+
+| Criterion | iOS | Android |
+| --- | --- | --- |
+| System bar as on the boards | Floating glass bar (`229:174`) | Material bar with pill (`229:439`) |
+| Account opened from Investments keeps Investments, Back returns there | Header Back and edge swipe | Header `←` and system Back |
+| A tab keeps its open screen when switching tabs | Yes | Yes |
+| Add and import forms cover the tab bar | Page sheet | Full screen |
+| Settings opens inside More | Yes | Yes, Back returns to More |
+| Dark mode, largest accessibility text | Bar labels keep the system size; the back header puts the title below its buttons | Bar labels grow with the font scale and fit at 2× |
+| Role-specific tabs | Jest (`app-shell.test.tsx`) | Jest |
+
+Not yet checked on a physical phone; the device checklist is in the pull request.
+
 ### Route structure
 
 ```
