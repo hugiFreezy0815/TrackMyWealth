@@ -3,6 +3,7 @@ import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-route
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
 import { InvestmentsScreen } from '@/features/investments/investments-screen';
+import { positionDetailHref } from '@/features/position-detail/links';
 import { homeFor } from '@/features/shell/navigation';
 
 export default function InvestmentsRoute() {
@@ -37,6 +38,7 @@ export default function InvestmentsRoute() {
             : '/portfolios/new',
         )
       }
+      positionHref={positionDetailHref}
       onImport={() => router.push('/imports/new' as Href)}
       onAccount={(accountId, tab) =>
         router.push({ pathname: '/accounts/[accountId]', params: { accountId, tab } })

@@ -18,6 +18,8 @@ const LETTER_WIDTH = 0.52;
 export function ScreenHeader({
   title,
   titleRef,
+  leading,
+  subtitle,
   context,
   trail = [],
   back,
@@ -26,6 +28,8 @@ export function ScreenHeader({
 }: {
   title: string;
   titleRef?: Ref<ComponentRef<typeof Text>>;
+  leading?: ReactNode;
+  subtitle?: ReactNode;
   /** Small line above the title, e.g. "DKB · Current account". */
   context?: string;
   /** W03: the pages above this one, as links before the context line. Replaces `back`. */
@@ -46,6 +50,19 @@ export function ScreenHeader({
     width > 0 &&
     actionsWidth > 0 &&
     longestWord * LETTER_WIDTH * type.fontSize * (fontScale || 1) > room;
+  const titleText = (
+    <Text
+      ref={titleRef}
+      tabIndex={titleRef ? -1 : undefined}
+      accessibilityRole="header"
+      style={{
+        ...type,
+        color: theme.textPrimary,
+      }}
+    >
+      {title}
+    </Text>
+  );
   return (
     <View
       testID="screen-header"
@@ -98,17 +115,17 @@ export function ScreenHeader({
           ) : context ? (
             <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{context}</Text>
           ) : null}
-          <Text
-            ref={titleRef}
-            tabIndex={titleRef ? -1 : undefined}
-            accessibilityRole="header"
-            style={{
-              ...type,
-              color: theme.textPrimary,
-            }}
-          >
-            {title}
-          </Text>
+          {leading != null || subtitle != null ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+              {leading}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                {titleText}
+                {subtitle}
+              </View>
+            </View>
+          ) : (
+            titleText
+          )}
         </View>
       </View>
       {actions != null || privacyToggle ? (

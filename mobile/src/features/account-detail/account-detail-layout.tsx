@@ -5,6 +5,7 @@ import { Platform, RefreshControl, useWindowDimensions, View, type Text } from '
 import { useAccount } from '@/api/queries/resources';
 import { Spacing } from '@/constants/theme';
 import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
+import { positionDetailHref } from '@/features/position-detail/links';
 import { layoutFor } from '@/features/shell/navigation';
 import { leaveScreen } from '@/features/shell/leave';
 import { ShellScreen } from '@/features/shell/screen';
@@ -142,6 +143,7 @@ export function AccountDetailLayout({
         onRefresh={() => void refresh()}
         onBack={() => leaveScreen(router)}
         onTransaction={openActivity}
+        positionHref={(securityId) => positionDetailHref(securityId, accountId)}
         onRepaymentTransaction={openRepayment}
         liabilityInAside={desktop}
         desktop={desktop}

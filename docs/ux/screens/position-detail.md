@@ -123,3 +123,14 @@ The PO asked for more detail on this page, with getquin's stock and ETF pages as
 - Given two depots, the header shows "Held in 2 depots" without a total until G11-3 ships.
 - Given `costBasis = null`, the screen shows "No cost basis" and no gain.
 - Given `completeness.complete = false`, Details lists the missing fields.
+
+## Differences from Figma
+
+- The first increment renders the security header, holding, per-depot holdings and Details.
+  The blocks in the API gaps table, the symbol row, the Data checks link and the Add
+  transaction action require their source data or destination. Add cost basis depends on S15
+  (#689). The app shows the snapshot date and the currencies involved in a conversion when
+  available. The positions API has no per-position conversion rate or ticker.
+- Investments and the depot Positions tab link directly to S12. A selected depot is shown first
+  in Held in. The holding card displays the number of matching depots when there is more than
+  one, and per-depot figures come directly from the position snapshots.

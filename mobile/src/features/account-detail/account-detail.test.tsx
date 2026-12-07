@@ -349,7 +349,12 @@ describe('depot page on the desktop web (#752, W03)', () => {
   it('links to the overview and the portfolio instead of a back arrow', async () => {
     depot(txn(0));
     const onPortfolio = jest.fn();
-    const { onBack } = await renderDetail({ initialTab: 'positions', desktop: true, onPortfolio });
+    const { onBack } = await renderDetail({
+      initialTab: 'positions',
+      desktop: true,
+      onPortfolio,
+      cachedAccounts: [{ ...listItem, archived: false }],
+    });
     await fireEvent.press(await screen.findByRole('link', { name: 'Main' }));
     expect(onPortfolio).toHaveBeenCalledWith('p1');
     expect(screen.queryByRole('button', { name: /^Back/ })).toBeNull();

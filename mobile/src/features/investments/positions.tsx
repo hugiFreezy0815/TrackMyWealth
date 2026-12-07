@@ -13,6 +13,7 @@ import {
 import { Spacing, TypeScale } from '@/constants/theme';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import type { PositionSort } from '@/features/portfolio-view/model';
+import type { PositionViewProps } from '@/features/portfolio-view/position-list';
 import { PositionView } from '@/features/portfolio-view/position-view';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -59,6 +60,7 @@ export function DepotPositions({
   onSort,
   sortControl,
   onAccount,
+  positionHref,
 }: {
   group: ReturnType<typeof useInvestments>['groups'][number];
   showDepotName: boolean;
@@ -69,6 +71,7 @@ export function DepotPositions({
   /** The phone's sort menu: on the heading of the first list that shows rows only. */
   sortControl?: ReactNode;
   onAccount: () => void;
+  positionHref?: PositionViewProps['positionHref'];
 }) {
   const intl = useIntl();
   const [expanded, setExpanded] = useState(false);
@@ -95,6 +98,7 @@ export function DepotPositions({
             positions={collapsed ? sorted.slice(0, COLLAPSED_ROWS) : sorted}
             currency={data.currency}
             accountName={account.name}
+            positionHref={positionHref}
             investments={{ asOf: data.asOf, showDepotName, sort, onSort }}
           />
           {collapsed ? (
