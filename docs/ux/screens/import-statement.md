@@ -95,8 +95,10 @@ statement. Importing holdings in the app is coming soon." with Discard (#367).
 | New | `newRows` | success |
 | Possible duplicates | `duplicates` | info |
 | Errors · not imported | `errors` | error |
-| Skipped | `skipped` | neutral (hidden when 0) |
-| With warnings | `warnings` | warning (hidden when 0) |
+
+Skipped has no tile, only its chip; warnings show on their rows, with no total (PO 2026-12-05,
+#755). The warnings above the tiles are banners. Each row shows the amount and its switch on the
+right; a skipped row is dimmed.
 
 **Filter chips:** All {total} · New · Duplicates · Errors · Skipped. They map to
 `GET …/imports/{batchId}/rows?status={PARSED|DUPLICATE|ERROR|SKIPPED}&page&size=50&sort=rowNumber,asc`.
@@ -146,7 +148,7 @@ S1 and S2 reload their figures. Uncategorised transactions show up through S3's 
 
 ### Cancel
 
-Before commit, "Cancel" asks "Discard this import? Nothing has been saved." →
+Before commit, the header × (M32, M34) asks "Discard this import? Nothing has been saved." →
 `POST …/discard` + `If-Match`. If the app is closed mid-flow, the batch stays open. The next
 import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BATCHES`).
 
@@ -161,7 +163,8 @@ import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BAT
 
 ## Accessibility
 
-- The step header announces "Step 2 of 3, Review".
+- The review heading "Review {n} rows" is a header; the context line above it names portfolio,
+  account and format.
 - Each row switch is labelled "Import {description}, {amount}".
 - The count tiles are buttons with their filter as the label.
 - Error rows are not conveyed by colour alone: they have an icon and text.
@@ -174,6 +177,11 @@ import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BAT
 | Trade rows | Hidden | Need #274 |
 | ⋯ "Correct" and "Edited" | Hidden | Need #698 |
 | Several files | One file | Needs #688 |
+| M34 tiles: New, Possible duplicates, Errors | The same three tiles; Skipped only as a chip, warnings on their rows | PO 2026-12-05 (#755) |
+| W17 has no × | × on every width | without the bottom Cancel (#755) it is the one way to discard an open import |
+| M34 title is the review heading | The screen title "Import statement" stays above it | one header per screen; the review heading sits in the content |
+| M34 has no way back to the file | "Back to the file" above the review on a phone | the file card is the only place to change the file or account |
+| Eye control in the header | None | PO 2026-12-05 (#755): no eye in S5–S7 |
 
 ## Acceptance checks for the UI story
 

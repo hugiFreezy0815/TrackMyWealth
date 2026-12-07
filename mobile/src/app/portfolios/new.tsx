@@ -1,10 +1,8 @@
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
-import { View } from 'react-native';
 
 import { useWorkspace } from '@/api/queries/resources';
 import { ErrorBanner, LoadingSkeleton } from '@/components/shared';
-import { Spacing } from '@/constants/theme';
 import { PortfolioForm } from '@/features/add-flow/portfolio-form';
 import { leaveScreen } from '@/features/shell/leave';
 import { ModalFormScreen } from '@/features/shell/modal-form-screen';
@@ -14,10 +12,19 @@ export default function AddPortfolioRoute() {
   const router = useRouter();
   const intl = useIntl();
   const workspace = useWorkspace();
-  const { onDraft, leave } = useDraftGuard();
+  const { onDraft, leave, draft } = useDraftGuard();
+  // The web keeps no stack: back to Investments when opened there, else the overview.
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const leaveTo: Href = from === 'investments' ? '/investments' : '/overview';
   return (
-    <ModalFormScreen title={intl.formatMessage({ id: 'addPortfolio.title' })}>
-      <View style={{ width: '100%', maxWidth: 720, alignSelf: 'center', padding: Spacing.three }}>
+    <ModalFormScreen
+      kind="add"
+      fill
+      draft={draft}
+      title={intl.formatMessage({ id: 'addPortfolio.title' })}
+      leaveTo={leaveTo}
+    >
+      <>
         {workspace.isPending ? <LoadingSkeleton count={4} /> : null}
         {workspace.isError ? (
           <ErrorBanner error={workspace.error} onRetry={() => void workspace.refetch()} />
@@ -26,18 +33,18 @@ export default function AddPortfolioRoute() {
           <PortfolioForm
             workspaceCurrency={workspace.data.currency}
             onDraft={onDraft}
-            onCancel={() => leaveScreen(router)}
+            onCancel={() => leaveScreen(router, leaveTo)}
             onCreated={(portfolio) =>
               leave(() =>
                 router.replace({
                   pathname: '/portfolios/[portfolioId]/accounts/new',
-                  params: { portfolioId: portfolio.id },
+                  params: { portfolioId: portfolio.id, ...(from ? { from } : {}) },
                 } as Href),
               )
             }
           />
         ) : null}
-      </View>
+      </>
     </ModalFormScreen>
   );
 }

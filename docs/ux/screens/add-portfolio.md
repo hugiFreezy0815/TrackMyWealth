@@ -1,7 +1,7 @@
 # S5 Add portfolio
 
-**Figma:** M14 Add portfolio, choose institution (72:2426) · W11 Add portfolio, institution
-dialog (73:2623). DE mirrors in the DE sections.
+**Figma:** M14 Add portfolio, choose institution (72:2426, DE 72:2616) · W11 Add portfolio,
+institution dialog (73:2623, DE 73:2884). Aligned in #755.
 **Requirements:** FR-INS-001 (the member names the portfolio; the catalogue name is the
 default), FR-INS-013 (a new tab per portfolio), FR-NAV-10 (catalogue capabilities), FR-NAV-16
 (Personal assets exists by default), FR-ADM-001/009 (portfolio-count limit), NFR-UX-005
@@ -105,6 +105,10 @@ There is no "Personal assets" entry: that portfolio exists by default (FR-NAV-16
 |---|---|---|
 | "Bank · CSV · PDF · CAMT" and country chips | Delivered by #484 | the catalogue now exposes formats and a server-side country filter |
 | W11 "Personal assets" card | dropped | it exists by default |
+| Institution logos | initials in the logo box | the catalogue sends no `logoUrl` yet; adding logo files is outside #755 |
+| Eye control in the header | none | PO 2026-12-05 (#755): no eye in S5–S7; "Hide amounts" still applies inside |
+| Phone bar: name and currency without hints | hints under both fields | they say what an empty name and the currency do; the bar scrolls when it is taller than 60 % of the screen |
+| W11 subtitle under the title | the prompt above the search field | the dialog heading stays one line for screen readers |
 
 ## Acceptance checks for the UI story
 
