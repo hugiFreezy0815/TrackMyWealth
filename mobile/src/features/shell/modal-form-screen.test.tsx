@@ -128,9 +128,9 @@ describe('ModalFormScreen on a phone (#755)', () => {
   it('gives the form its frame, which reaches the screen bottom, to measure the keyboard against', async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     width(390);
-    let root: ReturnType<typeof useFormRoot> = null;
+    const onRoot = jest.fn<void, [ReturnType<typeof useFormRoot>]>();
     function Reader() {
-      root = useFormRoot();
+      onRoot(useFormRoot());
       return null;
     }
     await renderWithIntl(
@@ -138,6 +138,6 @@ describe('ModalFormScreen on a phone (#755)', () => {
         <Reader />
       </ModalFormScreen>,
     );
-    expect(root?.current).toBeTruthy();
+    expect(onRoot.mock.lastCall?.[0]?.current).toBeTruthy();
   });
 });
