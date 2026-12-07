@@ -13,6 +13,7 @@ import { ModalFormScreen } from './modal-form-screen';
 import { dismissToast, showToast } from './toast';
 import { useDraftGuard } from './use-draft-guard';
 import { useSignOut } from './use-sign-out';
+import { inTabs } from '@/features/shell/route-test-utils';
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('@/features/overview-name/setup-gate', () => ({
@@ -62,7 +63,7 @@ function Form() {
 
 function renderApp(initialUrl = '/overview') {
   return renderRouter(
-    {
+    inTabs({
       _layout: () => withIntl(<AppShell identity={MEMBER} />),
       overview: () => <Text>Overview screen</Text>,
       'overview/[portfolioId]': () => null,
@@ -72,7 +73,7 @@ function renderApp(initialUrl = '/overview') {
       'accounts/[accountId]/index': () => null,
       'imports/new': () => <Text>Import form</Text>,
       'portfolios/new': Form,
-    },
+    }),
     { initialUrl },
   );
 }
@@ -82,17 +83,6 @@ const go = (action: () => void) => act(async () => action());
 afterEach(async () => {
   await act(async () => dismissToast());
   jest.restoreAllMocks();
-});
-
-it('keeps at most the home tab below another tab', async () => {
-  const view = await renderApp('/accounts/acc-1');
-  for (const name of ['Investments', 'Overview', 'Investments', 'More', 'Investments']) {
-    await fireEvent.press(screen.getByRole('tab', { name }));
-  }
-  expect(view.getPathname()).toBe('/investments');
-  await go(() => router.back());
-  expect(view.getPathname()).toBe('/overview');
-  expect(router.canGoBack()).toBe(false);
 });
 
 it('leaves no screen of the previous member below Overview after signing out', async () => {

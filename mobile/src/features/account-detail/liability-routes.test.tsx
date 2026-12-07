@@ -8,8 +8,8 @@ import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-nati
 import { ApiError } from '@/api/client';
 import { collectionPage } from '@/api/collection-page.fixture';
 import { typedApi } from '@/api/typed-api';
-import AccountDetailRoute from '@/app/accounts/[accountId]';
-import TransactionDetailRoute from '@/app/accounts/[accountId]/transactions/[transactionId]';
+import AccountDetailRoute from '@/app/(tabs)/(overview,investments,more,reference-data)/accounts/[accountId]';
+import TransactionDetailRoute from '@/app/(tabs)/(overview,investments,more,reference-data)/accounts/[accountId]/transactions/[transactionId]';
 import { createdAccount } from '@/features/add-flow/test-fixtures';
 import { AppShell } from '@/features/shell/app-shell';
 import type { Repayment } from '@/features/liability-detail/queries';
@@ -17,6 +17,7 @@ import type { TransactionDetailProps } from '@/features/transaction-detail/trans
 import { withIntl } from '@/i18n/test-utils';
 
 import type { Transaction } from './model';
+import { inTabs } from '@/features/shell/route-test-utils';
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
@@ -144,7 +145,7 @@ function renderRoute(
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
   return renderRouter(
-    {
+    inTabs({
       _layout: () =>
         withIntl(
           <QueryClientProvider client={client}>
@@ -154,7 +155,7 @@ function renderRoute(
       'accounts/[accountId]/index': AccountRouteWithMountProbe,
       'accounts/[accountId]/transactions/[transactionId]': TransactionDetailRoute,
       overview: () => null,
-    },
+    }),
     { initialUrl },
   );
 }

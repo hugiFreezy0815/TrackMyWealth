@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import {
-  useIsFocused,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-  type Href,
-} from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
 import { Platform, View } from 'react-native';
 
@@ -18,11 +12,12 @@ import { leaveScreen, returnTo } from '@/features/shell/leave';
 import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 import { showToast } from '@/features/shell/toast';
 import { useDraftGuard } from '@/features/shell/use-draft-guard';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 /** S6 Add account. Native closes on the screen that opened it, web on the overview. */
 export default function AddAccountRoute() {
   const intl = useIntl();
-  const router = useRouter();
+  const router = useAppRouter();
   const { portfolioId } = useLocalSearchParams<{ portfolioId: string }>();
   const portfolio = usePortfolio(portfolioId ?? '');
   const gone = portfolio.isError && isNotFound(portfolio.error);

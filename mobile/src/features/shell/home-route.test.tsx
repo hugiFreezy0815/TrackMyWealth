@@ -4,9 +4,10 @@ import { Slot } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 
 import IndexRoute from '@/app/index';
-import OverviewRoute from '@/app/overview';
+import OverviewRoute from '@/app/(tabs)/(overview,investments,more,reference-data)/overview';
 import type { Identity } from '@/features/auth/session';
 import { withIntl } from '@/i18n/test-utils';
+import { inTabs } from '@/features/shell/route-test-utils';
 
 const mockIdentity: { current: Identity | null } = { current: null };
 
@@ -47,7 +48,7 @@ describe('home route', () => {
   ] as const)('sends the %s from %s to %s', async (_, identity, from, to) => {
     mockIdentity.current = identity;
 
-    const view = await renderRouter(routes, { initialUrl: from });
+    const view = await renderRouter(inTabs(routes), { initialUrl: from });
 
     expect(view.getPathname()).toBe(to);
   });

@@ -1,4 +1,4 @@
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { useContext, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { useIntl } from 'react-intl';
@@ -11,9 +11,10 @@ import { OfflineBanner } from './offline-banner';
 import { ShellScreen } from './screen';
 import { ScreenHeader } from './screen-header';
 import { ToastHost } from './toast';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 export function ModalFormScreen({ title, children }: { title: string; children: ReactNode }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const intl = useIntl();
   const theme = useTheme();
   const focused = useIsFocused();

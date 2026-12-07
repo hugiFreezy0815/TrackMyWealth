@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
 import { View } from 'react-native';
 
@@ -9,9 +9,10 @@ import { PortfolioForm } from '@/features/add-flow/portfolio-form';
 import { leaveScreen } from '@/features/shell/leave';
 import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 import { useDraftGuard } from '@/features/shell/use-draft-guard';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 export default function AddPortfolioRoute() {
-  const router = useRouter();
+  const router = useAppRouter();
   const intl = useIntl();
   const workspace = useWorkspace();
   const { onDraft, leave } = useDraftGuard();
