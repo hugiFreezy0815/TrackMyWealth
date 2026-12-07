@@ -946,7 +946,7 @@ class NetWorthControllerTest {
   }
 
   @Test
-  void fiveYearHistoryStartsOnTheFirstTrackedDayForShortHistory() {
+  void fiveYearChartStartsOnTheFirstTrackedDayButTheChangeKeepsThePeriod() {
     String token = bootstrapStandardUser();
     LocalDate start = today().minusDays(34);
     var gold = createAccount(token, customAsset("Gold", "PRECIOUS_METAL"));
@@ -955,12 +955,31 @@ class NetWorthControllerTest {
 
     for (var history :
         List.of(history(token, "5Y"), portfolioHistory(token, gold.portfolioId(), "5Y"))) {
-      assertThat(history.from()).isEqualTo(start);
+      // PO 2026-11-21 (#645): the amount keeps its period, only the return starts later.
+      assertThat(history.from()).isEqualTo(today().minusYears(5));
       assertThat(history.points().get(0).date()).isEqualTo(start);
-      assertThat(history.change().amount()).isEqualByComparingTo("100.00");
+      assertThat(history.change().amount()).isEqualByComparingTo("1100.00");
       assertThat(history.change().returnPercent()).isEqualByComparingTo("10.00");
       assertThat(history.change().returnFrom()).isEqualTo(start);
     }
+    ValueHistoryResponse oneYear = history(token, "1Y");
+    assertThat(history(token, "5Y").change().amount())
+        .isEqualByComparingTo(oneYear.change().amount());
+  }
+
+  @Test
+  void fiveYearChartWithoutTrackingStartBeginsAtTheFirstActivity() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID ledger =
+        createAccount(token, AccountRequests.account("Ledger", "CASH", "CHF").build()).id();
+    LocalDate firstBooking = today().minusDays(200);
+    seedBooking(ledger, "DEPOSIT", firstBooking, "500.00");
+
+    ValueHistoryResponse history = history(token, "5Y");
+
+    assertThat(history.change().returnFrom()).isNull();
+    assertThat(history.from()).isEqualTo(today().minusYears(5));
+    assertThat(history.points().get(0).date()).isEqualTo(firstBooking);
   }
 
   @Test

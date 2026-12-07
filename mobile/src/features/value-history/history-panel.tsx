@@ -19,7 +19,6 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   historyPeriods,
   isHistoryPeriod,
-  requestedHistoryStart,
   selectHistoryPeriod,
   type HistoryPeriod,
 } from './period';
@@ -75,7 +74,7 @@ function chipRange(
   figure: ChangeFigure | null,
 ) {
   const returnFrom = data.change.returnFrom;
-  return figure && returnFrom && returnFrom > requestedHistoryStart(data)
+  return figure && returnFrom && returnFrom > data.from
     ? msg(intl, 'history.chipSince', {
         range: msg(intl, `history.chipRange.${data.period}`),
         date: formatDate(returnFrom, intl.locale),

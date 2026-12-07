@@ -20,20 +20,6 @@ export function historyPeriods(includeFiveYears: boolean) {
   return includeFiveYears ? periods : standardPeriods;
 }
 
-/** The requested start can precede the first tracked day returned for 5Y. */
-export function requestedHistoryStart(
-  data: Pick<components['schemas']['ValueHistoryResponse'], 'period' | 'from' | 'to'>,
-) {
-  if (data.period !== '5Y') return data.from;
-
-  const date = new Date(data.to + 'T00:00:00Z');
-  const month = date.getUTCMonth();
-  date.setUTCFullYear(date.getUTCFullYear() - 5);
-  // Java's minusYears clamps February 29 to February 28 in a non-leap year.
-  if (date.getUTCMonth() !== month) date.setUTCDate(0);
-  return date.toISOString().slice(0, 10);
-}
-
 export const HISTORY_PERIOD_KEY = 'trackmywealth.history-period';
 const defaultPeriod: HistoryPeriod = '1M';
 const listeners = new Set<() => void>();

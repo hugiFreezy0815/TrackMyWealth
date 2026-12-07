@@ -131,10 +131,10 @@ function iconColor(name: string) {
 }
 
 describe('HistoryPanel', () => {
-  it('labels the return with its tracking start even when the five-year chart starts there too', async () => {
+  it('labels a five-year return that starts after the period with its tracking start', async () => {
     const data = history();
     await renderPanel({
-      data: { ...data, period: '5Y' },
+      data: { ...data, period: '5Y', from: '2021-11-13' },
       period: '5Y',
     });
     expect(screen.getByText(/past five years · return since/)).toBeTruthy();

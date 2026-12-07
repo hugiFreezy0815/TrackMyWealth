@@ -16,9 +16,17 @@ import org.jspecify.annotations.Nullable;
 public record ValueHistoryResponse(
     String currency,
     @Schema(allowableValues = {"1W", "1M", "YTD", "1Y", "5Y", "MAX"}) String period,
-    LocalDate from,
+    @Schema(
+            description =
+                "The start of the requested period; change covers from to to. For 5Y the first"
+                    + " point is later when tracking began inside the period (#746).")
+        LocalDate from,
     LocalDate to,
-    List<Point> points,
+    @Schema(
+            description =
+                "Sampled values from the first chart date to to. The first chart date is from,"
+                    + " except for 5Y: there it is the first tracked day when that is later.")
+        List<Point> points,
     Change change,
     List<SectionChange> sections,
     boolean complete,

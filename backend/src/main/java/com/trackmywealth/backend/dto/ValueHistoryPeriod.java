@@ -50,6 +50,16 @@ public enum ValueHistoryPeriod {
     };
   }
 
+  /**
+   * The first chart date. 5Y starts at {@code trackingStart} when tracking began inside the window,
+   * so the chart has no years of empty samples (#746); the change still uses {@code from}.
+   */
+  public LocalDate chartStart(LocalDate from, LocalDate today, LocalDate trackingStart) {
+    return this == FIVE_YEARS && trackingStart.isAfter(from) && !trackingStart.isAfter(today)
+        ? trackingStart
+        : from;
+  }
+
   /** Inclusive endpoints, ending exactly at the current business date. */
   public List<LocalDate> dates(LocalDate from, LocalDate to) {
     if (from.isAfter(to)) {
@@ -72,13 +82,14 @@ public enum ValueHistoryPeriod {
         };
     List<LocalDate> dates = new ArrayList<>();
     LocalDate current = from;
-    while (current.isBefore(to)) {
+    // Each sample counts from the start, so a month-end start is not clamped for good by February.
+    for (long index = 1; current.isBefore(to); index++) {
       dates.add(current);
       current =
           switch (this) {
-            case ONE_WEEK, ONE_MONTH -> current.plusDays(step);
-            case YEAR_TO_DATE, ONE_YEAR -> current.plusWeeks(1);
-            case FIVE_YEARS, MAX -> current.plusMonths(step);
+            case ONE_WEEK, ONE_MONTH -> from.plusDays(step * index);
+            case YEAR_TO_DATE, ONE_YEAR -> from.plusWeeks(index);
+            case FIVE_YEARS, MAX -> from.plusMonths(step * index);
           };
     }
     dates.add(to);

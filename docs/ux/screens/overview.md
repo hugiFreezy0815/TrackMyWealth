@@ -102,7 +102,7 @@ workspace currency (`GET /api/v1/workspace` → `currency`).
 | 5 | Data status banner | `overview.dataStatus.unreconciled` (`count`) + `overview.warning.review` | one pill; on the desktop web inside the net-worth card | `GET /api/v1/accounts` → count of items with `valueStatus = UNRECONCILED` (a count of rows, not a money figure). Hidden when 0 |
 | 6 | Net worth | `overview.netWorth` "Net worth" / "Nettovermögen" | `Amount`, large | `/net-worth` → `netWorth`, `currency` |
 | 7 | Net worth status | `DataNotice`: the status badge and one warning line, `total.incomplete` or, when only the history is affected (past values or the split of the change), `history.notice` | the line opens the explanation sheet with every reason (PO 2026-12-03, #752) | `/net-worth` → `approximate` ⇒ Estimated; `complete=false` ⇒ "Not all values are included"; `warnings[]`; history `warningCodes[]` |
-| 8 | Change chip + period label | `history.return` "Return {percent}" inside the chip; `history.chipRange.*` "past month" right of the chip, or `history.chipSince` "{range} · return since {date}" ("past year · return since 17 Oct 2026") when tracking began inside the requested window: the amount keeps its period and the "since" date belongs to the return only (PO 2026-11-21, #645); `history.changeUncertain` in the explanation sheet when flagged | `ChangeChip`: sign, amount, then "· Return 0.0 %" (#607). Colour and arrow follow the return when one is shown, else the amount. The amount is neutral (no colour from it) when `warningCodes` has `VALUE_UNKNOWN`, `INCEPTION_UNCERTAIN` or `LIFECYCLE_UNVERIFIED` (the wealth change itself may be off); those codes no longer hide the return. No return when `change.returnPercent` is null or amounts are hidden | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `change.amount`, `change.returnPercent`, `change.returnFrom` for the selected period. `change.percent` (the wealth change) is not shown |
+| 8 | Change chip + period label | `history.return` "Return {percent}" inside the chip; `history.chipRange.*` "past month" right of the chip, or `history.chipSince` "{range} · return since {date}" ("past year · return since 17 Oct 2026") when `change.returnFrom` is after `from`: the amount keeps its period and the "since" date belongs to the return only (PO 2026-11-21, #645); `history.changeUncertain` in the explanation sheet when flagged | `ChangeChip`: sign, amount, then "· Return 0.0 %" (#607). Colour and arrow follow the return when one is shown, else the amount. The amount is neutral (no colour from it) when `warningCodes` has `VALUE_UNKNOWN`, `INCEPTION_UNCERTAIN` or `LIFECYCLE_UNVERIFIED` (the wealth change itself may be off); those codes no longer hide the return. No return when `change.returnPercent` is null or amounts are hidden | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `change.amount`, `change.returnPercent`, `change.returnFrom` for the selected period. `change.percent` (the wealth change) is not shown |
 | 9 | Change split | `history.saving`, `history.capitalMovements`, `history.marketAndFx` | one wrapping line, parts separated by "·"; a null part is left out | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `change.contributions`, `change.marketAndFx`, `change.capitalMovements` |
 | 10 | Value chart | text alternative `history.chartSummary` with dates, values and change | filled line chart, estimated stretches dashed; a dashed line marks the value at the period start. Desktop web: rounded value labels ("468k") and dates | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `points[]` (`date`, `value`, `estimated`) |
 | 11 | Period switch | `history.period.*` | segmented control; default 1M; W01 also offers 5Y (DE: 5J); the choice is remembered on the device | `GET /api/v1/net-worth/history` → `period` parameter |
@@ -252,8 +252,10 @@ with server-sampled dated values, `points[]`, `change`, `sections[]`, `complete`
 `warningCodes[]`. The app shows text only for `warningCodes[]` (stable codes, no account names);
 `warnings[]` holds the account-specific sentences for support and is never displayed. In the card
 the order follows M03: change chip, split, chart, then the period switch as the last row.
-The current-day point is included. The 5Y window starts five calendar years before the business
-date or at the first tracked day in scope if tracking began later. It uses monthly samples and
+The current-day point is included. The 5Y window (`from`) starts five calendar years before the
+business date, and `change` always covers that whole window. Its chart (`points[]`) starts at the
+first tracked day in scope (`change.returnFrom`, else the first activity) when that is later, so
+it shows no years without data. It uses monthly samples on the start's day of the month and
 includes both endpoints. Overview and Portfolio View share the period saved on this device.
 Only the desktop web Overview offers 5Y. Elsewhere, a saved 5Y uses the 1M default. The portfolio
 list supplies monthly returns only. For other periods each row reads its portfolio's own history. On the phone list the percentage shows only when the portfolio status is current.
@@ -272,8 +274,8 @@ history (`docs/architecture/calculation-methodology.md`, "Period return"). Incom
 deposits and the first balance of an account that starts being tracked inside the period are
 flows, never gain; interest, dividends and fees are return (PO, 2026-11-20).
 `change.returnFrom` is the date the return starts: the period start, or the scope's earliest
-tracking start when that is later. When tracking began inside the requested window, the chip label
-reads "{range} · return since {date}". `returnPercent` is null when a tracked value or a flow is unknown, or the denominator is 0 or less; the chip then shows
+tracking start when that is later; the chip label then reads "{range} · return since {date}".
+`returnPercent` is null when a tracked value or a flow is unknown, or the denominator is 0 or less; the chip then shows
 the amount only. `change.percent` stays the wealth change (`amount / |value at from|`) and is
 not displayed. `sections[].change` carries the same fields per section.
 

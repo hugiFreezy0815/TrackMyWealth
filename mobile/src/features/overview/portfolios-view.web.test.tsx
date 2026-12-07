@@ -73,10 +73,10 @@ describe('portfolio table (W01)', () => {
 
   it('shows a dash for one month of tracking and a percentage for five full years', async () => {
     const full = { ...portfolio, id: 'full', name: 'Full history' };
-    const history = (from: string): ValueHistory => ({
+    const history = (returnFrom: string): ValueHistory => ({
       currency: 'EUR',
       period: '5Y',
-      from,
+      from: '2021-12-02',
       to: '2026-12-02',
       change: {
         amount: '10.00',
@@ -85,7 +85,7 @@ describe('portfolio table (W01)', () => {
         marketAndFx: null,
         capitalMovements: null,
         returnPercent: '10.00',
-        returnFrom: from,
+        returnFrom,
       },
       points: [],
       sections: [],
