@@ -1,5 +1,6 @@
 import { labelFor } from '@/api/enum-label';
 import type { components } from '@/api/schema';
+import { requestedHistoryStart } from '@/features/value-history/period';
 
 export type Portfolio = components['schemas']['PortfolioListItemResponse'];
 export type NetWorth = components['schemas']['NetWorthResponse'];
@@ -96,7 +97,7 @@ export function portfolioReturn(
     item.change?.period === period
       ? item.change
       : history?.period === period
-        ? { ...history.change, from: history.from }
+        ? { ...history.change, from: requestedHistoryStart(history) }
         : null;
   return change && change.returnFrom === change.from ? change.returnPercent : null;
 }

@@ -162,10 +162,9 @@ public class ValueHistoryService {
             historyStates,
             placements);
     // Use the same tracking boundary for the five-year chart, change and scope return.
+    LocalDate returnFrom = returns.total().from();
     LocalDate from =
-        period == ValueHistoryPeriod.FIVE_YEARS && returns.total().from() != null
-            ? returns.total().from()
-            : requestedFrom;
+        period == ValueHistoryPeriod.FIVE_YEARS && returnFrom != null ? returnFrom : requestedFrom;
     List<LocalDate> dates = period.dates(from, today);
     Map<LocalDate, Map<UUID, AccountValuation>> openingHistory =
         accountValuationService.historyFromOpeningBalances(accounts, currency, dates);

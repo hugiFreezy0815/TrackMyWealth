@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react-native';
 import { useIntl } from 'react-intl';
 
 import { renderWithIntl } from '@/i18n/test-utils';
-import type { Portfolio } from './overview-model';
+import { portfolioReturn, type Portfolio, type ValueHistory } from './overview-model';
 import type { PortfoliosViewProps } from './portfolios-view-props';
 import { PortfoliosView } from './portfolios-view.web';
 
@@ -69,6 +69,45 @@ describe('portfolio table (W01)', () => {
   it('shows "–" when a portfolio has no return for the period', async () => {
     await renderWithIntl(<View returns={{ dkb: null }} />);
     expect(screen.getByText('–')).toBeTruthy();
+  });
+
+  it('shows a dash for one month of tracking and a percentage for five full years', async () => {
+    const full = { ...portfolio, id: 'full', name: 'Full history' };
+    const history = (from: string): ValueHistory => ({
+      currency: 'EUR',
+      period: '5Y',
+      from,
+      to: '2026-12-02',
+      change: {
+        amount: '10.00',
+        percent: '10.00',
+        contributions: null,
+        marketAndFx: null,
+        capitalMovements: null,
+        returnPercent: '10.00',
+        returnFrom: from,
+      },
+      points: [],
+      sections: [],
+      complete: true,
+      warnings: [],
+      warningCodes: [],
+    });
+
+    await renderWithIntl(
+      <View
+        items={[portfolio, full]}
+        period="5Y"
+        returns={{
+          [portfolio.id]: portfolioReturn(portfolio, '5Y', history('2026-11-02')),
+          [full.id]: portfolioReturn(full, '5Y', history('2021-12-02')),
+        }}
+      />,
+    );
+
+    expect(screen.getByText('5Y')).toBeTruthy();
+    expect(screen.getByText('–')).toBeTruthy();
+    expect(screen.getAllByText('+10.0%')).toHaveLength(1);
   });
 
   it('opens a portfolio from its name', async () => {

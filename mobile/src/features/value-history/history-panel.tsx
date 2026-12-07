@@ -16,7 +16,13 @@ import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { useTheme } from '@/hooks/use-theme';
-import { historyPeriods, isHistoryPeriod, selectHistoryPeriod, type HistoryPeriod } from './period';
+import {
+  historyPeriods,
+  isHistoryPeriod,
+  requestedHistoryStart,
+  selectHistoryPeriod,
+  type HistoryPeriod,
+} from './period';
 import { changeIsUncertain } from './warnings';
 import { ValueChart, type ValueHistory } from './value-chart';
 
@@ -58,17 +64,6 @@ function returnFigure(
   };
 }
 
-function requestedStart(data: ValueHistory) {
-  if (data.period !== '5Y') return data.from;
-
-  const date = new Date(data.to + 'T00:00:00Z');
-  const month = date.getUTCMonth();
-  date.setUTCFullYear(date.getUTCFullYear() - 5);
-  // Java's minusYears clamps February 29 to February 28 in a non-leap year.
-  if (date.getUTCMonth() !== month) date.setUTCDate(0);
-  return date.toISOString().slice(0, 10);
-}
-
 /**
  * The chip's period. When the return starts after the period does, the "since" date belongs to the
  * return only: "past year · return since 17 Oct 2026" (PO 2026-11-21, every figure next to the
@@ -80,7 +75,7 @@ function chipRange(
   figure: ChangeFigure | null,
 ) {
   const returnFrom = data.change.returnFrom;
-  return figure && returnFrom && returnFrom > requestedStart(data)
+  return figure && returnFrom && returnFrom > requestedHistoryStart(data)
     ? msg(intl, 'history.chipSince', {
         range: msg(intl, `history.chipRange.${data.period}`),
         date: formatDate(returnFrom, intl.locale),
