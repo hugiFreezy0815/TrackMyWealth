@@ -127,7 +127,7 @@ describe('deep link while signed out (US-01-13 AC2)', () => {
 
     if (requiresMfa) {
       await serverSays({ mfaRequired: true });
-      expect(screen.getByRole('header')).toHaveTextContent('Verify sign-in');
+      expect(screen.getByRole('header')).toHaveTextContent('Enter your code');
     }
 
     // Token acceptance precedes the response from /users/me: nothing of the route shows yet.
@@ -147,29 +147,26 @@ describe('deep link while signed out (US-01-13 AC2)', () => {
     expect(view.getPathname()).toBe(accountPath);
   });
 
-  it.each(['Continue', 'Skip for now'])(
-    'opens the account when a first-run member chooses %s',
-    async (action) => {
-      jest.mocked(usePortfolios).mockReturnValue({
-        data: [],
-        isPending: false,
-        isError: false,
-      } as unknown as ReturnType<typeof usePortfolios>);
-      const view = await renderRouter(routes, { initialUrl: accountPath });
-      expect(await screen.findByRole('header')).toHaveTextContent('Sign in');
+  it('opens the account when a first-run member chooses Continue', async () => {
+    jest.mocked(usePortfolios).mockReturnValue({
+      data: [],
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof usePortfolios>);
+    const view = await renderRouter(routes, { initialUrl: accountPath });
+    expect(await screen.findByRole('header')).toHaveTextContent('Sign in');
 
-      await serverSays({ signedIn: true, verifyingIdentity: true });
-      expect(screen.queryByText(accountText)).toBeNull();
-      await serverSays({ identity: MEMBER, verifyingIdentity: false });
-      const setupAction = await screen.findByRole('button', { name: action });
-      expect(screen.queryByText(accountText)).toBeNull();
-      expect(view.getPathname()).toBe(accountPath);
+    await serverSays({ signedIn: true, verifyingIdentity: true });
+    expect(screen.queryByText(accountText)).toBeNull();
+    await serverSays({ identity: MEMBER, verifyingIdentity: false });
+    const setupAction = await screen.findByRole('button', { name: 'Continue' });
+    expect(screen.queryByText(accountText)).toBeNull();
+    expect(view.getPathname()).toBe(accountPath);
 
-      await fireEvent.press(setupAction);
-      expect(await screen.findByText(accountText)).toBeTruthy();
-      expect(view.getPathname()).toBe(accountPath);
-    },
-  );
+    await fireEvent.press(setupAction);
+    expect(await screen.findByText(accountText)).toBeTruthy();
+    expect(view.getPathname()).toBe(accountPath);
+  });
 
   it('opens the account without an identity when /users/me cannot be reached', async () => {
     const view = await renderRouter(routes, { initialUrl: accountPath });

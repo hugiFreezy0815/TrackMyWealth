@@ -1,11 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
 import { Navigator, Slot, Stack, usePathname, useRouter } from 'expo-router';
-import { Image } from 'expo-image';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIntl } from 'react-intl';
 
-import { Icon } from '@/components/shared';
+import { BrandLogo, Icon } from '@/components/shared';
 import { TypeScale } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
@@ -121,7 +120,9 @@ export function AppShell({
               { borderRightColor: theme.borderDefault, backgroundColor: theme.bgSurface },
             ]}
           >
-            <Brand />
+            <View style={{ paddingHorizontal: 8 }}>
+              <BrandLogo />
+            </View>
             {menu}
           </View>
         )}
@@ -154,28 +155,6 @@ export function AppShell({
         </View>
       </View>
     </SafeAreaView>
-  );
-}
-
-/** The logo `75:188`: app icon and wordmark. */
-function Brand() {
-  const theme = useTheme();
-  const name = useIntl().formatMessage({ id: 'app.name' });
-  const accent = 'My';
-  const [first, last] = name.split(accent);
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8 }}>
-      <Image
-        source={require('@/assets/images/app-icon.png')}
-        accessibilityLabel={name}
-        style={{ width: 36, height: 36, borderRadius: 8 }}
-      />
-      <Text aria-hidden style={{ fontSize: 19, fontWeight: '800', color: theme.textPrimary }}>
-        {first}
-        {last ? <Text style={{ color: theme.brandPrimary }}>{accent}</Text> : null}
-        {last}
-      </Text>
-    </View>
   );
 }
 

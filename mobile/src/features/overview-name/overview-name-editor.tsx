@@ -5,8 +5,8 @@ import { Pressable, Text, View } from 'react-native';
 
 import { typedApi } from '@/api/typed-api';
 import { queryKeys } from '@/api/queries/keys';
-import { ActionButton, CurrencyPicker, Dialog, ErrorBanner, TextField } from '@/components/shared';
-import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { ActionButton, Banner, Dialog, ErrorBanner, TextField } from '@/components/shared';
+import { Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { scopeCurrencies } from '@/features/overview/overview-model';
@@ -14,23 +14,22 @@ import { scopeCurrencies } from '@/features/overview/overview-model';
 import {
   isOverviewNameValidation,
   isOverviewVersionConflict,
-  overviewNameLength,
   overviewNameTooLong,
   OVERVIEW_NAME_MAX,
   previewOverviewName,
   submittedOverviewName,
   type Workspace,
 } from './model';
+import { CurrencyList } from './currency-list';
 import { useUpdateOverviewCurrency, useUpdateOverviewName } from './workspace-mutations';
 
 type Props = {
   workspace: Workspace;
   mode: 'setup' | 'settings';
   onFinished: () => void;
-  onSkip?: () => void;
 };
 
-export function OverviewNameEditor({ workspace, mode, onFinished, onSkip }: Props) {
+export function OverviewNameEditor({ workspace, mode, onFinished }: Props) {
   const intl = useIntl();
   const theme = useTheme();
   const client = useQueryClient();
@@ -101,15 +100,20 @@ export function OverviewNameEditor({ workspace, mode, onFinished, onSkip }: Prop
     <View style={{ gap: Spacing.three }}>
       {mode === 'setup' ? (
         <>
-          <Text
-            accessibilityRole="header"
-            style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
-          >
-            {label('setup.overviewName.title')}
+          <Text style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}>
+            {label('setup.title')}
           </Text>
-          <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
-            {label('setup.overviewName.question')}
-          </Text>
+          <View style={{ gap: Spacing.one }}>
+            <Text
+              accessibilityRole="header"
+              style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
+            >
+              {label('setup.overviewName.title')}
+            </Text>
+            <Text style={{ ...TypeScale.bodyLarge, color: theme.textSecondary }}>
+              {label('setup.overviewName.question')}
+            </Text>
+          </View>
         </>
       ) : null}
       <TextField
@@ -127,58 +131,28 @@ export function OverviewNameEditor({ workspace, mode, onFinished, onSkip }: Prop
               ? label('setup.overviewName.invalid')
               : undefined
         }
-        hint={label('setup.overviewName.optional')}
+        hint={label(mode === 'setup' ? 'setup.overviewName.hint' : 'settings.overviewName.hint', {
+          max: OVERVIEW_NAME_MAX,
+          fallback,
+        })}
         autoCapitalize="sentences"
         testID="overview-name-field"
       />
-      <Text
-        style={{
-          ...TypeScale.caption,
-          color: invalidLength ? theme.statusLoss : theme.textSecondary,
-        }}
-      >
-        {label('setup.overviewName.count', {
-          count: overviewNameLength(draft),
-          max: OVERVIEW_NAME_MAX,
-        })}
-      </Text>
-      <View style={{ gap: Spacing.one }}>
-        <Text style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}>
-          {label('setup.overviewName.preview')}
-        </Text>
-        {/* A tab needs a tablist around it (axe aria-required-parent): the preview is a one-tab
-            copy of the overview's tab strip, labelled by its caption. */}
-        <View accessibilityRole="tablist" accessibilityLabel={label('setup.overviewName.preview')}>
-          <View
-            accessible
-            accessibilityRole="tab"
-            aria-selected
-            accessibilityLabel={displayName}
-            testID="overview-name-preview"
-            style={{
-              alignSelf: 'flex-start',
-              minHeight: 44,
-              maxWidth: '100%',
-              justifyContent: 'center',
-              borderRadius: Radii.pill,
-              backgroundColor: theme.bgInverse,
-              paddingHorizontal: Spacing.three,
-            }}
-          >
-            <Text numberOfLines={1} style={{ ...TypeScale.labelMedium, color: theme.bgSurface }}>
-              {displayName}
-            </Text>
-          </View>
-        </View>
-      </View>
       {mode === 'setup' ? (
-        <CurrencyPicker
-          label={label('setup.currency.label')}
-          value={currency}
-          onChange={setCurrency}
-          disabled={pending}
-          options={scopeCurrencies(workspace.currency).map((value) => ({ value, label: value }))}
-        />
+        <>
+          <CurrencyList
+            label={label('setup.currency.label')}
+            value={currency}
+            onChange={setCurrency}
+            disabled={pending}
+            options={scopeCurrencies(workspace.currency)}
+          />
+          <Banner tone="info">
+            <Text style={{ ...TypeScale.caption, color: theme.textPrimary }}>
+              {label('setup.currency.info')}
+            </Text>
+          </Banner>
+        </>
       ) : null}
       {generalError ? <ErrorBanner error={generalError} /> : null}
       <View style={{ gap: Spacing.two }}>
@@ -197,19 +171,6 @@ export function OverviewNameEditor({ workspace, mode, onFinished, onSkip }: Prop
           >
             <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
               {label('settings.overviewName.clear')}
-            </Text>
-          </Pressable>
-        ) : null}
-        {mode === 'setup' && onSkip ? (
-          <Pressable
-            accessibilityRole="button"
-            aria-disabled={pending}
-            disabled={pending}
-            onPress={onSkip}
-            style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}
-          >
-            <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
-              {label('setup.skip')}
             </Text>
           </Pressable>
         ) : null}

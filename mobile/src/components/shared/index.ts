@@ -54,3 +54,5 @@ export {
 export { DateField, isoToLocalDate, localDateToIso, type DateFieldProps } from './date-field';
 export { SelectField, filterOptions, type SelectFieldProps } from './select-field';
 export { moveAccessibilityFocus } from './accessibility-focus';
+export { BrandLogo } from './brand-logo';
+export { SettingsGroup, SettingsRow } from './settings-list';

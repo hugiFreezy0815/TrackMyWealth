@@ -1,0 +1,77 @@
+# #756: sign-in (M22), the server card, two-factor (M23), setup (M02) and More (M13) on iOS.
+# Needs the stack from ../756-web-check/seed.mjs, totp-server.mjs, and a release build with
+# EXPO_PUBLIC_API_URL=http://localhost:8098.
+# Run: maestro --device <udid> test --test-output-dir <dir> -e PREFIX=<name> -e MFA_EMAIL=… -e MFA_PASSWORD=… -e NOT_NOW='31%, 63%' auth-ios.yaml
+# NOT_NOW: where "Not Now" of the Save Password sheet is; '29%, 74%' at text size AX2.
+appId: com.anonymous.trackmywealth
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 30000
+- assertVisible: 'localhost:8098'
+- takeScreenshot: ${PREFIX}-1-sign-in
+# The server card opens in place of the row and closes again with the same address
+- tapOn: 'Change, Server'
+- assertVisible: 'Connect to a server'
+- takeScreenshot: ${PREFIX}-2-server-card
+- tapOn: 'Use this server'
+- assertVisible: 'localhost:8098'
+# Keyboard open on Email; Return moves on to Password, Return there signs in (#554)
+- tapOn:
+    text: 'Email'
+    index: 1
+- inputText: ${MFA_EMAIL}
+- takeScreenshot: ${PREFIX}-3-email-keyboard
+- scroll
+- takeScreenshot: ${PREFIX}-4-email-keyboard-scrolled
+- pressKey: Enter
+- inputText: ${MFA_PASSWORD}
+- pressKey: Enter
+# iOS offers to save the pair: it recognised the email and password fields
+# It comes up over the code step. The sheet is not in Maestro's element tree and hides the app's
+# elements while it shows, so the flow waits a fixed 6 s (an optional wait for a text that never
+# shows) and taps "Not Now" by position; without the sheet that point is empty space.
+- extendedWaitUntil:
+    visible: 'never shown: wait 6 s'
+    timeout: 6000
+    optional: true
+- takeScreenshot: ${PREFIX}-5-save-password
+- tapOn:
+    point: ${NOT_NOW}
+- extendedWaitUntil:
+    visible: 'Enter your code'
+    timeout: 15000
+- takeScreenshot: ${PREFIX}-6-mfa-numberpad
+- runScript: totp.js
+- inputText: ${output.code}
+- takeScreenshot: ${PREFIX}-7-mfa-code
+# The iOS number pad has no Return key; Verify is reachable above or by scrolling
+- scroll
+- tapOn: 'Verify'
+- extendedWaitUntil:
+    visible: 'Name your overview'
+    timeout: 20000
+- takeScreenshot: ${PREFIX}-8-setup
+- tapOn:
+    text: 'Name (optional)'
+    index: 1
+- takeScreenshot: ${PREFIX}-9-setup-keyboard
+# Maestro counts elements under the keyboard as visible, so scroll explicitly before tapping
+- scroll
+- takeScreenshot: ${PREFIX}-10-setup-keyboard-scrolled
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    notVisible: 'Name your overview'
+    timeout: 15000
+- tapOn: 'More'
+- extendedWaitUntil:
+    visible: 'Sign out'
+    timeout: 10000
+- takeScreenshot: ${PREFIX}-11-more
+- tapOn: 'Name of your overview.*'
+- extendedWaitUntil:
+    visible: 'Save'
+    timeout: 5000
+- takeScreenshot: ${PREFIX}-12-name-sheet

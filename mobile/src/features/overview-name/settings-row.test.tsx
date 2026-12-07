@@ -7,7 +7,7 @@ import type { components } from '@/api/schema';
 import { typedApi } from '@/api/typed-api';
 import en from '@/i18n/en.json';
 
-import { OverviewNameSettings } from './settings-row';
+import { OverviewNameRow } from './settings-row';
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('@/api/typed-api', () => ({ typedApi: { get: jest.fn(), put: jest.fn() } }));
@@ -27,7 +27,7 @@ async function mounted(current: Workspace) {
   await render(
     <QueryClientProvider client={client}>
       <IntlProvider locale="en" messages={en}>
-        <OverviewNameSettings />
+        <OverviewNameRow />
       </IntlProvider>
     </QueryClientProvider>,
   );
@@ -44,8 +44,8 @@ beforeEach(() => {
 describe('Settings: name of your overview (#490)', () => {
   it('shows the fallback when no name is saved, and no Clear name in the sheet', async () => {
     await mounted(unnamed);
-    const row = screen.getByRole('button', { name: 'Name of your overview' });
-    expect(row.props.accessibilityHint).toBe('All portfolios');
+    // The row reads its value with its label (M13).
+    const row = screen.getByRole('button', { name: 'Name of your overview, All portfolios' });
     expect(screen.getByText('All portfolios')).toBeTruthy();
     await fireEvent.press(row);
     expect(field()).toBeTruthy();
@@ -55,7 +55,9 @@ describe('Settings: name of your overview (#490)', () => {
   it('shows the saved name and offers Clear name in the edit sheet', async () => {
     await mounted({ ...unnamed, name: 'Family Hug' });
     expect(screen.getByText('Family Hug')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Name of your overview' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Name of your overview, Family Hug' }),
+    );
     expect(field().props.value).toBe('Family Hug');
     expect(screen.getByRole('button', { name: 'Clear name' })).toBeTruthy();
   });
@@ -65,13 +67,13 @@ describe('Settings: name of your overview (#490)', () => {
       .mocked(typedApi.put)
       .mockResolvedValueOnce({ ...unnamed, name: 'Family Hug', version: 4 } as never);
     await mounted(unnamed);
-    await fireEvent.press(screen.getByRole('button', { name: 'Name of your overview' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Name of your overview, All portfolios' }),
+    );
     await fireEvent.changeText(field(), 'Family Hug');
     await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Family Hug')).toBeTruthy();
     expect(screen.queryByTestId('overview-name-field')).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Name of your overview' }).props.accessibilityHint,
-    ).toBe('Family Hug');
+    expect(screen.getByRole('button', { name: 'Name of your overview, Family Hug' })).toBeTruthy();
   });
 });
