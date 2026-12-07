@@ -149,6 +149,28 @@ class ImportHoldingsReaderServiceTest {
   }
 
   @Test
+  void aDateGroupOutsideTheMatchDatesNothingAndALaterLineStillCan() {
+    ImportHoldingsRule rule =
+        new ImportHoldingsRule(
+            SWISSQUOTE.documentMarker(),
+            "^Portfolio-Wertentwicklung (?:per (?P<date>[0-9]{2}[.][0-9]{2}[.][0-9]{4})|heute)$",
+            null,
+            null,
+            SWISSQUOTE.positionPatterns(),
+            null,
+            null);
+    ImportTemplateDefinition template = pdfTemplate(rule);
+    assertThat(
+            ImportHoldingsReaderService.isStatementOf("Portfolio-Wertentwicklung heute", template))
+        .isFalse();
+    assertThat(
+            ImportHoldingsReaderService.isStatementOf(
+                "Portfolio-Wertentwicklung heute\nPortfolio-Wertentwicklung per 31.12.2031",
+                template))
+        .isTrue();
+  }
+
+  @Test
   void aLineTakenForAPositionButUnreadableIsAnErrorLineNeverDropped() {
     stubText(
         "Portfolio-Wertentwicklung per 31.12.2031",
