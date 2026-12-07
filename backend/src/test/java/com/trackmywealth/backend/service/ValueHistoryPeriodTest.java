@@ -36,6 +36,19 @@ class ValueHistoryPeriodTest {
   }
 
   @Test
+  void fiveYearsUsesCalendarYearsAndMonthlySamples() {
+    var period = ValueHistoryPeriod.parse("5Y");
+    var end = LocalDate.of(2028, 2, 29);
+    var start = period.start(end, LocalDate.MIN);
+
+    assertThat(start).isEqualTo(LocalDate.of(2023, 2, 28));
+    assertThat(period.dates(start, end))
+        .hasSize(62)
+        .startsWith(start, LocalDate.of(2023, 3, 28))
+        .endsWith(end);
+  }
+
+  @Test
   void maximumPeriodNeverReturnsMoreThanFourHundredPoints() {
     var dates = ValueHistoryPeriod.MAX.dates(LocalDate.of(1800, 1, 1), TODAY);
     assertThat(dates).hasSizeLessThanOrEqualTo(400).endsWith(TODAY);

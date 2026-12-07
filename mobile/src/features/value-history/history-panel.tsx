@@ -16,7 +16,7 @@ import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { useTheme } from '@/hooks/use-theme';
-import { isHistoryPeriod, periods, selectHistoryPeriod, type HistoryPeriod } from './period';
+import { historyPeriods, isHistoryPeriod, selectHistoryPeriod, type HistoryPeriod } from './period';
 import { changeIsUncertain } from './warnings';
 import { ValueChart, type ValueHistory } from './value-chart';
 
@@ -30,10 +30,13 @@ export function historyForDisplay(
   query: { data?: ValueHistory; isPlaceholderData: boolean },
   period: HistoryPeriod,
   online: boolean,
+  includeFiveYears = false,
 ) {
   const data = query.data;
   if (data?.period === period) return data;
-  if (!online && query.isPlaceholderData && isHistoryPeriod(data?.period)) return data;
+  if (!online && query.isPlaceholderData && isHistoryPeriod(data?.period)) {
+    if (includeFiveYears || data.period !== '5Y') return data;
+  }
 }
 
 /**
@@ -55,6 +58,17 @@ function returnFigure(
   };
 }
 
+function requestedStart(data: ValueHistory) {
+  if (data.period !== '5Y') return data.from;
+
+  const date = new Date(data.to + 'T00:00:00Z');
+  const month = date.getUTCMonth();
+  date.setUTCFullYear(date.getUTCFullYear() - 5);
+  // Java's minusYears clamps February 29 to February 28 in a non-leap year.
+  if (date.getUTCMonth() !== month) date.setUTCDate(0);
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * The chip's period. When the return starts after the period does, the "since" date belongs to the
  * return only: "past year · return since 17 Oct 2026" (PO 2026-11-21, every figure next to the
@@ -66,7 +80,7 @@ function chipRange(
   figure: ChangeFigure | null,
 ) {
   const returnFrom = data.change.returnFrom;
-  return figure && returnFrom && returnFrom > data.from
+  return figure && returnFrom && returnFrom > requestedStart(data)
     ? msg(intl, 'history.chipSince', {
         range: msg(intl, `history.chipRange.${data.period}`),
         date: formatDate(returnFrom, intl.locale),
@@ -164,12 +178,18 @@ export function HistoryChange({ data, hidden }: ChangeProps) {
 }
 
 /** S1 #11: one period for every change on the screen. */
-export function PeriodSwitch({ period }: { period: HistoryPeriod }) {
+export function PeriodSwitch({
+  period,
+  includeFiveYears = false,
+}: {
+  period: HistoryPeriod;
+  includeFiveYears?: boolean;
+}) {
   const intl = useIntl();
   return (
     <ChipGroup
       label={msg(intl, 'history.period')}
-      options={periods.map((value) => {
+      options={historyPeriods(includeFiveYears).map((value) => {
         const label = msg(intl, `history.period.${value}`);
         return {
           value,

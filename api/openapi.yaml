@@ -18749,7 +18749,7 @@ paths:
       parameters:
       - name: period
         in: query
-        description: "The history window: 1W, 1M, YTD, 1Y or MAX; any other value\
+        description: "The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value\
           \ is a 400 VALIDATION_FAILED."
         required: false
         schema:
@@ -19537,7 +19537,7 @@ paths:
           format: uuid
       - name: period
         in: query
-        description: "The history window: 1W, 1M, YTD, 1Y or MAX; any other value\
+        description: "The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value\
           \ is a 400 VALIDATION_FAILED."
         required: false
         schema:
@@ -29201,6 +29201,7 @@ components:
           - 1M
           - YTD
           - 1Y
+          - 5Y
           - MAX
         from:
           type: string

@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record ValueHistoryResponse(
     String currency,
-    @Schema(allowableValues = {"1W", "1M", "YTD", "1Y", "MAX"}) String period,
+    @Schema(allowableValues = {"1W", "1M", "YTD", "1Y", "5Y", "MAX"}) String period,
     LocalDate from,
     LocalDate to,
     List<Point> points,

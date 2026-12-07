@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import {
   HISTORY_PERIOD_KEY,
+  historyPeriods,
   historyPeriodWrites,
   resetHistoryPeriodForTests,
   selectHistoryPeriod,
@@ -58,7 +59,7 @@ describe('history period (S1 #11: default 1M, remembered on the device)', () => 
   });
 
   it('ignores a saved value that is not a known period', async () => {
-    getItem.mockResolvedValue('5Y');
+    getItem.mockResolvedValue('2Y');
     const { result } = await mount();
     expect(result.current).toBe('1M');
   });
@@ -120,9 +121,19 @@ describe('history period (S1 #11: default 1M, remembered on the device)', () => 
     try {
       const { result } = await mount();
       expect(result.current).toBe('1W');
-      await act(async () => selectHistoryPeriod('MAX'));
+      expect(historyPeriods(true)).toEqual(['1W', '1M', 'YTD', '1Y', '5Y', 'MAX']);
+      expect(historyPeriods(false)).toEqual(['1W', '1M', 'YTD', '1Y', 'MAX']);
+      const desktopOverview = await renderHook(() => useHistoryPeriod(true));
+      await act(async () => selectHistoryPeriod('5Y'));
       await historyPeriodWrites();
-      expect(storage.get(HISTORY_PERIOD_KEY)).toBe('MAX');
+      expect(storage.get(HISTORY_PERIOD_KEY)).toBe('5Y');
+      expect(result.current).toBe('1M');
+      expect(desktopOverview.result.current).toBe('5Y');
+      await act(async () => resetHistoryPeriodForTests());
+      const restoredOverview = await renderHook(() => useHistoryPeriod(true));
+      await act(async () => {});
+      expect(restoredOverview.result.current).toBe('5Y');
+      expect(result.current).toBe('1M');
       expect(getItem).not.toHaveBeenCalled();
       expect(setItem).not.toHaveBeenCalled();
     } finally {

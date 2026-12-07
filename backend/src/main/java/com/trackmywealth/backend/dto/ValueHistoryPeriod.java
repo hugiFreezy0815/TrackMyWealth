@@ -14,6 +14,7 @@ public enum ValueHistoryPeriod {
   ONE_MONTH("1M"),
   YEAR_TO_DATE("YTD"),
   ONE_YEAR("1Y"),
+  FIVE_YEARS("5Y"),
   MAX("MAX");
 
   private static final int MAX_POINTS = 400;
@@ -35,7 +36,7 @@ public enum ValueHistoryPeriod {
       }
     }
     throw new ApiException(
-        ProblemCode.VALIDATION_FAILED, "period must be one of 1W, 1M, YTD, 1Y, MAX.");
+        ProblemCode.VALIDATION_FAILED, "period must be one of 1W, 1M, YTD, 1Y, 5Y, MAX.");
   }
 
   public LocalDate start(LocalDate today, LocalDate firstActivity) {
@@ -44,6 +45,7 @@ public enum ValueHistoryPeriod {
       case ONE_MONTH -> today.minusMonths(1);
       case YEAR_TO_DATE -> today.withDayOfYear(1);
       case ONE_YEAR -> today.minusYears(1);
+      case FIVE_YEARS -> today.minusYears(5);
       case MAX -> firstActivity.isAfter(today) ? today : firstActivity;
     };
   }
@@ -57,6 +59,7 @@ public enum ValueHistoryPeriod {
         switch (this) {
           case ONE_WEEK, ONE_MONTH -> 1;
           case YEAR_TO_DATE, ONE_YEAR -> 7;
+          case FIVE_YEARS -> 1;
           case MAX ->
               Math.max(
                   1,
@@ -75,7 +78,7 @@ public enum ValueHistoryPeriod {
           switch (this) {
             case ONE_WEEK, ONE_MONTH -> current.plusDays(step);
             case YEAR_TO_DATE, ONE_YEAR -> current.plusWeeks(1);
-            case MAX -> current.plusMonths(step);
+            case FIVE_YEARS, MAX -> current.plusMonths(step);
           };
     }
     dates.add(to);

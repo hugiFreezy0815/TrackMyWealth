@@ -924,6 +924,46 @@ class NetWorthControllerTest {
   }
 
   @Test
+  void fiveYearHistoryUsesOnlyChangesInsideTheWindow() {
+    String token = bootstrapStandardUser();
+    LocalDate end = today();
+    LocalDate start = end.minusYears(5);
+    var gold = createAccount(token, customAsset("Gold", "PRECIOUS_METAL"));
+    recordValuation(token, gold.id(), start.minusYears(2), "500.00");
+    recordValuation(token, gold.id(), start, "1000.00");
+    recordValuation(token, gold.id(), end, "1200.00");
+
+    for (var history :
+        List.of(history(token, "5Y"), portfolioHistory(token, gold.portfolioId(), "5Y"))) {
+      assertThat(history.period()).isEqualTo("5Y");
+      assertThat(history.from()).isEqualTo(start);
+      assertThat(history.to()).isEqualTo(end);
+      assertThat(valueOn(history, start)).isEqualByComparingTo("1000.00");
+      assertThat(history.change().amount()).isEqualByComparingTo("200.00");
+      assertThat(history.change().returnPercent()).isEqualByComparingTo("20.00");
+      assertThat(history.change().returnFrom()).isEqualTo(start);
+    }
+  }
+
+  @Test
+  void fiveYearHistoryStartsOnTheFirstTrackedDayForShortHistory() {
+    String token = bootstrapStandardUser();
+    LocalDate start = today().minusDays(34);
+    var gold = createAccount(token, customAsset("Gold", "PRECIOUS_METAL"));
+    recordValuation(token, gold.id(), start, "1000.00");
+    recordValuation(token, gold.id(), today(), "1100.00");
+
+    for (var history :
+        List.of(history(token, "5Y"), portfolioHistory(token, gold.portfolioId(), "5Y"))) {
+      assertThat(history.from()).isEqualTo(start);
+      assertThat(history.points().get(0).date()).isEqualTo(start);
+      assertThat(history.change().amount()).isEqualByComparingTo("100.00");
+      assertThat(history.change().returnPercent()).isEqualByComparingTo("10.00");
+      assertThat(history.change().returnFrom()).isEqualTo(start);
+    }
+  }
+
+  @Test
   void invalidHistoryPeriodIsRejectedWithValidationFailed() {
     String token = bootstrapStandardUser();
 
@@ -934,7 +974,7 @@ class NetWorthControllerTest {
         .expectStatus()
         .isBadRequest()
         .expectBody(String.class)
-        .value(body -> assertThat(body).contains("VALIDATION_FAILED"));
+        .value(body -> assertThat(body).contains("VALIDATION_FAILED", "1W, 1M, YTD, 1Y, 5Y, MAX"));
   }
 
   @Test

@@ -148,10 +148,25 @@ public class ValueHistoryService {
             ? historyStartRepository.firstActivity(actor.workspaceId(), null, today)
             : firstPortfolioActivity(
                 accounts, portfolioId, firstEvidence, historyStates, zone, today);
-    LocalDate from = period.start(today, firstActivity);
-    List<LocalDate> dates = period.dates(from, today);
+    LocalDate requestedFrom = period.start(today, firstActivity);
     Map<UUID, PortfolioPlacement> placements =
         withSections ? accountService.portfolioPlacementsOf(accounts) : Map.of();
+    PeriodReturns returns =
+        periodReturns(
+            accounts,
+            requestedFrom,
+            today,
+            currency,
+            portfolioId,
+            firstEvidence,
+            historyStates,
+            placements);
+    // Use the same tracking boundary for the five-year chart, change and scope return.
+    LocalDate from =
+        period == ValueHistoryPeriod.FIVE_YEARS && returns.total().from() != null
+            ? returns.total().from()
+            : requestedFrom;
+    List<LocalDate> dates = period.dates(from, today);
     Map<LocalDate, Map<UUID, AccountValuation>> openingHistory =
         accountValuationService.historyFromOpeningBalances(accounts, currency, dates);
     List<Point> points = new ArrayList<>(dates.size());
@@ -270,16 +285,6 @@ public class ValueHistoryService {
               flows.complete() ? flows.contributions() : null,
               capitalMovements);
     }
-    PeriodReturns returns =
-        periodReturns(
-            accounts,
-            from,
-            today,
-            currency,
-            portfolioId,
-            firstEvidence,
-            historyStates,
-            withSections ? placements : Map.of());
     change = change.withReturn(returns.total());
     List<SectionChange> sections = new ArrayList<>();
     if (withSections) {
