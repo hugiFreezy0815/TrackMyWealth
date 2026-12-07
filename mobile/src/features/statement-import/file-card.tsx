@@ -86,7 +86,9 @@ export function DropZone({ flow }: { flow: StatementImport }) {
       <Text style={{ ...TypeScale.caption, color: theme.textSecondary, textAlign: 'center' }}>
         {t('import.drop.formats')}
       </Text>
+      {/* M32: outlined, so the screen's one primary action stays the review's import. */}
       <ActionButton
+        variant="secondary"
         label={t('import.drop.choose')}
         disabled={!enabled}
         onPress={() => void flow.chooseFile()}
@@ -466,6 +468,7 @@ function ProposalForm({
   return (
     <AccountForm
       key={portfolioId}
+      embedded
       portfolio={portfolio.data}
       initial={{
         // The contract names CREDIT_CARD for a card statement, otherwise CASH.

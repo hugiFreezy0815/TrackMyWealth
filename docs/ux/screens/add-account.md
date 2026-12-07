@@ -2,8 +2,8 @@
 
 The shipped step titles use `addAccount.title` and `addAccount.start.title`.
 
-**Figma:** M17 Add account (90:2658) · M16 Enter statement balance (90:2596) for the
-starting-value step. Web: the same form in a dialog (no W frame; it uses the W11 dialog
+**Figma:** M17 Add account (90:2658, DE 94:2863) · M16 Enter statement balance (90:2596, DE
+94:2806) for the starting-value step. Aligned in #755. Web: the same form in a dialog (no W frame; it uses the W11 dialog
 layout).
 **Requirements:** US-05-02 (account type and currency are immutable), US-05-04 (capability flags
 drive the UI, never the type), US-05-05 (custom asset with manual valuations), FR-NAV-13/14,
@@ -138,6 +138,12 @@ Errors:
 |---|---|---|
 | "IBAN or account number" sent with the account | sent in a second request after create | the identifier is its own resource (US-07-10) |
 | Checkbox "Enter an opening balance next" | always offer step 2, with "Skip for now" | fewer accounts without a starting value (NFR-UX-005) |
+| No opening date field | "Opened on (optional)" after the currency | #585: the opening date bounds value history |
+| No hint under the currency | "The account currency cannot be changed later." | US-05-02, as for the type |
+| Eye control in the header | none | PO 2026-12-05 (#755): no eye in S5–S7 |
+| Web: no frame | the W11 dialog with Cancel and "Add account" on the right | PO 2026-12-04 (#755) |
+| M16 check result card and account row | not in step 2 | the step records the first value; the check belongs to statement balances on S3 |
+| Inside an import (#702) | the form keeps its own Cancel link | the import panel has no header × of its own |
 
 ## Acceptance checks for the UI story
 
