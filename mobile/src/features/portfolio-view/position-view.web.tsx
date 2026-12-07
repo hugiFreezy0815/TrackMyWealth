@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   PositionList,
   CostBasisNote,
+  GainLine,
   NoGainNote,
   showsGainPercent,
   usePositionLabel,
@@ -66,15 +67,39 @@ function PositionCell({
       <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
         {position.displayName}
       </Text>
-      {position.isin ? (
+      {investments ? (
+        // W16: "{ISIN} · price CHF 99.85" on one line; the depot heads its own table.
+        <View
+          style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.one }}
+        >
+          {position.isin ? (
+            <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+              {position.isin}
+              {price && position.price != null && position.priceCurrency ? ' ·' : ''}
+            </Text>
+          ) : null}
+          {price && position.price != null && position.priceCurrency ? (
+            <>
+              <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+                {msg(intl, 'investments.pricePrefix')}
+              </Text>
+              <Amount
+                value={position.price}
+                currency={position.priceCurrency}
+                style={{ ...TypeScale.caption, color: theme.textSecondary }}
+              />
+            </>
+          ) : null}
+        </View>
+      ) : position.isin ? (
         <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{position.isin}</Text>
       ) : null}
-      {depotName ? (
+      {depotName && !investments ? (
         <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{depotName}</Text>
       ) : null}
       {/* Shown on Investments too, unlike the phone row: W16 puts "price {price}" in this cell
           because the table has no Price column (PO 2026-11-22). */}
-      {price && position.price != null && position.priceCurrency ? (
+      {!investments && price && position.price != null && position.priceCurrency ? (
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.one }}
         >
@@ -153,7 +178,9 @@ function PositionTable({
   const intl = useIntl();
   const { width } = useWindowDimensions();
   if (width < POSITION_TABLE_MIN_WIDTH) return <PositionList {...props} />;
-  const framed = onOpen != null || depotPage != null;
+  const framed = onOpen != null || depotPage != null || investments != null;
+  // W16: small capitals in a header row as high as its text (I7).
+  const compactHeader = investments != null;
   const line = `1px solid ${theme.borderDefault}`;
   const cell: CSSProperties = {
     padding: `${Spacing.two}px ${Spacing.compact}px`,
@@ -163,11 +190,9 @@ function PositionTable({
   };
   // Long security names may break anywhere; amounts and units must never break mid-number.
   const nameCell: CSSProperties = { ...cell, overflowWrap: 'anywhere' };
-  const headerText = {
-    ...TypeScale.caption,
-    fontWeight: '600',
-    color: theme.textSecondary,
-  } as const;
+  const headerText = compactHeader
+    ? ({ ...TypeScale.overline, color: theme.textSecondary, textTransform: 'uppercase' } as const)
+    : ({ ...TypeScale.caption, fontWeight: '600', color: theme.textSecondary } as const);
   const numeric: CSSProperties = { textAlign: 'end' };
   function column(key: PositionSort['key'] | 'price', labelId: string) {
     const label = msg(intl, labelId);
@@ -181,6 +206,15 @@ function PositionTable({
         style={{
           ...cell,
           ...(framed ? { borderTop: 0, backgroundColor: theme.bgSubtle } : null),
+          ...(compactHeader
+            ? {
+                backgroundColor: undefined,
+                // The button's 44 px target is the row's height: no padding above or below.
+                paddingTop: 0,
+                paddingBottom: 0,
+                paddingInlineStart: key === 'name' ? Spacing.three : Spacing.compact,
+              }
+            : null),
           textAlign: key === 'name' ? 'start' : 'end',
         }}
       >
@@ -192,21 +226,22 @@ function PositionTable({
               ...headerText,
               // A plain DOM element: a unitless line height would multiply the font size.
               lineHeight: `${headerText.lineHeight}px`,
+              // The app's 44 px target, as the rows and the phone's sort menu (small type only).
               minHeight: 44,
               padding: 0,
               border: 0,
               background: 'transparent',
-              color: theme.brandLink,
+              color: compactHeader ? theme.textSecondary : theme.brandLink,
               cursor: 'pointer',
             }}
           >
-            <Text style={{ color: theme.brandLink }}>{label}</Text>
+            <Text style={compactHeader ? headerText : { color: theme.brandLink }}>{label}</Text>
             {direction ? (
               <span style={{ display: 'inline-flex', verticalAlign: 'text-bottom' }}>
                 <Icon
                   name={direction === 'ascending' ? 'chevron-up' : 'chevron-down'}
-                  size={16}
-                  color={theme.brandLink}
+                  size={compactHeader ? 12 : 16}
+                  color={compactHeader ? theme.textSecondary : theme.brandLink}
                 />
               </span>
             ) : null}
@@ -219,11 +254,19 @@ function PositionTable({
   }
   const costCell = (position: Position) => (
     <td style={{ ...cell, ...numeric }}>
-      <Amount
-        value={position.costBasis}
-        currency={position.costBasisCurrency ?? currency}
-        valueKnown={position.costBasisCurrency != null}
-      />
+      {investments && position.costBasis == null ? (
+        // W16 says it here; the gain cell then shows "–".
+        <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
+          {msg(intl, 'investments.noBasis')}
+        </Text>
+      ) : (
+        <Amount
+          value={position.costBasis}
+          currency={position.costBasisCurrency ?? currency}
+          valueKnown={position.costBasisCurrency != null}
+          style={investments ? { color: theme.textSecondary } : undefined}
+        />
+      )}
     </td>
   );
   const table = (
@@ -236,7 +279,10 @@ function PositionTable({
       </caption>
       <thead>
         <tr>
-          {column('name', 'portfolio.positions.column.position')}
+          {column(
+            'name',
+            investments ? 'investments.column.security' : 'portfolio.positions.column.position',
+          )}
           {column('units', 'portfolio.positions.column.units')}
           {priceColumn ? column('price', 'portfolio.positions.price') : null}
           {investments ? column('costBasis', 'investments.costBasis') : null}
@@ -248,7 +294,9 @@ function PositionTable({
       <tbody>
         {positions.map((position) => (
           <tr key={position.securityId}>
-            <td style={nameCell}>
+            <td
+              style={compactHeader ? { ...nameCell, paddingInlineStart: Spacing.three } : nameCell}
+            >
               <PositionCell
                 position={position}
                 currency={currency}
@@ -256,7 +304,7 @@ function PositionTable({
                 depotName={investments?.showDepotName ? accountName : undefined}
                 asOf={investments?.asOf ?? depotPage?.asOf}
                 investments={investments != null}
-                logo={framed}
+                logo={framed && !investments}
                 price={onOpen == null && !priceColumn}
               />
             </td>
@@ -279,7 +327,7 @@ function PositionTable({
                   value={position.valueInAccountCurrency}
                   currency={currency}
                   valueKnown={isValueKnown(position.valueStatus)}
-                  style={depotPage ? TypeScale.labelMedium : undefined}
+                  style={depotPage || investments ? TypeScale.labelMedium : undefined}
                 />
                 <ValueStatusBadge
                   status={position.valueStatus}
@@ -290,17 +338,37 @@ function PositionTable({
             {depotPage ? costCell(position) : null}
             <td style={{ ...cell, ...numeric }}>
               <View style={{ alignItems: 'flex-end', gap: Spacing.one }}>
-                <GainFigures
-                  position={position}
-                  currency={currency}
-                  omitMissing={Boolean(investments)}
-                  colored={framed}
-                />
-                <NoGainNote
-                  position={position}
-                  currency={currency}
-                  investments={Boolean(investments)}
-                />
+                {investments ? (
+                  <>
+                    <GainLine
+                      position={position}
+                      currency={currency}
+                      style={TypeScale.bodyMedium}
+                      table
+                    />
+                    {/* "No cost basis" is in its own column (W16): a dash here. Other reasons stay;
+                        a missing figure is never blank. */}
+                    {position.costBasis == null ||
+                    (shownGain(position, currency)?.percent == null &&
+                      showsGainPercent(position, currency, true)) ? (
+                      <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
+                        {'–'}
+                      </Text>
+                    ) : (
+                      <NoGainNote position={position} currency={currency} investments />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <GainFigures
+                      position={position}
+                      currency={currency}
+                      omitMissing={false}
+                      colored={framed}
+                    />
+                    <NoGainNote position={position} currency={currency} />
+                  </>
+                )}
                 <CostBasisNote position={position} />
               </View>
             </td>
@@ -361,7 +429,11 @@ function PositionTable({
         backgroundColor: theme.bgSurface,
       }}
     >
-      {table}
+      {/* Large amounts can make the table wider than its card: it scrolls sideways inside the
+          rounded frame instead of losing its last columns (#754). */}
+      <div data-testid="positions-table-scroller" style={{ overflowX: 'auto' }}>
+        {table}
+      </div>
     </View>
   ) : (
     table
