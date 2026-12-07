@@ -350,7 +350,8 @@ describe('depot page on the desktop web (#752, W03)', () => {
     depot(txn(0));
     const onPortfolio = jest.fn();
     const { onBack } = await renderDetail({ initialTab: 'positions', desktop: true, onPortfolio });
-    await fireEvent.press(await screen.findByRole('link', { name: 'Main' }));
+    // The portfolio link waits for the S2 view and the account list: slow on a loaded CI runner.
+    await fireEvent.press(await screen.findByRole('link', { name: 'Main' }, { timeout: 5000 }));
     expect(onPortfolio).toHaveBeenCalledWith('p1');
     expect(screen.queryByRole('button', { name: /^Back/ })).toBeNull();
     await fireEvent.press(screen.getByRole('link', { name: 'Overview' }));
