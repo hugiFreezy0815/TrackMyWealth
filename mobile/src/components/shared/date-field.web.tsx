@@ -9,6 +9,10 @@ import { FieldMessages, isValidIsoDate } from './fields';
 
 export { isoToLocalDate, localDateToIso, type DateFieldProps } from './date-field.shared';
 
+/** react-native-web's `System` font, which every other field renders in. */
+const SYSTEM_FONT_STACK =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
 /**
  * Web build of DateField: @react-native-community/datetimepicker has no web implementation, so
  * the browser's own date picker (`<input type="date">`) chooses the date. Its value is already
@@ -50,7 +54,8 @@ export function DateField({
           ...TypeScale.bodyLarge,
           // CSS reads a unitless line-height as a multiple of the font size.
           lineHeight: `${TypeScale.bodyLarge.lineHeight}px`,
-          fontFamily: 'inherit',
+          // The stack react-native-web gives text and inputs: 'inherit' fell back to a serif (#755).
+          fontFamily: SYSTEM_FONT_STACK,
           minHeight: 44,
           boxSizing: 'border-box',
           borderStyle: 'solid',

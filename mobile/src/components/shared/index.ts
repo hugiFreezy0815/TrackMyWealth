@@ -11,6 +11,7 @@ export {
 } from './value-status';
 export {
   TextField,
+  SearchField,
   AmountField,
   ChoiceField,
   CurrencyPicker,
