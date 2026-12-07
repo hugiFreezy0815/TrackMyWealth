@@ -2,11 +2,17 @@
 // WCAG 2.1 AA and horizontal overflow. Data: ../745-web-check/mock-server.mjs plus the accounts and
 // transactions of ../753-web-check/data.mjs.
 //   node ../745-web-check/mock-server.mjs <web export> &
-//   NODE_PATH=<folder with playwright + axe-core>/node_modules node nav-web.mjs <out> [langs] [schemes] [widths]
+//   NODE_PATH=<folder with playwright + axe-core>/node_modules [TMW_APP=<app URL>] node nav-web.mjs <out> [langs] [schemes] [widths]
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { accounts, answer } from "../753-web-check/data.mjs";
+if (!process.env.NODE_PATH || process.argv.length < 3) {
+  console.error(
+    "Usage: NODE_PATH=<folder with playwright + axe-core>/node_modules [TMW_APP=<app URL>] node nav-web.mjs <out> [langs] [schemes] [widths]",
+  );
+  process.exit(2);
+}
 const require = createRequire(process.env.NODE_PATH + "/x.js");
 const { chromium } = require("playwright");
 const axe = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -17,8 +23,12 @@ const [
   widths = "320,390,720,1024,1440",
 ] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
+// The web app of the mock server; TMW_APP when another check already holds its port.
+const APP = process.env.TMW_APP ?? "http://localhost:8746/";
 
 // Route, the entry that must be current (phone/tablet, desktop), and what shows the screen is there.
+// Each marker belongs to that screen only, so a route that fails to render cannot pass on the
+// screen shown before it (text such as "DKB" is on the Overview as well).
 const ROUTES = [
   [
     "overview",
@@ -26,7 +36,12 @@ const ROUTES = [
     ["/overview", "/overview"],
     { testId: "overview-section-tiles" },
   ],
-  ["portfolio", "/overview/p3", ["/overview", "/overview"], { text: /DKB/ }],
+  [
+    "portfolio",
+    "/overview/p3",
+    ["/overview", "/overview"],
+    { testId: "portfolio-screen" },
+  ],
   [
     "account",
     "/accounts/g1",
@@ -43,23 +58,33 @@ const ROUTES = [
     "add-account",
     "/portfolios/p3/accounts/new",
     ["/overview", "/overview"],
-    { text: /Account name|Kontoname/ },
+    { heading: /^(Add account|Konto hinzufügen)$/ },
   ],
   [
     "add-portfolio",
     "/portfolios/new",
     ["/overview", "/overview"],
-    { text: /Step 1 |Schritt 1 / },
+    { heading: /^(Add portfolio|Portfolio hinzufügen)$/ },
   ],
-  ["import", "/imports/new", ["/overview", "/overview"], { text: /CSV/ }],
+  [
+    "import",
+    "/imports/new",
+    ["/overview", "/overview"],
+    { heading: /^(Import statement|Kontoauszug importieren)$/ },
+  ],
   [
     "investments",
     "/investments",
     ["/investments", "/investments"],
-    { text: /./ },
+    { heading: /^(Investments|Anlagen)$/ },
   ],
-  ["more", "/more", ["/more", null], { text: /./ }],
-  ["settings", "/settings", ["/more", "/settings"], { text: /./ }],
+  ["more", "/more", ["/more", null], { heading: /^(More|Mehr)$/ }],
+  [
+    "settings",
+    "/settings",
+    ["/more", "/settings"],
+    { heading: /^(Settings|Einstellungen)$/ },
+  ],
 ];
 
 const LABELS = {
@@ -113,10 +138,17 @@ for (const lang of langs.split(","))
         const list = await (
           await route.fetch({ url: url.origin + "/api/v1/portfolios" })
         ).json();
-        return route.fulfill({
-          json: list.content.find(({ id }) => id === one[1]),
-          headers: { ETag: '"1"' },
-        });
+        const portfolio = list.content.find(({ id }) => id === one[1]);
+        if (!portfolio)
+          return route.fulfill({
+            status: 404,
+            json: {
+              status: 404,
+              code: "PORTFOLIO_NOT_FOUND",
+              title: "Not found",
+            },
+          });
+        return route.fulfill({ json: portfolio, headers: { ETag: '"1"' } });
       }
       if (!["/accounts", "/users/me"].includes(path)) return route.continue();
       const response = await route.fetch();
@@ -125,7 +157,7 @@ for (const lang of langs.split(","))
       else body.language = lang.toUpperCase();
       return route.fulfill({ response, json: body });
     });
-    await page.goto("http://localhost:8746/", { waitUntil: "networkidle" });
+    await page.goto(APP, { waitUntil: "networkidle" });
     await page
       .getByLabel(/^(Email|E-Mail)/)
       .first()
@@ -153,7 +185,7 @@ for (const lang of langs.split(","))
         }, path);
         const shown = ready.testId
           ? page.getByTestId(ready.testId).last()
-          : page.getByText(ready.text).first();
+          : page.getByRole("heading", { name: ready.heading }).first();
         if (
           !(await shown.waitFor({ timeout: 15000 }).then(
             () => true,
@@ -183,7 +215,8 @@ for (const lang of langs.split(","))
         });
         const current = await page.evaluate(() =>
           [...document.querySelectorAll('[aria-current="page"]')]
-            .filter((e) => e.offsetParent)
+            // Not offsetParent: it is null for a visible position: fixed bar or sidebar.
+            .filter((e) => e.checkVisibility())
             .map((e) => (e.getAttribute("aria-label") ?? e.textContent).trim()),
         );
         const overflow = await page.evaluate(

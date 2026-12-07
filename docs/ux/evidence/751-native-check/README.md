@@ -1,6 +1,9 @@
 # #751 web and native check: native navigation (US-01-20)
 
-Run on 2026-12-05 and 2026-12-06 against `main` 3066ce9c (after #785 and #787).
+The device checks ran on 2026-12-04 (iOS simulator) and 2026-12-05 (Android emulator); their
+findings were fixed in #785 and #787. The board comparisons below come from Release builds of `main`
+after those fixes (committed with this evidence on 2026-12-06). The web check last ran on 2026-12-07 against `main`
+f2ca5b45 (after #755).
 
 ## Web (Chrome, `nav-web.mjs`)
 
@@ -9,7 +12,9 @@ Data: the mocked API of [#745](../745-web-check/README.md) with the accounts and
 add portfolio, import, Investments, More and Settings.
 
 English and German, light and dark, at 320 (= 640 px at 200 % zoom), 390, 720, 1024 and 1440 px: all
-192 combinations pass.
+192 combinations pass (2026-12-07, `main` f2ca5b45). Each route waits for a marker only its own screen
+has (a test ID or its heading), so a route that does not render cannot pass on the screen shown before
+it. Run it with `TMW_APP=<app URL>` when another check holds the mock server's ports.
 
 - On every route exactly one navigation entry is current, and it is the right one: Overview on
   portfolio, account, transaction, add and import pages; More on Settings below 1024 px; Settings in
@@ -17,7 +22,7 @@ English and German, light and dark, at 320 (= 640 px at 200 % zoom), 390, 720, 1
 - Nothing runs past the edge of the page.
 - axe finds no WCAG 2.1 AA problems. The rule `label-content-name-mismatch` is off, as in #745.
 
-Images:
+Images (from the first web run, before #755):
 
 - `web-m25-vs-app.png`: Figma M25 (`115:2999`), then the app in EN light and DE dark at 390 px
 - `web-current-entry-390.png` and `web-current-entry-1440.png`: the current entry on import,
