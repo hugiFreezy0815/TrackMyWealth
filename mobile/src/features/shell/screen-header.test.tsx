@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { IconButton } from '@/components/shared';
@@ -64,6 +64,33 @@ describe('ScreenHeader on native (#751, boards 229:204 / 229:467)', () => {
     expect(screen.getByTestId('icon-arrow-left', HIDDEN)).toBeTruthy();
     expect(screen.getByTestId('icon-more-vertical', HIDDEN)).toBeTruthy();
     expect(screen.queryByTestId('icon-more', HIDDEN)).toBeNull();
+  });
+
+  it('puts a long iOS title below the buttons when it would need more than two lines', async () => {
+    Platform.OS = 'ios';
+    await render(
+      withIntl(
+        <ScreenHeader
+          title="Demo · Alpine Lantern Depot"
+          context="Demo · Alpine Lantern Investments"
+          back={{ label: 'Back', onPress: jest.fn() }}
+          actions={<IconButton icon="more" label="Actions" onPress={jest.fn()} />}
+        />,
+      ),
+    );
+    const layout = (width: number) => ({ nativeEvent: { layout: { width } } });
+    // Font scale 2 in jest: each word fits the 192 px centre column, the title does not fit in two lines.
+    await act(async () => {
+      fireEvent(screen.getByTestId('screen-header'), 'layout', layout(400));
+      fireEvent(screen.getByTestId('screen-header-actions'), 'layout', layout(96));
+    });
+
+    const title = screen.getByRole('header', { name: 'Demo · Alpine Lantern Depot' });
+    expect(title).not.toHaveStyle({ textAlign: 'center' });
+    expect(screen.getByText('Demo · Alpine Lantern Investments')).not.toHaveStyle({
+      textAlign: 'center',
+    });
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveStyle({ borderRadius: 22 });
   });
 
   it.each([

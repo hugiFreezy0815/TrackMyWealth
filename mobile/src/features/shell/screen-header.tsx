@@ -56,10 +56,12 @@ export function ScreenHeader({
     platform === 'ios'
       ? width - 2 * (side + Spacing.two)
       : width - actionsWidth - Spacing.two - (back ? TouchTarget + Spacing.two : 0);
+  const letter = LETTER_WIDTH * type.fontSize * (fontScale || 1);
+  // iOS also stacks when the centred title would need more than two lines (large text).
   const stacked =
     width > 0 &&
     actionsWidth > 0 &&
-    longestWord * LETTER_WIDTH * type.fontSize * (fontScale || 1) > room;
+    (longestWord * letter > room || (platform === 'ios' && title.length * letter > 2 * room));
   const showActions = actions != null || privacyToggle;
   const backButton = back ? (
     <IconButton
@@ -81,7 +83,37 @@ export function ScreenHeader({
   );
   const contextStyle = { ...TypeScale.caption, color: theme.textSecondary };
 
-  if (platform === 'ios' && !stacked) {
+  if (platform === 'ios' && stacked) {
+    // The buttons keep their row; the context and title take the full width below it.
+    return (
+      <HeaderButtonStyleContext.Provider value={platform}>
+        <View
+          testID="screen-header"
+          onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+          style={{ gap: Spacing.two }}
+        >
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          >
+            {backButton}
+            {showActions ? actionRow : null}
+          </View>
+          <View>
+            {context ? <Text style={contextStyle}>{context}</Text> : null}
+            <Text
+              ref={titleRef}
+              accessibilityRole="header"
+              style={{ ...type, color: theme.textPrimary }}
+            >
+              {title}
+            </Text>
+          </View>
+        </View>
+      </HeaderButtonStyleContext.Provider>
+    );
+  }
+
+  if (platform === 'ios') {
     return (
       <HeaderButtonStyleContext.Provider value={platform}>
         <View
