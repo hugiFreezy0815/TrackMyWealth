@@ -10,7 +10,7 @@ export default function ImportRoute() {
   const intl = useIntl();
   const router = useAppRouter();
   return (
-    <ModalFormScreen title={intl.formatMessage({ id: 'statement.title' })}>
+    <ModalFormScreen kind="import" title={intl.formatMessage({ id: 'statement.title' })}>
       <StatementImportScreen
         guardNativeBack
         onExit={() => leaveScreen(router)}

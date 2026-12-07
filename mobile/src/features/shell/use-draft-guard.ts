@@ -45,5 +45,6 @@ export function useDraftGuard() {
     },
     [disablePrevention],
   );
-  return { onDraft: setDraft, leave };
+  // The web dialog (W11) asks itself before ×, Escape or the browser close it over unsaved input.
+  return { onDraft: setDraft, leave, draft };
 }

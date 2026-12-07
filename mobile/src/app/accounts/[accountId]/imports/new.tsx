@@ -11,7 +11,7 @@ export default function AccountImportRoute() {
   const router = useAppRouter();
   const { accountId, batchId } = useLocalSearchParams<{ accountId: string; batchId?: string }>();
   return (
-    <ModalFormScreen title={intl.formatMessage({ id: 'statement.title' })}>
+    <ModalFormScreen kind="import" title={intl.formatMessage({ id: 'statement.title' })}>
       <StatementImportScreen
         guardNativeBack
         accountId={accountId}
