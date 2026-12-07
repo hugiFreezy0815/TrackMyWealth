@@ -48,9 +48,12 @@ function topDialog(target: Target): Entry | undefined {
 }
 
 /**
- * Web: Escape closes an open dialog (WCAG 2.1.2 / APG dialog pattern). react-native-web's Modal
- * does not call onRequestClose for Escape, so the dialog listens itself while it is open. When
- * dialogs are stacked (a picker over the W11 add dialog), one Escape closes only the inner one.
+ * Web: Escape closes an open dialog (WCAG 2.1.2 / APG dialog pattern). The dialogs listen
+ * themselves while they are open, in the capture phase: react-native-web's TextInput stops a
+ * key's keydown from bubbling, so Escape typed in a field would never arrive. react-native-web's
+ * Modal has an Escape of its own (keyup, to the modal it last showed); the dialogs leave it no
+ * onRequestClose on the web, so one Escape is handled once. When dialogs are stacked (a picker or
+ * the discard question over the W11 add dialog), one Escape closes only the one on top (#755).
  * Returns the depth the dialog provides to its content through EscapeDepth.
  */
 export function useEscapeKey(
@@ -72,9 +75,9 @@ export function useEscapeKey(
         latest.current();
       }
     };
-    target.addEventListener('keydown', listener);
+    target.addEventListener('keydown', listener, true);
     return () => {
-      target.removeEventListener('keydown', listener);
+      target.removeEventListener('keydown', listener, true);
       openDialogs.splice(openDialogs.indexOf(entry), 1);
     };
   }, [active, target, depth]);

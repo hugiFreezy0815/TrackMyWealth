@@ -152,6 +152,28 @@ describe('ModalFormScreen on the web (#755)', () => {
     expect(mockReplace).toHaveBeenCalledWith('/investments');
   });
 
+  it("leaves Escape to its own listener, not react-native-web's Modal (#755)", async () => {
+    width(1300);
+    await renderWithIntl(
+      <ModalFormScreen title="Add portfolio" draft="unsaved">
+        <Text>form</Text>
+      </ModalFormScreen>,
+    );
+    // On the web, onRequestClose only carries react-native-web's own Escape (keyup, to the modal
+    // it showed last): with it, one Escape could close the form under the discard question.
+    const modals: { props: Record<string, unknown> }[] = [];
+    const walk = (node: unknown): void => {
+      if (node == null || typeof node === 'string') return;
+      if (Array.isArray(node)) return node.forEach(walk);
+      const element = node as { type: string; props: Record<string, unknown>; children: unknown };
+      if (element.type === 'Modal') modals.push(element);
+      walk(element.children);
+    };
+    walk(screen.toJSON());
+    expect(modals.length).toBeGreaterThan(0);
+    for (const modal of modals) expect(modal.props.onRequestClose).toBeUndefined();
+  });
+
   it('is no dialog for a form outside it', async () => {
     width(1300);
     await renderWithIntl(<Form onClose={jest.fn()} />);

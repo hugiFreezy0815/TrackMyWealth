@@ -101,3 +101,17 @@ describe('useEscapeKey (a dialog opened over a deeper one)', () => {
     expect(closeForm).not.toHaveBeenCalled();
   });
 });
+
+describe('useEscapeKey (Escape typed in a field)', () => {
+  it('listens in the capture phase, which a TextInput that stops keydown bubbling cannot block', async () => {
+    const target = { addEventListener: jest.fn(), removeEventListener: jest.fn() };
+    const view = await renderHook(() => useEscapeKey(true, jest.fn(), target));
+    expect(target.addEventListener).toHaveBeenCalledWith('keydown', expect.any(Function), true);
+    await view.unmount();
+    expect(target.removeEventListener).toHaveBeenCalledWith(
+      'keydown',
+      target.addEventListener.mock.calls[0][1],
+      true,
+    );
+  });
+});

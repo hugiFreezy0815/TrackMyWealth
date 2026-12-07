@@ -272,7 +272,9 @@ export function Dialog({
       transparent
       visible={visible}
       animationType={reducedMotion ? 'none' : bottom ? 'slide' : 'fade'}
-      onRequestClose={requestClose}
+      // Native: Android's back button. Web: only react-native-web's own Escape, which useEscapeKey
+      // handles for the dialog on top, so it is left out there.
+      onRequestClose={Platform.OS === 'web' ? undefined : requestClose}
       onDismiss={onDismiss}
       onShow={focusOnOpen}
     >

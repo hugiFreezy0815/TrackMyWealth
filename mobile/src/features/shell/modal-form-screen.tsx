@@ -267,7 +267,8 @@ function FormDialog({
       visible
       animationType="none"
       accessibilityLabel={title}
-      onRequestClose={requestClose}
+      // No onRequestClose: on the web it only carries react-native-web's own Escape, which
+      // useEscapeKey already handles for the dialog on top (a question or picker over this one).
       onShow={() => moveAccessibilityFocus(heading.current)}
     >
       <View
