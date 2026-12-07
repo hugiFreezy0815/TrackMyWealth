@@ -27,9 +27,15 @@ transaction, add and statement-import URLs. More is current on the compact Setti
 
 ## Differences from Figma
 
-| Control           | Current implementation                                                   | Status                         |
-| ----------------- | ------------------------------------------------------------------------ | ------------------------------ |
-| Native tab bar    | Existing shared icon and label bar while the native-tab trial is pending | Pending implementation         |
+| Control        | Boards                | Current implementation                                                                                        | Status                                    |
+| -------------- | --------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Native tab bar | `229:174` / `229:439` | One full-width icon and label bar on both platforms; no floating bar on iOS, no pill behind the selected icon | Pending the native-tab trial              |
+| Back header    | `229:204` / `229:467` | The same header on both platforms: `‹` chevron, left-aligned title, bordered `⋯` and eye buttons              | Open: needs a fix or a PO-accepted reason |
+| Modal form     | `229:227` / `229:483` | Matches; its header has the back-header difference                                                            | –                                         |
+| Bottom sheet   | `229:258` / `229:506` | Matches                                                                                                       | –                                         |
+
+The eye button on detail headers is not in the boards; it stays by a PO decision (#750). Evidence:
+[751-native-check](../evidence/751-native-check/README.md).
 
 Use the [platform checklist](../04-platform-guidelines.md#checklist) for device acceptance. The
 [ADR](../../architecture/adr/0010-native-navigation.md) tracks the tab navigator decision.
