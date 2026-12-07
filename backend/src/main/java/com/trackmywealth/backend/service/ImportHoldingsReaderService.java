@@ -771,7 +771,11 @@ public class ImportHoldingsReaderService {
     return null;
   }
 
+  // A date group that took no part in the match (e.g. in an alternative) reads as no date.
   private static LocalDate parseDate(String value, DateTimeFormatter formatter) {
+    if (value == null) {
+      return null;
+    }
     try {
       return LocalDate.parse(value.strip(), formatter);
     } catch (DateTimeException e) {
