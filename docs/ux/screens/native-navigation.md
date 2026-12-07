@@ -16,11 +16,22 @@ M25 shows tab selection in English at `115:2999` and in German at `115:3443`.
 Web keeps its sidebar or compact navigation. Overview is current on portfolio, account,
 transaction, add and statement-import URLs. More is current on the compact Settings page.
 
+iOS and Android use the system tab bar ([ADR 0010](../../architecture/adr/0010-native-navigation.md)).
+Each tab keeps its own history. A portfolio, account or transaction stays in the tab it was opened
+from: an account opened from Investments keeps Investments selected (PO 2026-12-07). Links from
+outside the app and screens opened from a form open in Overview. Settings is in More. Add and
+import forms open above the tab bar.
+
+A header with a back button follows the platform board: round white buttons and a centred title on
+iOS (`229:204`), plain icons with `←` and `⋮` and a left-aligned title on Android (`229:467`).
+
 ## Leaving a screen on iOS and Android
 
 - Back and Close return to the screen that opened this one. A form opened from an import returns to
   that import.
-- A tab press leaves at most the home tab below the chosen tab. Signing out clears every screen.
+- After a link from outside the app, Back goes to the tab's first screen; from a transaction it goes
+  to the transaction's account first.
+- A tab press shows that tab as it was left. Signing out clears every screen.
 - Closing an add form with unsaved input asks first. While it saves, the form stays open.
 - An open import can be left without discarding it when the device is offline or a request failed.
   It stays open and can be continued later.
@@ -29,7 +40,7 @@ transaction, add and statement-import URLs. More is current on the compact Setti
 
 | Control           | Current implementation                                                   | Status                         |
 | ----------------- | ------------------------------------------------------------------------ | ------------------------------ |
-| Native tab bar    | Existing shared icon and label bar while the native-tab trial is pending | Pending implementation         |
+| Native tab bar    | System tab bar; an account keeps the tab it was opened from               | Selection: PO 2026-12-07       |
 
 Use the [platform checklist](../04-platform-guidelines.md#checklist) for device acceptance. The
 [ADR](../../architecture/adr/0010-native-navigation.md) tracks the tab navigator decision.
