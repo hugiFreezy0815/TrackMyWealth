@@ -44,6 +44,11 @@ type Props = {
   wide?: boolean;
   /** Room for the home indicator where the shell's safe area does not apply (iOS page sheets). */
   bottomInset?: number;
+  /**
+   * The content has text fields (the import's account panel, #804): iOS scrolls the focused field
+   * above the keyboard, and a tap on a button while the keyboard is open reaches the button.
+   */
+  keyboardAware?: boolean;
 };
 
 export function ShellScreen({
@@ -58,6 +63,7 @@ export function ShellScreen({
   virtualizedNative = false,
   wide = false,
   bottomInset = 0,
+  keyboardAware = false,
 }: Props) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -115,10 +121,13 @@ export function ShellScreen({
   }
   return (
     <ScrollView
+      testID="shell-scroll"
       style={{ backgroundColor: theme.background }}
       refreshControl={refreshControl}
       onScroll={scroll.notify}
       scrollEventThrottle={100}
+      automaticallyAdjustKeyboardInsets={keyboardAware}
+      keyboardShouldPersistTaps={keyboardAware ? 'handled' : undefined}
       contentContainerStyle={[
         styles.scroll,
         layout === 'phone' && styles.scrollPhone,

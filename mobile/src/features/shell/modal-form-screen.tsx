@@ -19,6 +19,7 @@ import { ActionButton, Dialog, IconButton, moveAccessibilityFocus } from '@/comp
 import { EscapeDepth } from '@/components/shared/escape-depth';
 import { useEscapeKey } from '@/components/shared/escape-key';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useTheme } from '@/hooks/use-theme';
 
 import { leaveScreen } from './leave';
@@ -193,13 +194,38 @@ function Frame({
             {children}
           </FillFrame>
         ) : (
-          <ShellScreen bottomInset={bottomInset}>
-            {header}
-            {children}
-          </ShellScreen>
+          <KeyboardFrame>
+            <ShellScreen bottomInset={bottomInset} keyboardAware>
+              {header}
+              {children}
+            </ShellScreen>
+          </KeyboardFrame>
         )}
         {sheet && focused ? <ToastHost bottomInset={insets?.bottom ?? 0} /> : null}
       </View>
+    </View>
+  );
+}
+
+/**
+ * The import's page (S7) on native: its account panel has text fields (#804). iOS: ShellScreen's
+ * scroll view moves the focused field above the keyboard itself. Android draws edge-to-edge, so the
+ * window no longer shrinks: the frame leaves the keyboard's space, as S6 does (#755).
+ */
+function KeyboardFrame({ children }: { children: ReactNode }) {
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const keyboardOverlap = useKeyboardOverlap(frame, useFormRoot());
+  return (
+    <View
+      ref={frame}
+      testID="form-keyboard-frame"
+      style={{
+        flex: 1,
+        minHeight: 0,
+        paddingBottom: Platform.OS === 'android' ? keyboardOverlap : 0,
+      }}
+    >
+      {children}
     </View>
   );
 }

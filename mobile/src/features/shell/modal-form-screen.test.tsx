@@ -23,6 +23,10 @@ jest.mock('@/components/shared/escape-key', () => {
       web.useEscapeKey(active, onEscape, mockKeys),
   };
 });
+let mockKeyboardOverlap = 0;
+jest.mock('@/hooks/use-keyboard-overlap', () => ({
+  useKeyboardOverlap: () => mockKeyboardOverlap,
+}));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: jest.fn(),
@@ -62,6 +66,7 @@ const close = () => screen.getByRole('button', { name: 'Close' });
 
 beforeEach(() => {
   mounts = 0;
+  mockKeyboardOverlap = 0;
   mockReplace.mockClear();
   jest.replaceProperty(Platform, 'OS', 'web');
 });
@@ -196,5 +201,43 @@ describe('ModalFormScreen on a phone (#755)', () => {
       </ModalFormScreen>,
     );
     expect(onRoot.mock.lastCall?.[0]?.current).toBeTruthy();
+  });
+});
+
+describe('The import page and the keyboard (#804)', () => {
+  const importPage = () => (
+    <ModalFormScreen kind="import" title="Import statement">
+      <TextInput accessibilityLabel="IBAN" />
+    </ModalFormScreen>
+  );
+
+  it('Android: leaves the space the keyboard covers below the page', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    width(390);
+    mockKeyboardOverlap = 300;
+    await renderWithIntl(importPage());
+    expect(screen.getByTestId('form-keyboard-frame')).toHaveStyle({ paddingBottom: 300 });
+    expect(screen.getByTestId('shell-scroll').props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  it('iOS: lets the scroll view move the focused field, without padding twice', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    width(390);
+    mockKeyboardOverlap = 300;
+    await renderWithIntl(importPage());
+    expect(screen.getByTestId('form-keyboard-frame')).toHaveStyle({ paddingBottom: 0 });
+    const scroll = screen.getByTestId('shell-scroll');
+    expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
+    expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  it('web: leaves the page as it was', async () => {
+    width(390);
+    mockKeyboardOverlap = 300;
+    await renderWithIntl(importPage());
+    expect(screen.queryByTestId('form-keyboard-frame')).toBeNull();
+    const scroll = screen.getByTestId('shell-scroll');
+    expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(false);
+    expect(scroll.props.keyboardShouldPersistTaps).toBeUndefined();
   });
 });
