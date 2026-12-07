@@ -1,6 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
-import { Alert, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import {
+  Alert,
+  Keyboard,
+  Platform,
+  Pressable,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 
 import {
   ActionButton,
@@ -70,6 +78,12 @@ export function StatementImportScreen({
   const intl = useIntl();
   const exit = guarded ? () => setExitRequested(true) : onExit;
   const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit: exit });
+  // A tap reaches a button with the keyboard open (the account panel's Add account, #804). When it
+  // opens a question or moves to the next step, the keyboard closes, so it covers neither (#808).
+  const batchStatus = flow.batch?.status;
+  useEffect(() => {
+    if (Platform.OS !== 'web') Keyboard.dismiss();
+  }, [flow.dialog, flow.reviewing, batchStatus]);
   // Discarding needs the server. Without it, the member may leave and continue the open import later.
   const askExit =
     guarded && (!flow.online || flow.error !== null)
