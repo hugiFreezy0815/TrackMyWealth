@@ -1,16 +1,11 @@
-import { useQueries } from '@tanstack/react-query';
-
-import { portfolioViewQuery, usePortfolios } from '@/api/queries/resources';
 import { needsHoldsPositions } from '@/features/portfolio-view/model';
+import { usePortfolioDirectory } from '@/features/portfolio-view/use-portfolio-directory';
 import { usePositionAccounts } from '@/features/portfolio-view/use-position-accounts';
 
 import { investmentDepots } from './model';
 
 export function useInvestmentDepots() {
-  const portfolios = usePortfolios();
-  const views = useQueries({
-    queries: (portfolios.data ?? []).map(({ id }) => portfolioViewQuery(id)),
-  });
+  const { portfolios, views } = usePortfolioDirectory();
   const summaryIds = views.flatMap(
     ({ data }) =>
       data?.sections.flatMap((section) =>

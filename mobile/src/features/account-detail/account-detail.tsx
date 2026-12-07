@@ -743,14 +743,14 @@ export function AccountDetail({
             accountName={summary.name}
             cash={cash}
             filter={positionFilter}
-            positionHref={positionHref}
+            positionHref={archived ? undefined : positionHref}
           />
         ) : positions.data?.positions.length ? (
           <PositionView
             positions={positions.data.positions}
             currency={positions.data.currency}
             accountName={summary.name}
-            positionHref={positionHref}
+            positionHref={archived ? undefined : positionHref}
           />
         ) : positions.data ? (
           <EmptyState title={intl.formatMessage({ id: 'account.noPositions' })} />

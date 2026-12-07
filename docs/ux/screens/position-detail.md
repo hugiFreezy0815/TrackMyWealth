@@ -21,8 +21,8 @@ price, its key figures and, for a fund, what it contains (PO 2026-12-04).
 
 ## Entry points
 
-- A position row on [S11](investments.md), on S3's depot Positions tab, or an S15 issue about this
-  security.
+- A position row on [S11](investments.md), on an active S3 account’s Positions tab (including
+  crypto), or an S15 issue about this security.
 - Deep link `/investments/securities/{securityId}`; `?account={accountId}` preselects a depot.
 
 ## Layout
@@ -48,7 +48,7 @@ available now (PO 2026-12-04).
 - **Phone:** one column. Sectors and countries share one card with two chips.
 - **Web:** holding, price, activity, dividends, sectors and countries on the left. The other blocks
   are in the 360 px column on the right.
-- With one depot, "Held in" is left out and the holding card shows that depot's figures. No frame
+- With one matching account, "Held in" is left out and the holding card names that account and shows its figures. No frame
   draws "Held in": it's a card with one row per depot (logo, depot, units, value) below the holding.
 - With several depots, the holding card shows **only figures the server sends for the whole holding**
   (G11-3). Until then it shows "Held in 2 depots" and no total. The per-depot rows carry the
@@ -58,9 +58,11 @@ available now (PO 2026-12-04).
 
 1. `GET /api/v1/securities/{id}` → `SecurityResponse`: `displayName`, `isin`, `instrumentType`,
    `assetClass`, `denominationCurrency`, `securityCountry`, `completeness`.
-2. Positions: the cached S11 responses (`GET /api/v1/accounts/{accountId}/positions` per
-   depot), with the entries for `securityId = {id}` picked out. Picking entries is a lookup, not
-   a computation.
+2. Use portfolio view rows with a reported position count to find active accounts with holdings,
+   including crypto accounts outside S11’s scope. Reuse the cached
+   `GET /api/v1/accounts/{accountId}/positions` responses and pick the entries for this security.
+   A transient refresh failure keeps the complete cached result with a stale warning and Retry.
+   A partial first load or access denial hides the holding figures and count.
 3. Activity: **Gap G12-1.** Per-account transactions can be filtered by `uncategorized` only.
    A `securityId` filter (on the account list or the workspace list G9-2) is needed. Until then
    the Activity block is **hidden**.
@@ -130,7 +132,9 @@ The PO asked for more detail on this page, with getquin's stock and ETF pages as
   The blocks in the API gaps table, the symbol row, the Data checks link and the Add
   transaction action require their source data or destination. Add cost basis depends on S15
   (#689). The app shows the snapshot date and the currencies involved in a conversion when
-  available. The positions API has no per-position conversion rate or ticker.
+  available. The explanation identifies the valuation as a holdings snapshot and marks a missing
+  unit price as unreported. Cost-basis provenance comes from its own API field. The positions API
+  has no per-position conversion rate, ticker or snapshot-entry method.
 - Investments and the depot Positions tab link directly to S12. A selected depot is shown first
   in Held in. The holding card displays the number of matching depots when there is more than
   one, and per-depot figures come directly from the position snapshots.

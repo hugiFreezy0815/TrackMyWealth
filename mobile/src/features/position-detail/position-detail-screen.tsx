@@ -120,8 +120,11 @@ function SecurityPage({
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const desktop = Platform.OS === 'web' && layoutFor(width) === 'desktop';
-  const { holdings, pending, error, retry } = usePositionHoldings(securityId);
-  const selected = holdings.find(({ account }) => account.accountId === accountId);
+  const { holdings, pending, error, stale, retry } = usePositionHoldings(securityId);
+  const selected =
+    holdings?.length !== 1
+      ? holdings?.find(({ account }) => account.accountId === accountId)
+      : undefined;
   const instrument =
     data.instrumentType && INSTRUMENT_TYPES.has(data.instrumentType)
       ? msg(intl, 'positionDetail.instrument.' + data.instrumentType)
@@ -160,16 +163,28 @@ function SecurityPage({
     </View>
   ) : null;
   const details = <SecurityDetails data={data} assetClass={assetClass} />;
-  const holding = error ? (
-    <ErrorBanner error={error} onRetry={retry} />
-  ) : pending ? (
-    <LoadingSkeleton count={3} />
-  ) : holdings.length > 1 ? (
-    <HeldIn holdings={holdings} accountId={accountId} />
-  ) : holdings[0] ? (
-    <HoldingCard holding={holdings[0]} />
-  ) : (
-    <EmptyState title={msg(intl, 'positionDetail.notHeld')} />
+  const feedback = error ? (
+    <ErrorBanner
+      error={error}
+      message={stale ? msg(intl, 'positionDetail.refreshFailed') : undefined}
+      onRetry={retry}
+    />
+  ) : null;
+  const holding = (
+    <>
+      {feedback}
+      {holdings ? (
+        holdings.length > 1 ? (
+          <HeldIn holdings={holdings} accountId={accountId} />
+        ) : holdings[0] ? (
+          <HoldingCard holding={holdings[0]} />
+        ) : (
+          <EmptyState title={msg(intl, 'positionDetail.notHeld')} />
+        )
+      ) : pending && !error ? (
+        <LoadingSkeleton count={3} />
+      ) : null}
+    </>
   );
 
   return (

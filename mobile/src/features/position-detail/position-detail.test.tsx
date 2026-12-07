@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Slot } from 'expo-router';
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { setStringAsync } from 'expo-clipboard';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 
+import { collectionPage } from '@/api/collection-page.fixture';
 import { ApiError, NetworkError } from '@/api/client';
 import { queryKeys } from '@/api/queries/keys';
 import type { components } from '@/api/schema';
@@ -12,7 +13,7 @@ import PositionDetailRoute from '@/app/investments/securities/[securityId]';
 import { setAmountsHidden } from '@/features/privacy/amount-visibility';
 import { withIntl } from '@/i18n/test-utils';
 
-import { useInvestmentDepots } from '@/features/investments/use-investment-depots';
+import type { PortfolioSection, PortfolioView } from '@/features/portfolio-view/model';
 
 jest.mock('@/api/typed-api', () => ({ typedApi: { get: jest.fn() } }));
 jest.mock('@/global.css', () => ({}));
@@ -20,8 +21,11 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('@/features/auth/use-identity', () => ({ useIdentity: () => undefined }));
-jest.mock('@/features/investments/use-investment-depots', () => ({
-  useInvestmentDepots: jest.fn(),
+const mockWindow = { width: 390, height: 844, scale: 1, fontScale: 1 };
+const originalPlatform = Platform.OS;
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindow,
 }));
 
 const date = '2026-10-31';
@@ -61,12 +65,12 @@ const position: components['schemas']['AccountPositionResponse'] = {
   valueStatus: 'CURRENT',
 };
 
-function depot(id: string, name: string): ReturnType<typeof useInvestmentDepots>['depots'][number] {
+function account(id: string, name: string, section: PortfolioSection['section'] = 'DEPOT') {
   return {
     account: {
       accountId: id,
       name,
-      accountType: 'SECURITIES',
+      accountType: section === 'CRYPTO' ? 'CRYPTO' : 'SECURITIES',
       currency: 'CHF',
       nature: 'ASSET',
       balance: '1150',
@@ -86,27 +90,57 @@ function depot(id: string, name: string): ReturnType<typeof useInvestmentDepots>
       maskedIdentifier: null,
       reconciliationStatus: 'NOT_APPLICABLE',
       statementDate: null,
-    },
-    portfolioName: name,
-    portfolioCurrency: 'CHF',
-    section: 'DEPOT',
+    } satisfies components['schemas']['AccountRow'],
+    section,
   };
 }
 
 let client: QueryClient;
 const get = jest.mocked(typedApi.get);
 
-function useDepots(depots: ReturnType<typeof useInvestmentDepots>['depots']) {
-  jest.mocked(useInvestmentDepots).mockReturnValue({
-    portfolios: {} as ReturnType<typeof useInvestmentDepots>['portfolios'],
-    views: [],
-    summaryIds: [],
-    directoryQueries: [],
-    depots,
-  });
+function portfolio(...rows: ReturnType<typeof account>[]): PortfolioView {
+  const sections = new Map<PortfolioSection['section'], PortfolioSection>();
+  for (const { section, account } of rows) {
+    const existing = sections.get(section);
+    if (existing) existing.accounts.push(account);
+    else
+      sections.set(section, {
+        section,
+        subtotal: '1150',
+        subtotalInWorkspaceCurrency: '1150',
+        complete: true,
+        valueStatus: 'CURRENT',
+        accounts: [account],
+      });
+  }
+  return {
+    portfolioId: 'p1',
+    name: 'Portfolio 1',
+    portfolioType: 'MIXED',
+    portfolioTypeOverridden: false,
+    personalAssetsDefault: false,
+    portfolioCurrency: 'CHF',
+    workspaceCurrency: 'CHF',
+    asOf: date,
+    total: '1150',
+    totalInWorkspaceCurrency: '1150',
+    complete: true,
+    valueStatus: 'CURRENT',
+    warnings: [],
+    sections: [...sections.values()],
+    institutionName: null,
+    logoUrl: null,
+    conversionRate: null,
+    conversionRateDate: null,
+    conversionRateCarriedForward: false,
+    conversionRateStale: false,
+    lastImport: null,
+  };
 }
 
-function show(accountId = 'one') {
+let viewData: PortfolioView;
+
+function show(accountId?: string) {
   return renderRouter(
     {
       _layout: () => (
@@ -115,16 +149,26 @@ function show(accountId = 'one') {
       'investments/securities/[securityId]': PositionDetailRoute,
       'accounts/[accountId]/index': () => <Text>Depot account</Text>,
     },
-    { initialUrl: '/investments/securities/fund?account=' + accountId },
+    { initialUrl: '/investments/securities/fund' + (accountId ? '?account=' + accountId : '') },
   );
 }
 
 function mockApi(forDepot: (id: string) => typeof position) {
   get.mockImplementation(async (path, options) => {
+    if (path === '/api/v1/portfolios')
+      return collectionPage([{ id: viewData.portfolioId }]) as never;
+    if (path === '/api/v1/portfolios/{portfolioId}/view') return viewData as never;
     if (path === '/api/v1/securities/{id}') return security as never;
     if (path === '/api/v1/accounts/{accountId}/positions') {
       const accountId = (options?.params as { accountId: string }).accountId;
-      return { accountId, asOf: date, currency: 'CHF', positions: [forDepot(accountId)] } as never;
+      return {
+        accountId,
+        asOf: date,
+        currency: 'CHF',
+        source: 'HOLDINGS_SNAPSHOT',
+        complete: true,
+        positions: [forDepot(accountId)],
+      } as never;
     }
     throw new Error('Unexpected API request: ' + path);
   });
@@ -133,10 +177,12 @@ function mockApi(forDepot: (id: string) => typeof position) {
 beforeEach(async () => {
   await setAmountsHidden(false);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  useDepots([depot('one', 'First depot')]);
+  viewData = portfolio(account('one', 'First depot'));
   mockApi(() => position);
 });
 afterEach(() => {
+  mockWindow.width = 390;
+  Platform.OS = originalPlatform;
   client.clear();
   jest.clearAllMocks();
 });
@@ -158,7 +204,7 @@ it('loads the deep link, shows the single depot holding and lists missing securi
 });
 
 it('shows depot rows and honours the account query parameter without a combined value', async () => {
-  useDepots([depot('one', 'First depot'), depot('two', 'Second depot')]);
+  viewData = portfolio(account('one', 'First depot'), account('two', 'Second depot'));
   mockApi((id) => ({ ...position, valueInAccountCurrency: id === 'one' ? '3150' : '4150' }));
   const view = await show('two');
   expect(await screen.findByText('Held in 2 depots')).toBeOnTheScreen();
@@ -182,7 +228,7 @@ it('hides gain when basis is absent, and masks holding amounts and units in priv
 });
 
 it('does not report a single depot when another depot request fails', async () => {
-  useDepots([depot('one', 'First depot'), depot('two', 'Second depot')]);
+  viewData = portfolio(account('one', 'First depot'), account('two', 'Second depot'));
   mockApi((id) => {
     if (id === 'two') throw new NetworkError('Offline');
     return position;
@@ -190,7 +236,7 @@ it('does not report a single depot when another depot request fails', async () =
   await show();
   expect(await screen.findByRole('button', { name: 'Try again' })).toBeOnTheScreen();
   expect(screen.queryByText('Your holding')).toBeNull();
-  expect(screen.queryByText('No current holding in your depots')).toBeNull();
+  expect(screen.queryByText('No current holding in your accounts')).toBeNull();
 });
 
 it('drops cached security data when the server denies access', async () => {
@@ -200,4 +246,101 @@ it('drops cached security data when the server denies access', async () => {
   expect(await screen.findByText('This is not possible right now.')).toBeOnTheScreen();
   expect(screen.queryByRole('header', { name: security.displayName })).toBeNull();
   expect(screen.queryByText('Your holding')).toBeNull();
+});
+
+it('finds a crypto-only holding using the real portfolio directory', async () => {
+  viewData = portfolio(account('wallet', 'Cold wallet', 'CRYPTO'));
+  await show('wallet');
+  expect(await screen.findByText('Cold wallet')).toBeOnTheScreen();
+  expect(screen.getByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
+});
+
+it('lists a depot and a crypto account holding the same security without a combined value', async () => {
+  viewData = portfolio(account('one', 'First depot'), account('wallet', 'Cold wallet', 'CRYPTO'));
+  mockApi((id) => ({ ...position, valueInAccountCurrency: id === 'one' ? '1150' : '2300' }));
+  await show('wallet');
+  expect(await screen.findByText('Held in 2 accounts')).toBeOnTheScreen();
+  const links = screen.getAllByRole('link');
+  expect(links[0]).toHaveTextContent(/Cold wallet.*Selected account/);
+  expect(links[1]).toHaveTextContent(/First depot/);
+  expect(screen.queryByText(/3[’'\s]450\.00/)).toBeNull();
+});
+
+it.each([
+  ['phone', 390, undefined],
+  ['phone', 390, 'one'],
+  ['phone', 390, 'missing'],
+  ['desktop', 1440, undefined],
+  ['desktop', 1440, 'one'],
+  ['desktop', 1440, 'missing'],
+])('names the single depot on %s at %i px for account=%s', async (_, width, accountId) => {
+  Platform.OS = 'web';
+  mockWindow.width = width;
+  await show(accountId);
+  expect(await screen.findByText('First depot')).toBeOnTheScreen();
+});
+
+it('keeps complete cached holdings visible during a 503 and retries the failed request', async () => {
+  let unavailable = false;
+  mockApi(() => {
+    if (unavailable) throw new ApiError('Unavailable', 503);
+    return position;
+  });
+  await show();
+  expect(await screen.findByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
+
+  unavailable = true;
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: queryKeys.accountPositions('one') });
+  });
+  expect(await screen.findByText(/Saved holdings may be out of date/)).toBeOnTheScreen();
+  expect(screen.getByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
+
+  unavailable = false;
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(screen.queryByText(/Saved holdings may be out of date/)).toBeNull());
+  expect(screen.getByText('First depot')).toBeOnTheScreen();
+});
+
+it('suppresses already cached holdings and the depot name after access to a position request is denied', async () => {
+  let denied = false;
+  mockApi(() => {
+    if (denied) throw new ApiError('Forbidden', 403);
+    return position;
+  });
+  await show();
+  expect(await screen.findByText('First depot')).toBeOnTheScreen();
+
+  denied = true;
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: queryKeys.accountPositions('one') });
+  });
+  expect(await screen.findByText('This is not possible right now.')).toBeOnTheScreen();
+  expect(screen.queryByText('Your holding')).toBeNull();
+  expect(screen.queryByText('First depot')).toBeNull();
+  expect(screen.queryByText(/1[’'\s]150\.00/)).toBeNull();
+});
+
+it('explains a valued holding whose snapshot contains no unit price', async () => {
+  mockApi(() => ({ ...position, price: null }));
+  await show();
+  expect(await screen.findByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
+  await fireEvent.press(screen.getAllByHintText('How this holding is valued')[0]);
+  expect(await screen.findByText('Valuation source')).toBeOnTheScreen();
+  expect(screen.getByText('Holdings snapshot')).toBeOnTheScreen();
+  expect(screen.getByText('Unit price')).toBeOnTheScreen();
+  expect(screen.getByText('Not reported')).toBeOnTheScreen();
+  expect(screen.queryByText('Price source')).toBeNull();
+});
+
+it('names manually entered cost basis while identifying the valuation as a holdings snapshot', async () => {
+  mockApi(() => ({ ...position, costBasisSource: 'ENTERED' }));
+  await show();
+  expect(await screen.findByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
+  await fireEvent.press(screen.getAllByHintText('How this holding is valued')[0]);
+  expect(await screen.findByText('Holdings snapshot')).toBeOnTheScreen();
+  expect(screen.getByText('Entered manually')).toBeOnTheScreen();
+  expect(screen.queryByText('Not reported')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByText('Valuation source')).toBeNull();
 });

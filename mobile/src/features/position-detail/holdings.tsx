@@ -31,7 +31,7 @@ const INLINE = {
 } as const;
 
 export function HoldingCard({ holding }: { holding: Holding }) {
-  const { position, currency, asOf } = holding;
+  const { account, position, currency, asOf } = holding;
   const intl = useIntl();
   const [explaining, setExplaining] = useState(false);
   const theme = useTheme();
@@ -42,7 +42,11 @@ export function HoldingCard({ holding }: { holding: Holding }) {
   const open = () => setExplaining(true);
 
   return (
-    <SectionCard title={msg(intl, 'positionDetail.holding')} overline>
+    <SectionCard
+      title={msg(intl, 'positionDetail.holding')}
+      description={accountDisplayName(account)}
+      overline
+    >
       <View style={INLINE}>
         <Pressable
           accessibilityRole="button"
@@ -115,9 +119,18 @@ export function HoldingCard({ holding }: { holding: Holding }) {
             items={[
               {
                 key: 'source',
-                label: msg(intl, 'positionDetail.priceSource'),
+                label: msg(intl, 'positionDetail.valuationSource'),
                 value: msg(intl, 'positionDetail.statementSnapshot'),
               },
+              ...(!hasPrice
+                ? [
+                    {
+                      key: 'price',
+                      label: msg(intl, 'positionDetail.unitPrice'),
+                      value: msg(intl, 'positionDetail.priceNotReported'),
+                    },
+                  ]
+                : []),
               ...(date
                 ? [{ key: 'date', label: msg(intl, 'positionDetail.snapshotDate'), value: date }]
                 : []),
@@ -160,6 +173,7 @@ export function HeldIn({ holdings, accountId }: { holdings: Holding[]; accountId
   const intl = useIntl();
   const theme = useTheme();
   const selected = holdings.find(({ account }) => account.accountId === accountId);
+  const depotOnly = holdings.every(({ section }) => section === 'DEPOT');
   const ordered = selected
     ? [selected, ...holdings.filter((holding) => holding !== selected)]
     : holdings;
@@ -167,13 +181,15 @@ export function HeldIn({ holdings, accountId }: { holdings: Holding[]; accountId
     <>
       <SectionCard title={msg(intl, 'positionDetail.holding')} overline>
         <Text style={{ ...TypeScale.headingMedium, color: theme.textPrimary }}>
-          {msg(intl, 'positionDetail.depotCount', { count: holdings.length })}
+          {msg(intl, depotOnly ? 'positionDetail.depotCount' : 'positionDetail.accountCount', {
+            count: holdings.length,
+          })}
         </Text>
       </SectionCard>
       <SectionCard title={msg(intl, 'positionDetail.heldIn')} overline>
-        {ordered.map(({ account, position, currency, asOf }) => {
+        {ordered.map(({ account, section, position, currency, asOf }) => {
           const isSelected = selected?.account.accountId === account.accountId;
-          const name = [account.name, account.maskedIdentifier].filter(Boolean).join(' · ');
+          const name = accountDisplayName(account);
           return (
             <Link
               key={account.accountId}
@@ -199,7 +215,14 @@ export function HeldIn({ holdings, accountId }: { holdings: Holding[]; accountId
                 <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 100 }}>
                   <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>{name}</Text>
                   {isSelected ? (
-                    <InfoText small>{msg(intl, 'positionDetail.selectedDepot')}</InfoText>
+                    <InfoText small>
+                      {msg(
+                        intl,
+                        section === 'DEPOT'
+                          ? 'positionDetail.selectedDepot'
+                          : 'positionDetail.selectedAccount',
+                      )}
+                    </InfoText>
                   ) : null}
                   <View style={INLINE}>
                     <Figure value={position.quantity} kind="quantity" style={TypeScale.caption} />
@@ -226,4 +249,8 @@ export function HeldIn({ holdings, accountId }: { holdings: Holding[]; accountId
       </SectionCard>
     </>
   );
+}
+
+function accountDisplayName(account: Holding['account']) {
+  return [account.name, account.maskedIdentifier].filter(Boolean).join(' · ');
 }
