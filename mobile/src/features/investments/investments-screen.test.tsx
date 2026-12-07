@@ -279,8 +279,9 @@ describe('Investments screen', () => {
   it.each([
     ['ios', 390],
     ['web', 1280],
+    ['web', 1440],
   ] as const)(
-    'groups All depots and opens a scoped performance breakdown on %s',
+    'groups All depots and opens a scoped performance breakdown on %s at %i px',
     async (platform, width) => {
       Platform.OS = platform;
       mockWindow.width = width;
@@ -391,15 +392,16 @@ describe('Investments screen', () => {
       expect(screen.queryByText('+USD 99.99')).toBeNull();
       expect(screen.getByText('Cost basis missing for 1 position')).toBeOnTheScreen();
       expect(screen.getAllByText('Price from 21 Nov 2026').length).toBeGreaterThan(0);
-      await fireEvent.press(screen.getByRole('button', { name: 'View performance breakdown' }));
-      const sheet = screen.getByTestId(
-        platform === 'web' ? 'shell-detail-panel' : 'shared-dialog-modal',
-      );
+      await fireEvent.press(screen.getByRole('button', { name: /^Performance/ }));
+      const sheet = screen.getByTestId(width >= 1340 ? 'investments-rail' : 'shared-dialog-modal');
       expect(within(sheet).getByText('Performance · Euro Depot')).toBeOnTheScreen();
       expect(within(sheet).getByText('Realised gain')).toBeOnTheScreen();
       expect(
-        within(sheet).getAllByText('This figure is not available yet.').length,
-      ).toBeGreaterThan(0);
+        within(sheet).getByText(
+          '1 position has no cost basis. Its value counts, its gain does not.',
+        ),
+      ).toBeOnTheScreen();
+      expect(within(sheet).getAllByText('Not available yet').length).toBeGreaterThan(0);
     },
   );
 });
@@ -656,7 +658,7 @@ it('explains a missing percentage independently of a known return amount', async
   const { route } = setupScreen();
   await act(() => setAmountsHidden(false));
   await render(route(secondDepot.accountId));
-  await fireEvent.press(await screen.findByRole('button', { name: 'View performance breakdown' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^Performance/ }));
   const sheet = within(screen.getByTestId('shared-dialog-modal'));
   expect(sheet.getByText('+CHF 17.51')).toBeOnTheScreen();
   expect(
@@ -666,7 +668,7 @@ it('explains a missing percentage independently of a known return amount', async
   expect(sheet.queryByText(/zero cost basis/i)).toBeNull();
 });
 
-it('shows all positions at narrow web widths and truncates long names only in native-style rows', async () => {
+it('shows all positions at narrow web widths with long names on up to two lines (M28)', async () => {
   Platform.OS = 'web';
   mockWindow.width = 390;
   const positions = Array.from({ length: 21 }, (_, index) => ({
@@ -678,7 +680,7 @@ it('shows all positions at narrow web widths and truncates long names only in na
   const { route } = setupScreen();
   await render(route(depot.accountId));
   expect(await screen.findByText('A very long fund name 20')).toBeOnTheScreen();
-  expect(screen.getByText('A very long fund name 20').props.numberOfLines).toBe(1);
+  expect(screen.getByText('A very long fund name 20').props.numberOfLines).toBe(2);
   expect(screen.getByLabelText(/^A very long fund name 20, /)).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
 });
@@ -779,17 +781,17 @@ it.each([
     await act(() => setAmountsHidden(false));
     await render(route(depot.accountId));
     expect(await screen.findByText('Example Fund')).toBeOnTheScreen();
-    expect(screen.queryByText('Market value')).toBeNull();
+    expect(screen.queryByText('Market value · Euro Depot')).toBeNull();
     expect(screen.queryByText(/Valuation status and date are unavailable/)).toBeNull();
     await act(async () => answer(ownBalance));
-    expect(await screen.findByText('Market value')).toBeOnTheScreen();
+    expect(await screen.findByText('Market value · Euro Depot')).toBeOnTheScreen();
     expect(screen.getByText('EUR 910.52')).toBeOnTheScreen();
     if (note) expect(screen.getByText(note)).toBeOnTheScreen();
     else expect(screen.queryByText(/Valuation status and date are unavailable/)).toBeNull();
   },
 );
 
-it('reverses the order when the selected phone sort chip is tapped again', async () => {
+it('sorts the phone list from the M28 sort menu', async () => {
   mockInvestments({ views: [view] });
   const { route } = setupScreen();
   await render(route(depot.accountId));
@@ -798,15 +800,24 @@ it('reverses the order when the selected phone sort chip is tapped again', async
     screen
       .getAllByLabelText(/^(Example Fund|Fund Without Basis), /)
       .map(({ props }) => String(props.accessibilityLabel).split(',')[0]);
-  await fireEvent.press(screen.getByRole('radio', { name: 'Name' }));
-  expect(screen.getByRole('radio', { name: 'Name, ascending' })).toBeChecked();
+  const choose = async (option: string) => {
+    await fireEvent.press(screen.getByRole('button', { name: /^Sort positions: / }));
+    const dialog = within(screen.getByTestId('shared-dialog-modal'));
+    expect(dialog.getByRole('radio', { name: 'Value, highest first' })).toBeOnTheScreen();
+    await fireEvent.press(dialog.getByRole('radio', { name: option }));
+  };
+  expect(screen.getByRole('button', { name: 'Sort positions: Value, highest first' })).toBeTruthy();
+  await choose('Name, A to Z');
+  expect(screen.queryByTestId('shared-dialog-modal')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Sort positions: Name, A to Z' })).toBeTruthy();
   expect(screen.getByTestId('icon-chevron-up', { includeHiddenElements: true })).toBeTruthy();
   expect(order()).toEqual(['Example Fund', 'Fund Without Basis']);
-  await fireEvent.press(screen.getByRole('radio', { name: 'Name, ascending' }));
-  expect(screen.getByRole('radio', { name: 'Name, descending' })).toBeChecked();
+  await choose('Name, Z to A');
   expect(order()).toEqual(['Fund Without Basis', 'Example Fund']);
-  await fireEvent.press(screen.getByRole('radio', { name: 'Gain %' }));
-  expect(screen.getByRole('radio', { name: 'Gain %, descending' })).toBeChecked();
+  await fireEvent.press(screen.getByRole('button', { name: /^Sort positions: / }));
+  expect(
+    within(screen.getByTestId('shared-dialog-modal')).getByRole('radio', { name: 'Name, Z to A' }),
+  ).toBeChecked();
 });
 
 it('resets a table-only sort to the default where the phone sort chips show', () => {
@@ -1007,4 +1018,84 @@ it('shows one error banner for a selected depot whose summary the directory alre
   failSummaries();
   await act(() => client.refetchQueries({ queryKey: queryKeys.account(fresh.accountId) }));
   await waitFor(() => expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1));
+});
+
+it('keeps the phone sort menu when the first depot of All depots lists no positions', async () => {
+  const { get } = mockInvestments({ views: [view] });
+  const listed = get.getMockImplementation();
+  get.mockImplementation(async (path, request) => {
+    const params = request?.params;
+    if (
+      path === '/api/v1/accounts/{accountId}/positions' &&
+      params &&
+      'accountId' in params &&
+      params.accountId === depot.accountId
+    ) {
+      return { ...snapshot, accountId: depot.accountId, positions: [] } as never;
+    }
+    return listed!(path, request);
+  });
+  const { route } = setupScreen();
+  await render(route());
+  expect(await screen.findByText(`${depot.name} · 0`)).toBeOnTheScreen();
+  expect(
+    await screen.findByRole('button', { name: 'Sort positions: Value, highest first' }),
+  ).toBeOnTheScreen();
+});
+
+it('names the portfolio of a namesake depot in its card titles and list heading', async () => {
+  const named = (portfolioId: string, name: string, accountId: string): PortfolioView => ({
+    ...view,
+    portfolioId,
+    name,
+    sections: [{ ...view.sections[0], accounts: [{ ...depot, accountId, name: 'Depot' }] }],
+  });
+  const { get } = mockInvestments({
+    views: [named('ubs', 'UBS', 'depot-ubs'), named('sq', 'Swissquote', 'depot-sq')],
+  });
+  const base = get.getMockImplementation();
+  get.mockImplementation(async (path, request) => {
+    const params = request?.params;
+    const accountId = params && 'accountId' in params ? params.accountId : undefined;
+    return path === '/api/v1/accounts/{accountId}/balance'
+      ? ({ ...ownBalance, accountId, name: 'Depot' } as never)
+      : base!(path, request);
+  });
+  const { route } = setupScreen();
+  await render(route('depot-ubs'));
+  expect(await screen.findByText('Market value · Depot (UBS)')).toBeOnTheScreen();
+  await render(route());
+  expect(await screen.findByText(/^Depot \(Swissquote\) · \d+$/)).toBeOnTheScreen();
+});
+
+it('leaves the web refresh out while offline', async () => {
+  Platform.OS = 'web';
+  mockWindow.width = 1280;
+  mockInvestments({ views: [view] });
+  const { route } = setupScreen();
+  try {
+    await render(route(depot.accountId));
+    expect(await screen.findByRole('button', { name: 'Refresh investments' })).toBeOnTheScreen();
+    await act(() => onlineManager.setOnline(false));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Refresh investments' })).toBeNull(),
+    );
+  } finally {
+    onlineManager.setOnline(true);
+  }
+});
+
+it('shows the whole position name when large text stacks the row', async () => {
+  mockWindow.fontScale = 2;
+  try {
+    mockInvestments({
+      views: [view],
+      snapshot: { ...snapshot, positions: [{ ...position, displayName: 'A very long fund name' }] },
+    });
+    const { route } = setupScreen();
+    await render(route(depot.accountId));
+    expect((await screen.findByText('A very long fund name')).props.numberOfLines).toBeUndefined();
+  } finally {
+    mockWindow.fontScale = 1;
+  }
 });
