@@ -17,7 +17,10 @@ try {
     const page = await browser.newPage({ deviceScaleFactor: scale });
     for (const name of ICONS) {
       const paths = ICON_PATHS[name]
-        .map((d) => `<path d="${d}" stroke="#000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`)
+        .map(
+          (d) =>
+            `<path d="${d}" stroke="#000" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+        )
         .join('');
       await page.setContent(
         `<body style="margin:0;background:transparent"><svg id="i" width="${SIZE}" height="${SIZE}" viewBox="0 0 24 24">${paths}</svg></body>`,
