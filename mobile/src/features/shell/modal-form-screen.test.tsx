@@ -12,8 +12,9 @@ jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), replace: mockReplace, canGoBack: () => true }),
-  useIsFocused: () => true,
+  useIsFocused: () => mockFocused,
 }));
+let mockFocused = true;
 // The web Escape listener, on a target of its own (the test has no document).
 const mockKeys = new EventTarget();
 jest.mock('@/components/shared/escape-key', () => {
@@ -24,8 +25,12 @@ jest.mock('@/components/shared/escape-key', () => {
   };
 });
 let mockKeyboardOverlap = 0;
+const mockOverlapOptions = jest.fn();
 jest.mock('@/hooks/use-keyboard-overlap', () => ({
-  useKeyboardOverlap: () => mockKeyboardOverlap,
+  useKeyboardOverlap: (_ref: unknown, _root: unknown, options?: { enabled?: boolean }) => {
+    mockOverlapOptions(options);
+    return options?.enabled === false ? 0 : mockKeyboardOverlap;
+  },
 }));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
@@ -67,6 +72,8 @@ const close = () => screen.getByRole('button', { name: 'Close' });
 beforeEach(() => {
   mounts = 0;
   mockKeyboardOverlap = 0;
+  mockFocused = true;
+  mockOverlapOptions.mockClear();
   mockReplace.mockClear();
   jest.replaceProperty(Platform, 'OS', 'web');
 });
@@ -220,12 +227,40 @@ describe('The import page and the keyboard (#804)', () => {
     expect(screen.getByTestId('shell-scroll').props.keyboardShouldPersistTaps).toBe('handled');
   });
 
+  it('Android: stops measuring while a form is pushed above the import (#808)', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    width(390);
+    mockKeyboardOverlap = 300;
+    mockFocused = false;
+    await renderWithIntl(importPage());
+    expect(mockOverlapOptions).toHaveBeenLastCalledWith({ enabled: false });
+    expect(screen.getByTestId('form-keyboard-frame')).toHaveStyle({ paddingBottom: 0 });
+  });
+
+  it('pads and persists taps on the import only, not on another page form (#808)', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    width(390);
+    mockKeyboardOverlap = 300;
+    await renderWithIntl(
+      <ModalFormScreen title="Add account">
+        <TextInput accessibilityLabel="Name" />
+      </ModalFormScreen>,
+    );
+    expect(mockOverlapOptions).toHaveBeenLastCalledWith({ enabled: false });
+    expect(screen.getByTestId('form-keyboard-frame')).toHaveStyle({ paddingBottom: 0 });
+    const scroll = screen.getByTestId('shell-scroll');
+    expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(false);
+    expect(scroll.props.keyboardShouldPersistTaps).toBeUndefined();
+  });
+
   it('iOS: lets the scroll view move the focused field, without padding twice', async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     width(390);
     mockKeyboardOverlap = 300;
     await renderWithIntl(importPage());
     expect(screen.getByTestId('form-keyboard-frame')).toHaveStyle({ paddingBottom: 0 });
+    // Nothing to measure on iOS: no listeners, no re-renders per keyboard frame (#808).
+    expect(mockOverlapOptions).toHaveBeenLastCalledWith({ enabled: false });
     const scroll = screen.getByTestId('shell-scroll');
     expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
     expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');

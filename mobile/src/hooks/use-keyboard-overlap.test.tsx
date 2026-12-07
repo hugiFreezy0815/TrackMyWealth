@@ -71,3 +71,65 @@ it('does nothing on the web', async () => {
   expect(result.current).toBe(0);
   restore();
 });
+
+it('measures Android against the window, even when the root ends above the screen bottom (#808)', async () => {
+  const { listeners, ref, restore } = setup('android');
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ width: 412, height: 915, scale: 2.625, fontScale: 1 });
+  // A root that stops 48 dp above the screen bottom (3-button navigation): it must not count.
+  const root = {
+    current: { measureInWindow: (done: (...a: number[]) => void) => done(0, 0, 412, 867) },
+  };
+  const { result } = await renderHook(() => useKeyboardOverlap(ref as never, root as never));
+  await act(async () => listeners.keyboardDidShow({ endCoordinates: { screenY: 520 } }));
+  // The view ends at 800 in the window, which is the screen: the keyboard from 520 covers 280.
+  expect(result.current).toBe(280);
+  restore();
+});
+
+it('listens to nothing and reports 0 while disabled (#808)', async () => {
+  const { ref, restore } = setup('android');
+  const { result } = await renderHook(() =>
+    useKeyboardOverlap(ref as never, null, { enabled: false }),
+  );
+  expect(Keyboard.addListener).not.toHaveBeenCalled();
+  expect(result.current).toBe(0);
+  restore();
+});
+
+it('measures at once when enabled again while the keyboard is still open (#808)', async () => {
+  const { ref, restore } = setup('android');
+  jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
+  jest.spyOn(Keyboard, 'metrics').mockReturnValue({
+    screenX: 0,
+    screenY: 600,
+    width: 390,
+    height: 300,
+  });
+  const view = await renderHook(
+    ({ enabled }: { enabled: boolean }) => useKeyboardOverlap(ref as never, null, { enabled }),
+    { initialProps: { enabled: false } },
+  );
+  expect(view.result.current).toBe(0);
+  await view.rerender({ enabled: true });
+  expect(view.result.current).toBe(200);
+  await view.rerender({ enabled: false });
+  expect(view.result.current).toBe(0);
+  restore();
+});
+
+it('starts from 0 when enabled again after the keyboard closed meanwhile (#808)', async () => {
+  const { listeners, ref, restore } = setup('android');
+  const view = await renderHook(
+    ({ enabled }: { enabled: boolean }) => useKeyboardOverlap(ref as never, null, { enabled }),
+    { initialProps: { enabled: true } },
+  );
+  await act(async () => listeners.keyboardDidShow({ endCoordinates: { screenY: 520 } }));
+  expect(view.result.current).toBe(280);
+  // Disabled while the keyboard is up; it closes unheard, then the page is enabled again.
+  await view.rerender({ enabled: false });
+  await view.rerender({ enabled: true });
+  expect(view.result.current).toBe(0);
+  restore();
+});
