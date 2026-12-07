@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { Pressable, Text } from 'react-native';
 
 import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
@@ -83,6 +84,13 @@ export function ActionButton({
   );
 }
 
+/**
+ * How the icon buttons of a native back header look (boards `229:204` / `229:467`): white circles
+ * on iOS, plain icons with the vertical overflow glyph on Android. Set by `ScreenHeader`.
+ */
+export type HeaderButtonStyle = 'ios' | 'android';
+export const HeaderButtonStyleContext = createContext<HeaderButtonStyle | null>(null);
+
 /** A square button with only an icon (M25r header). `label` is its accessible name. */
 export function IconButton({
   icon,
@@ -103,6 +111,10 @@ export function IconButton({
   checked?: boolean;
 }) {
   const theme = useTheme();
+  const header = useContext(HeaderButtonStyleContext);
+  const round = header != null;
+  const bordered = outlined && !round;
+  const name = header === 'android' && icon === 'more' ? 'more-vertical' : icon;
   return (
     <Pressable
       accessibilityRole={role}
@@ -115,14 +127,14 @@ export function IconButton({
         flexShrink: 0,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: 12,
-        borderWidth: outlined ? 1 : 0,
+        borderRadius: round ? TouchTarget / 2 : 12,
+        borderWidth: bordered ? 1 : 0,
         borderColor: theme.borderInteractive,
-        backgroundColor: outlined ? theme.bgSurface : 'transparent',
+        backgroundColor: bordered || header === 'ios' ? theme.bgSurface : 'transparent',
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <Icon name={icon} size={iconSize} />
+      <Icon name={name} size={round ? 24 : iconSize} />
     </Pressable>
   );
 }
