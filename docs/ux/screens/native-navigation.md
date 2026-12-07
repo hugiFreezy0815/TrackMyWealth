@@ -40,10 +40,16 @@ buttons keep their row and the context and title take the full width below it.
 
 ## Differences from Figma
 
-| Control           | Current implementation                                                   | Status                         |
-| ----------------- | ------------------------------------------------------------------------ | ------------------------------ |
-| Native tab bar    | System tab bar; an account keeps the tab it was opened from               | Selection: PO 2026-12-07       |
-| iOS back header   | Title below the buttons when it would need more than two lines           | Not drawn; large text only     |
+| Control        | Boards                | Current implementation                                                                            | Status                                  |
+| -------------- | --------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Native tab bar | `229:174` / `229:439` | System tab bar: floating bar on iOS, pill on Android; an account keeps the tab it was opened from | Matches; selection rule PO 2026-12-07   |
+| Back header    | `229:204` / `229:467` | Per platform as drawn; a long iOS title moves below the buttons when it needs more than two lines | Matches; the stacked title is not drawn |
+| Modal form     | `229:227` / `229:483` | Matches                                                                                           | –                                       |
+| Bottom sheet   | `229:258` / `229:506` | Matches                                                                                           | –                                       |
+
+The eye button on detail headers is not in the boards; it stays by a PO decision (#750). Evidence:
+[751-native-check](../evidence/751-native-check/README.md) and
+[751-native-tabs](../evidence/751-native-tabs/README.md).
 
 Use the [platform checklist](../04-platform-guidelines.md#checklist) for device acceptance. The
 [ADR](../../architecture/adr/0010-native-navigation.md) tracks the tab navigator decision.
