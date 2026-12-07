@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -105,6 +105,15 @@ export function AccountForm({
     // The starting value step reports its own input.
     if (phase !== 'starting') onDraft?.(draftState);
   }, [draftState, onDraft, phase]);
+  // The starting value's own POST: × and Escape wait for it as for the account's.
+  const [startingSaving, setStartingSaving] = useState(false);
+  const onStartingDraft = useCallback(
+    (state: DraftState) => {
+      setStartingSaving(state === 'saving');
+      onDraft?.(state);
+    },
+    [onDraft],
+  );
   const openingDateValid = draft.openedAt === null || draft.openedAt <= localDateToIso(new Date());
   const canCreate =
     online && !inFlight && created === null && openingDateValid && accountDraftComplete(draft);
@@ -172,7 +181,7 @@ export function AccountForm({
 
   const step = phase === 'starting' ? 2 : 1;
   return (
-    <Frame embedded={embedded} dialog={dialog} saving={inFlight}>
+    <Frame embedded={embedded} dialog={dialog} saving={inFlight || startingSaving}>
       {/* From a statement (#702) there is no step 2: the statement brings the history. */}
       {onCreated ? null : (
         <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
@@ -295,7 +304,7 @@ export function AccountForm({
           online={online}
           onDone={finish}
           onImport={onImport}
-          onDraft={onDraft}
+          onDraft={onStartingDraft}
         />
       ) : null}
     </Frame>

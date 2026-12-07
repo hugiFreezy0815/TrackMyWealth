@@ -1,5 +1,5 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
-import { useWindowDimensions } from 'react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 
 import { useFormClose, useFormDialog } from '@/features/shell/modal-form-screen';
 import { useOnline } from '@/hooks/use-online';
@@ -304,6 +304,18 @@ describe('Add portfolio S5 (#491)', () => {
     expect(screen.getByRole('header', { name: 'Switzerland' })).toBeTruthy();
     expect(screen.getByText('Bank · CSV · PDF')).toBeTruthy();
     // Still the dialog's own footer, not the phone bar.
+    expect(screen.getByRole('button', { name: 'Create portfolio' })).toBeTruthy();
+  });
+
+  it('scrolls the picked fields, not the buttons, once a narrowed dialog runs out of room (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    windowWidth(700);
+    await form();
+    await fireEvent.press(screen.getByRole('radio', { name: /Not in the list/ }));
+    const fields = screen.getByTestId('portfolio-dialog-fields');
+    expect(StyleSheet.flatten(fields.props.style).flexShrink).toBe(1);
+    expect(within(fields).getByLabelText('Portfolio name')).toBeTruthy();
+    expect(within(fields).queryByRole('button', { name: 'Create portfolio' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Create portfolio' })).toBeTruthy();
   });
 

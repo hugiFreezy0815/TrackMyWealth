@@ -117,6 +117,41 @@ describe('ModalFormScreen on the web (#755)', () => {
     expect(mockReplace).toHaveBeenCalledWith(portfolioPage);
   });
 
+  it('asks before ×, Escape or the browser drop unsaved input in the dialog', async () => {
+    width(1300);
+    const escape = () =>
+      act(async () => {
+        mockKeys.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+      });
+    const dialogWith = (draft: 'clean' | 'unsaved') => (
+      <ModalFormScreen title="Add portfolio" leaveTo="/investments" draft={draft}>
+        <Text>form</Text>
+      </ModalFormScreen>
+    );
+    const view = await renderWithIntl(dialogWith('unsaved'));
+
+    await escape();
+    expect(screen.getByText('Discard your entries?')).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    // Escape closes the question on top, not the form below it.
+    await escape();
+    expect(screen.queryByText('Discard your entries?')).toBeNull();
+    expect(screen.getByText('form')).toBeTruthy();
+
+    await fireEvent.press(close());
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(mockReplace).not.toHaveBeenCalled();
+    await fireEvent.press(close());
+    await fireEvent.press(screen.getByRole('button', { name: 'Discard' }));
+    expect(mockReplace).toHaveBeenCalledWith('/investments');
+
+    mockReplace.mockClear();
+    await view.rerender(dialogWith('clean'));
+    await fireEvent.press(close());
+    expect(screen.queryByText('Discard your entries?')).toBeNull();
+    expect(mockReplace).toHaveBeenCalledWith('/investments');
+  });
+
   it('is no dialog for a form outside it', async () => {
     width(1300);
     await renderWithIntl(<Form onClose={jest.fn()} />);

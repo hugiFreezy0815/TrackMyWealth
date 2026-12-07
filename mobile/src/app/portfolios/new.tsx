@@ -12,7 +12,7 @@ export default function AddPortfolioRoute() {
   const router = useRouter();
   const intl = useIntl();
   const workspace = useWorkspace();
-  const { onDraft, leave } = useDraftGuard();
+  const { onDraft, leave, draft } = useDraftGuard();
   // The web keeps no stack: back to Investments when opened there, else the overview.
   const { from } = useLocalSearchParams<{ from?: string }>();
   const leaveTo: Href = from === 'investments' ? '/investments' : '/overview';
@@ -20,6 +20,7 @@ export default function AddPortfolioRoute() {
     <ModalFormScreen
       kind="add"
       fill
+      draft={draft}
       title={intl.formatMessage({ id: 'addPortfolio.title' })}
       leaveTo={leaveTo}
     >

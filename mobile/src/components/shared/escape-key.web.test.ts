@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react-native';
+import { render, renderHook } from '@testing-library/react-native';
 import { createElement, type ReactNode } from 'react';
 
 import { EscapeDepth } from './escape-depth';
@@ -55,15 +55,49 @@ describe('useEscapeKey (a dialog already open inside another)', () => {
     const target = new EventTarget();
     const closeForm = jest.fn();
     const closeInner = jest.fn();
-    const inside = ({ children }: { children: ReactNode }) =>
-      createElement(EscapeDepth.Provider, { value: 1 }, children);
-    // React runs a child's effects before its parent's: the inner dialog registers first.
-    await renderHook(() => useEscapeKey(true, closeInner, target), { wrapper: inside });
-    const form = await renderHook(() => useEscapeKey(true, closeForm, target));
-    expect(form.result.current).toBe(1);
+    let formDepth = 0;
+    // React runs a child's effects before its parent's: in one commit the inner dialog
+    // registers before the form around it.
+    function Inner() {
+      useEscapeKey(true, closeInner, target);
+      return null;
+    }
+    function Form() {
+      formDepth = useEscapeKey(true, closeForm, target);
+      return createElement(EscapeDepth.Provider, { value: formDepth }, createElement(Inner));
+    }
+    await render(createElement(Form));
+    expect(formDepth).toBe(1);
 
     target.dispatchEvent(key('Escape'));
     expect(closeInner).toHaveBeenCalledTimes(1);
+    expect(closeForm).not.toHaveBeenCalled();
+  });
+});
+
+describe('useEscapeKey (a dialog opened over a deeper one)', () => {
+  it('closes the dialog opened last, not the deeper picker under it', async () => {
+    const target = new EventTarget();
+    const closeForm = jest.fn();
+    const closePicker = jest.fn();
+    const closeNotice = jest.fn();
+    const inside = ({ children }: { children: ReactNode }) =>
+      createElement(EscapeDepth.Provider, { value: 1 }, children);
+    await renderHook(() => useEscapeKey(true, closeForm, target));
+    await renderHook(() => useEscapeKey(true, closePicker, target), { wrapper: inside });
+    // A shell dialog (session, app update) at depth 1 opens over the form and its picker.
+    const notice = await renderHook(
+      ({ open }: { open: boolean }) => useEscapeKey(open, closeNotice, target),
+      { initialProps: { open: true } },
+    );
+
+    target.dispatchEvent(key('Escape'));
+    expect(closeNotice).toHaveBeenCalledTimes(1);
+    expect(closePicker).not.toHaveBeenCalled();
+
+    await notice.rerender({ open: false });
+    target.dispatchEvent(key('Escape'));
+    expect(closePicker).toHaveBeenCalledTimes(1);
     expect(closeForm).not.toHaveBeenCalled();
   });
 });

@@ -177,8 +177,14 @@ jest.mock('@/components/shared', () => {
     SectionCard: ({ title, children }: { title: string; children: React.ReactNode }) =>
       React.createElement(View, {}, React.createElement(Text, {}, title), children),
     Icon: () => null,
-    Banner: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(View, {}, children),
+    // Keeps the live-region role: the account prompt must be the alert, not its button.
+    Banner: ({
+      children,
+      accessibilityRole,
+    }: {
+      children: React.ReactNode;
+      accessibilityRole?: string;
+    }) => React.createElement(View, { accessibilityRole }, children),
     IconText: ({ children }: { children: React.ReactNode }) =>
       React.createElement(Text, {}, children),
     ActionButton: ({
@@ -1405,6 +1411,25 @@ describe('S7 step 2: review (#492)', () => {
     await mount({ initialBatchId: 'b-1' });
 
     expect(await commitButton(41)).toBeDisabled();
+    // The prompt is the alert; its button is not read out as part of it.
+    expect(screen.getByRole('alert', { name: /does not identify this account/ })).toBeOnTheScreen();
+    // RNTL finds no role on a plain View, so read the alert containers from the rendered tree.
+    type Node = { props: Record<string, unknown>; children: (Node | string)[] | null };
+    const alertTexts: string[] = [];
+    const text = (node: Node | string): string =>
+      typeof node === 'string' ? node : (node.children ?? []).map(text).join('');
+    const walk = (node: unknown): void => {
+      if (node == null || typeof node === 'string') return;
+      if (Array.isArray(node)) return node.forEach(walk);
+      const element = node as Node;
+      if (element.props.accessibilityRole === 'alert' || element.props.role === 'alert') {
+        alertTexts.push(text(element));
+      }
+      element.children?.forEach(walk);
+    };
+    walk(screen.toJSON());
+    expect(alertTexts.some((t) => t.includes('does not identify this account'))).toBe(true);
+    expect(alertTexts.filter((t) => t.includes('Yes, this is my account'))).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'Yes, this is my account' }));
 
     await waitFor(async () => expect(await commitButton(41)).toBeEnabled());

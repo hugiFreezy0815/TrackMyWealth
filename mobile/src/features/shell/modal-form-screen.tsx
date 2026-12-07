@@ -15,7 +15,7 @@ import { Modal, Platform, Text, View, useWindowDimensions } from 'react-native';
 import { useIntl } from 'react-intl';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import { IconButton, moveAccessibilityFocus } from '@/components/shared';
+import { ActionButton, Dialog, IconButton, moveAccessibilityFocus } from '@/components/shared';
 import { EscapeDepth } from '@/components/shared/escape-depth';
 import { useEscapeKey } from '@/components/shared/escape-key';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
@@ -27,6 +27,7 @@ import { OfflineBanner } from './offline-banner';
 import { ShellScreen } from './screen';
 import { ScreenHeader } from './screen-header';
 import { ToastHost } from './toast';
+import type { DraftState } from './use-draft-guard';
 
 type CloseHandler = (() => void) | null;
 type RootRef = RefObject<ComponentRef<typeof View> | null>;
@@ -85,6 +86,8 @@ type Props = {
   fill?: boolean;
   /** Where × and ‹ lead on the web (native goes back): the page that opened the form. */
   leaveTo?: Href;
+  /** From `useDraftGuard`: the desktop web dialog asks before it drops unsaved input. */
+  draft?: DraftState;
 };
 
 /**
@@ -111,6 +114,7 @@ function Frame({
   kind = 'add',
   fill = false,
   leaveTo,
+  draft = 'clean',
   handler,
   closeDisabled,
   root,
@@ -136,7 +140,12 @@ function Frame({
   if (Platform.OS === 'web') {
     if (asDialog) {
       return (
-        <FormDialog title={title} onClose={close} closeDisabled={closeDisabled}>
+        <FormDialog
+          title={title}
+          onClose={close}
+          closeDisabled={closeDisabled}
+          unsaved={draft === 'unsaved'}
+        >
           {children}
         </FormDialog>
       );
@@ -230,19 +239,26 @@ function FormDialog({
   title,
   onClose,
   closeDisabled,
+  unsaved,
   children,
 }: {
   title: string;
   onClose: () => void;
   closeDisabled: boolean;
+  /** ×, Escape and the browser ask first, as native does (UX-05): one Escape is easily pressed. */
+  unsaved: boolean;
   children: ReactNode;
 }) {
   const intl = useIntl();
   const theme = useTheme();
   const heading = useRef<ComponentRef<typeof View>>(null);
+  const [asking, setAsking] = useState(false);
+  const msg = (id: string) => intl.formatMessage({ id });
   // Escape and the browser's close request obey a greyed-out × too, as the shared Dialog does.
   const requestClose = () => {
-    if (!closeDisabled) onClose();
+    if (closeDisabled) return;
+    if (unsaved) setAsking(true);
+    else onClose();
   };
   const escapeDepth = useEscapeKey(true, requestClose);
   return (
@@ -300,13 +316,29 @@ function FormDialog({
               icon="x"
               outlined={false}
               label={intl.formatMessage({ id: 'ui.close' })}
-              onPress={onClose}
+              onPress={requestClose}
               disabled={closeDisabled}
             />
           </View>
           <View style={{ flexShrink: 1, minHeight: 0, paddingHorizontal: Spacing.four }}>
             <EscapeDepth.Provider value={escapeDepth}>
               <FormDialogContext.Provider value>{children}</FormDialogContext.Provider>
+              <Dialog
+                title={msg('addFlow.discard.title')}
+                visible={asking}
+                onClose={() => setAsking(false)}
+                closeLabel={msg('addFlow.discard.keep')}
+              >
+                <Text style={{ color: theme.textPrimary }}>{msg('addFlow.discard.body')}</Text>
+                <ActionButton
+                  variant="destructive"
+                  label={msg('addFlow.discard.confirm')}
+                  onPress={() => {
+                    setAsking(false);
+                    onClose();
+                  }}
+                />
+              </Dialog>
             </EscapeDepth.Provider>
           </View>
         </View>

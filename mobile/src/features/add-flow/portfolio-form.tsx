@@ -422,29 +422,44 @@ export function PortfolioForm({
         {catalogue}
         <View
           style={{
+            // The dialog keeps its size after a resize or zoom (#755): the fields shrink and
+            // scroll too, so Cancel and Create portfolio below them stay reachable.
+            flexShrink: 1,
+            minHeight: 0,
             gap: Spacing.three,
             paddingTop: Spacing.three,
             borderTopWidth: 1,
             borderTopColor: theme.borderDefault,
           }}
         >
-          {picked ? (
-            <View
-              style={
-                wide
-                  ? { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' }
-                  : { gap: Spacing.three }
-              }
+          {picked || create.isError || !online ? (
+            <ScrollView
+              testID="portfolio-dialog-fields"
+              style={{ flexShrink: 1 }}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: Spacing.three }}
             >
-              <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: Spacing.three }}>
-                {nameField}
-                {ownFields}
-              </View>
-              <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>{currencyField}</View>
-              <View style={wide ? { maxWidth: 160, paddingTop: Spacing.one } : null}>{newTab}</View>
-            </View>
+              {picked ? (
+                <View
+                  style={
+                    wide
+                      ? { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' }
+                      : { gap: Spacing.three }
+                  }
+                >
+                  <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: Spacing.three }}>
+                    {nameField}
+                    {ownFields}
+                  </View>
+                  <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>{currencyField}</View>
+                  <View style={wide ? { maxWidth: 160, paddingTop: Spacing.one } : null}>
+                    {newTab}
+                  </View>
+                </View>
+              ) : null}
+              {status}
+            </ScrollView>
           ) : null}
-          {status}
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.two }}>
             <ActionButton
               variant="secondary"

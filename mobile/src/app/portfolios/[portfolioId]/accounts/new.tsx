@@ -35,7 +35,7 @@ export default function AddAccountRoute() {
 
   const focused = useIsFocused();
   const navigation = useNavigation();
-  const { onDraft, leave } = useDraftGuard();
+  const { onDraft, leave, draft } = useDraftGuard();
 
   // Opened from an import (native): that import waits below with its file, so the form always
   // returns to it. Any other screen would end up behind the import's sheet.
@@ -62,6 +62,7 @@ export default function AddAccountRoute() {
     <ModalFormScreen
       kind="add"
       fill
+      draft={draft}
       title={intl.formatMessage({ id: 'addAccount.title' })}
       leaveTo={leaveTo}
     >

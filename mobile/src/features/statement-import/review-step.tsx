@@ -103,8 +103,9 @@ function Notices({ flow, batch }: { flow: StatementImport; batch: Batch }) {
         </Banner>
       ) : null}
       {needsAccountConfirmation(batch) ? (
-        <Banner tone="warning" accessibilityRole="alert">
-          <Text style={text}>
+        <Banner tone="warning">
+          {/* Only the prompt is the alert: a button inside a live region is read out with it. */}
+          <Text accessibilityRole="alert" style={text}>
             {t(
               batch.accountIdentification?.outcome === 'OTHER_ACCOUNT'
                 ? 'statement.account.other'

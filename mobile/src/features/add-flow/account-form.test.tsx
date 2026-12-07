@@ -483,6 +483,23 @@ describe('Add account S6 (#491): step 2', () => {
     expect(showToast).toHaveBeenCalledWith('addAccount.added');
   });
 
+  it('keeps × and Escape waiting while the starting value is saved (#755)', async () => {
+    jest.mocked(useFormDialog).mockReturnValue(true);
+    await mount();
+    await fireEvent.press(addButton());
+    expect(await startTitle()).toBeTruthy();
+    expect(useFormClose).toHaveBeenLastCalledWith(null, false);
+
+    // The opening balance POST runs: the next render reports it.
+    opening.isPending = true;
+    await fireEvent.changeText(screen.getByLabelText('Opening balance'), '1000.50');
+    expect(useFormClose).toHaveBeenLastCalledWith(null, true);
+
+    opening.isPending = false;
+    await fireEvent.changeText(screen.getByLabelText('Opening balance'), '1000.5');
+    expect(useFormClose).toHaveBeenLastCalledWith(null, false);
+  });
+
   it('posts a valuation for a custom asset instead of an opening balance', async () => {
     create.mutateAsync.mockResolvedValue(
       createdAccount({
