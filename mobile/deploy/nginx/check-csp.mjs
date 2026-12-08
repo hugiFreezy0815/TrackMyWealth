@@ -36,10 +36,14 @@ async function browserEndpoint() {
   for (let attempt = 0; attempt < STARTUP_SECONDS * 10; attempt += 1) {
     try {
       const [port, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
-      return `ws://127.0.0.1:${port}${path}`;
+      // Chrome may not have written both lines yet: an empty port or path is an invalid URL.
+      if (/^[0-9]+$/.test(port) && path?.startsWith('/devtools/')) {
+        return `ws://127.0.0.1:${port}${path}`;
+      }
     } catch {
-      await delay(100);
+      // No file yet.
     }
+    await delay(100);
   }
   throw new Error(`Chrome did not start within ${STARTUP_SECONDS} s (no CSP result)`);
 }
