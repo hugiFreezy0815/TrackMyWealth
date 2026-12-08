@@ -1,16 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
-import {
-  useIsFocused,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-  type Href,
-} from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
-import { Platform, View } from 'react-native';
+import { Platform } from 'react-native';
 
 import { ErrorBanner, LoadingSkeleton } from '@/components/shared';
-import { Spacing } from '@/constants/theme';
 import { AccountForm } from '@/features/add-flow/account-form';
 import { isNotFound } from '@/features/add-flow/model';
 import { usePortfolio } from '@/features/add-flow/use-create';
@@ -18,18 +11,26 @@ import { leaveScreen, returnTo } from '@/features/shell/leave';
 import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 import { showToast } from '@/features/shell/toast';
 import { useDraftGuard } from '@/features/shell/use-draft-guard';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
-/** S6 Add account. Native closes on the screen that opened it, web on the overview. */
+/**
+ * S6 Add account. Native closes on the screen that opened it; the web, which keeps no stack, on
+ * Investments when opened there and on the portfolio otherwise.
+ */
 export default function AddAccountRoute() {
   const intl = useIntl();
-  const router = useRouter();
-  const { portfolioId } = useLocalSearchParams<{ portfolioId: string }>();
+  const router = useAppRouter();
+  const { portfolioId, from } = useLocalSearchParams<{ portfolioId: string; from?: string }>();
+  const leaveTo: Href =
+    from === 'investments'
+      ? '/investments'
+      : { pathname: '/overview/[portfolioId]', params: { portfolioId: portfolioId ?? '' } };
   const portfolio = usePortfolio(portfolioId ?? '');
   const gone = portfolio.isError && isNotFound(portfolio.error);
 
   const focused = useIsFocused();
   const navigation = useNavigation();
-  const { onDraft, leave } = useDraftGuard();
+  const { onDraft, leave, draft } = useDraftGuard();
 
   // Opened from an import (native): that import waits below with its file, so the form always
   // returns to it. Any other screen would end up behind the import's sheet.
@@ -53,8 +54,14 @@ export default function AddAccountRoute() {
   }, [focused, gone, leaveRemovedPortfolio]);
 
   return (
-    <ModalFormScreen title={intl.formatMessage({ id: 'addAccount.title' })}>
-      <View style={{ width: '100%', maxWidth: 720, alignSelf: 'center', padding: Spacing.three }}>
+    <ModalFormScreen
+      kind="add"
+      fill
+      draft={draft}
+      title={intl.formatMessage({ id: 'addAccount.title' })}
+      leaveTo={leaveTo}
+    >
+      <>
         {portfolio.isPending ? <LoadingSkeleton count={4} /> : null}
         {portfolio.isError && !gone ? (
           <ErrorBanner error={portfolio.error} onRetry={() => void portfolio.refetch()} />
@@ -63,8 +70,8 @@ export default function AddAccountRoute() {
           <AccountForm
             portfolio={portfolio.data}
             onDraft={onDraft}
-            onCancel={() => leaveScreen(router)}
-            onFinished={() => leave(() => leaveScreen(router))}
+            onCancel={() => leaveScreen(router, leaveTo)}
+            onFinished={() => leave(() => leaveScreen(router, leaveTo))}
             onPortfolioGone={leaveRemovedPortfolio}
             onImport={(accountId) =>
               leave(() =>
@@ -78,7 +85,7 @@ export default function AddAccountRoute() {
             }
           />
         ) : null}
-      </View>
+      </>
     </ModalFormScreen>
   );
 }

@@ -1,5 +1,4 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { useRouter } from 'expo-router';
 import { Platform, RefreshControl, useWindowDimensions, View, type Text } from 'react-native';
 
 import { useAccount } from '@/api/queries/resources';
@@ -18,6 +17,7 @@ import {
   usePanelFocusReturn,
   useRowFocusAfterNavigation,
 } from './panel-focus';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 type TransactionSelection = { accountId: string; transactionId: string };
 
@@ -42,7 +42,7 @@ export function AccountDetailLayout({
   /** Opens a transaction in the URL; without an account it stays on the linked one's account. */
   onRelatedLinkedTransaction?: (transactionId: string, transactionAccountId?: string) => void;
 }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const { refreshing, refresh } = useAccountRefresh();
   const desktopAccount = useAccount(desktop ? accountId : '');
   const accountUnavailable = isAccessFailure(desktopAccount.error);

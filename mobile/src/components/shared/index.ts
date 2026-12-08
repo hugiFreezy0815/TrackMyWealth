@@ -11,6 +11,7 @@ export {
 } from './value-status';
 export {
   TextField,
+  SearchField,
   AmountField,
   ChoiceField,
   CurrencyPicker,
@@ -30,7 +31,13 @@ export {
   problemMessageKey,
   RefreshingIndicator,
 } from './feedback';
-export { ActionButton, IconButton, type ButtonVariant } from './button';
+export {
+  ActionButton,
+  HeaderButtonStyleContext,
+  IconButton,
+  type ButtonVariant,
+  type HeaderButtonStyle,
+} from './button';
 export { Badge, type BadgeTone } from './badge';
 export { Banner, type BannerTone } from './banner';
 export { Icon, IconText, type IconName } from './icon';

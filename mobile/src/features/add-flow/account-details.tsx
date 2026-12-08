@@ -4,6 +4,7 @@ import { Switch, Text, View } from 'react-native';
 
 import {
   AmountField,
+  Banner,
   ChipGroup,
   ChoiceField,
   DateField,
@@ -74,7 +75,11 @@ export function AccountDetails({
         <View key={group} style={{ gap: Spacing.two }}>
           <Text
             accessibilityRole="header"
-            style={{ ...TypeScale.labelMedium, color: theme.textSecondary }}
+            style={{
+              ...TypeScale.overline,
+              textTransform: 'uppercase',
+              color: theme.textSecondary,
+            }}
           >
             {msg(`addAccount.group.${group}`)}
           </Text>
@@ -91,9 +96,6 @@ export function AccountDetails({
           />
         </View>
       ))}
-      <Text nativeID={TYPE_WARNING_ID} style={{ ...TypeScale.caption, color: theme.statusWarning }}>
-        {warning}
-      </Text>
       <TextField
         label={msg('addAccount.name')}
         testID="account-name"
@@ -242,6 +244,10 @@ export function AccountDetails({
           />
         </>
       ) : null}
+      {/* M17: the type warning sits above the main button; the chip groups refer to it. */}
+      <Banner tone="warning" nativeID={TYPE_WARNING_ID}>
+        <Text style={{ ...TypeScale.caption, color: theme.textPrimary }}>{warning}</Text>
+      </Banner>
     </>
   );
 }
@@ -269,6 +275,7 @@ export function IdentifierField({
   const [focused, setFocused] = useState(false);
   return (
     <TextField
+      testID="account-identifier"
       label={intl.formatMessage({ id: identifierLabelKey(kind) })}
       value={value}
       editable={editable}
