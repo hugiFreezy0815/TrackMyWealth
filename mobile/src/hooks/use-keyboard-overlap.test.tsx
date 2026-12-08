@@ -1,0 +1,135 @@
+import { act, renderHook } from '@testing-library/react-native';
+import { Dimensions, Keyboard, Platform } from 'react-native';
+
+import { useKeyboardOverlap } from './use-keyboard-overlap';
+
+type Listener = (event: { endCoordinates: { screenY: number } }) => void;
+
+function setup(os: typeof Platform.OS) {
+  const original = Platform.OS;
+  Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+  const listeners: Record<string, Listener> = {};
+  jest.spyOn(Keyboard, 'addListener').mockImplementation((name, listener) => {
+    listeners[name] = listener as Listener;
+    return { remove: jest.fn() } as never;
+  });
+  // The view ends at y = 800 in the window, e.g. the bottom of a page sheet.
+  const ref = {
+    current: { measureInWindow: (done: (...a: number[]) => void) => done(0, 60, 390, 740) },
+  };
+  return {
+    listeners,
+    ref,
+    restore: () => Object.defineProperty(Platform, 'OS', { value: original, configurable: true }),
+  };
+}
+
+afterEach(() => jest.restoreAllMocks());
+
+it('pads by how far the keyboard covers the view in window coordinates (#755)', async () => {
+  const { listeners, ref, restore } = setup('ios');
+  const { result } = await renderHook(() => useKeyboardOverlap(ref as never));
+  expect(result.current).toBe(0);
+  await act(async () => listeners.keyboardWillChangeFrame({ endCoordinates: { screenY: 500 } }));
+  expect(result.current).toBe(300);
+  await act(async () => listeners.keyboardWillHide({ endCoordinates: { screenY: 874 } }));
+  expect(result.current).toBe(0);
+  restore();
+});
+
+it('measures inside a sheet against its root, which reaches the screen bottom (#755)', async () => {
+  const { listeners, ref, restore } = setup('ios');
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ width: 402, height: 874, scale: 3, fontScale: 1 });
+  // In sheet coordinates the view ends at 768 and the sheet at 804; on screen the sheet ends at 874.
+  ref.current.measureInWindow = (done) => done(0, 76, 390, 692);
+  const root = {
+    current: { measureInWindow: (done: (...a: number[]) => void) => done(0, 0, 402, 804) },
+  };
+  const { result } = await renderHook(() => useKeyboardOverlap(ref as never, root as never));
+  await act(async () => listeners.keyboardWillChangeFrame({ endCoordinates: { screenY: 546 } }));
+  // The view ends 36 pt above the screen bottom (838 on screen): the keyboard from 546 covers 292.
+  expect(result.current).toBe(292);
+  restore();
+});
+
+it('pads on Android too, which draws edge-to-edge and no longer resizes the window (#755)', async () => {
+  const { listeners, ref, restore } = setup('android');
+  const { result } = await renderHook(() => useKeyboardOverlap(ref as never));
+  await act(async () => listeners.keyboardDidShow({ endCoordinates: { screenY: 520 } }));
+  expect(result.current).toBe(280);
+  await act(async () => listeners.keyboardDidHide({ endCoordinates: { screenY: 874 } }));
+  expect(result.current).toBe(0);
+  restore();
+});
+
+it('does nothing on the web', async () => {
+  const { ref, restore } = setup('web');
+  const { result } = await renderHook(() => useKeyboardOverlap(ref as never));
+  expect(Keyboard.addListener).not.toHaveBeenCalled();
+  expect(result.current).toBe(0);
+  restore();
+});
+
+it('measures Android against the window, even when the root ends above the screen bottom (#808)', async () => {
+  const { listeners, ref, restore } = setup('android');
+  jest
+    .spyOn(Dimensions, 'get')
+    .mockReturnValue({ width: 412, height: 915, scale: 2.625, fontScale: 1 });
+  // A root that stops 48 dp above the screen bottom (3-button navigation): it must not count.
+  const root = {
+    current: { measureInWindow: (done: (...a: number[]) => void) => done(0, 0, 412, 867) },
+  };
+  const { result } = await renderHook(() => useKeyboardOverlap(ref as never, root as never));
+  await act(async () => listeners.keyboardDidShow({ endCoordinates: { screenY: 520 } }));
+  // The view ends at 800 in the window, which is the screen: the keyboard from 520 covers 280.
+  expect(result.current).toBe(280);
+  restore();
+});
+
+it('listens to nothing and reports 0 while disabled (#808)', async () => {
+  const { ref, restore } = setup('android');
+  const { result } = await renderHook(() =>
+    useKeyboardOverlap(ref as never, null, { enabled: false }),
+  );
+  expect(Keyboard.addListener).not.toHaveBeenCalled();
+  expect(result.current).toBe(0);
+  restore();
+});
+
+it('measures at once when enabled again while the keyboard is still open (#808)', async () => {
+  const { ref, restore } = setup('android');
+  jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
+  jest.spyOn(Keyboard, 'metrics').mockReturnValue({
+    screenX: 0,
+    screenY: 600,
+    width: 390,
+    height: 300,
+  });
+  const view = await renderHook(
+    ({ enabled }: { enabled: boolean }) => useKeyboardOverlap(ref as never, null, { enabled }),
+    { initialProps: { enabled: false } },
+  );
+  expect(view.result.current).toBe(0);
+  await view.rerender({ enabled: true });
+  expect(view.result.current).toBe(200);
+  await view.rerender({ enabled: false });
+  expect(view.result.current).toBe(0);
+  restore();
+});
+
+it('starts from 0 when enabled again after the keyboard closed meanwhile (#808)', async () => {
+  const { listeners, ref, restore } = setup('android');
+  const view = await renderHook(
+    ({ enabled }: { enabled: boolean }) => useKeyboardOverlap(ref as never, null, { enabled }),
+    { initialProps: { enabled: true } },
+  );
+  await act(async () => listeners.keyboardDidShow({ endCoordinates: { screenY: 520 } }));
+  expect(view.result.current).toBe(280);
+  // Disabled while the keyboard is up; it closes unheard, then the page is enabled again.
+  await view.rerender({ enabled: false });
+  await view.rerender({ enabled: true });
+  expect(view.result.current).toBe(0);
+  restore();
+});

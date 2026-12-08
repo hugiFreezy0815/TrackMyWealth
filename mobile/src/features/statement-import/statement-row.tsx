@@ -18,10 +18,15 @@ type Props = {
   /** Switches are off while a write runs or the device is offline. */
   disabled: boolean;
   onSwitch: (row: ImportRow, included: boolean) => void;
+  /** A line above the row: every row but the first in its card. */
+  divider?: boolean;
 };
 
-/** One `ImportRowResponse` of the review (S7 step 2, "Row"). */
-export function StatementRow({ row, disabled, onSwitch, account }: Props) {
+/**
+ * One `ImportRowResponse` of the review (M34, W17): what it is on the left, the amount and the
+ * switch on the right. A skipped row is dimmed: one the server skipped or the member switched off.
+ */
+export function StatementRow({ row, disabled, onSwitch, account, divider = false }: Props) {
   const intl = useIntl();
   const t = useText();
   const theme = useTheme();
@@ -34,57 +39,66 @@ export function StatementRow({ row, disabled, onSwitch, account }: Props) {
     amountTexts(intl, { value, currency, masked: hidden }).display;
   const type = canonical ? transactionTypeLabel(intl, canonical.transactionType) : null;
   const subtitle = [
-    canonical?.bookingDate ? formatDate(canonical.bookingDate, intl.locale) : null,
     type,
+    canonical?.bookingDate ? formatDate(canonical.bookingDate, intl.locale) : null,
     t(`statement.filter.${row.status}`),
   ].filter(Boolean);
+  const dimmed = row.status === 'SKIPPED' || (canToggleRow(row) && !row.included);
 
   return (
     <View
       style={{
-        gap: Spacing.one,
-        paddingVertical: Spacing.two,
-        borderBottomWidth: 1,
-        borderBottomColor: theme.borderDefault,
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: Spacing.three,
+        paddingVertical: Spacing.compact,
+        borderTopWidth: divider ? 1 : 0,
+        borderTopColor: theme.borderDefault,
       }}
     >
-      <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>{description}</Text>
-      <Text style={{ color: theme.textSecondary }}>{subtitle.join(' · ')}</Text>
-      {canonical ? <Amount value={canonical.amount} currency={canonical.currency} /> : null}
-      {row.duplicateOf ? (
-        <Text style={{ color: theme.textSecondary }}>
-          {t('statement.row.duplicate', {
-            date: formatDate(row.duplicateOf.bookingDate, intl.locale),
-            name: row.duplicateOf.merchantDescription ?? '',
-            amount: amountText(row.duplicateOf.amount, row.duplicateOf.currency),
-          })}
-        </Text>
-      ) : null}
-      {row.recheck ? (
-        <IconText icon="alert" color={theme.statusWarning}>
-          {t(`statement.row.recheck.${row.recheck}`)}
-        </IconText>
-      ) : null}
-      {row.warnings.map((warning, index) => (
-        <IconText key={`${warning.code}-${index}`} icon="alert" color={theme.statusWarning}>
-          {warning.message}
-        </IconText>
-      ))}
-      {row.warnings.some(({ code }) => code === 'IMPORT_ROW_SAVINGS_POCKET_UNAVAILABLE') ? (
-        <LinkPocket account={account} disabled={disabled} />
-      ) : null}
-      {row.error ? (
-        <IconText icon="x" color={theme.statusLoss}>
-          {row.error.message}
-        </IconText>
-      ) : null}
-      {canToggleRow(row) ? (
-        <View
-          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+      <View style={{ flex: 1, minWidth: 0, gap: Spacing.one }}>
+        <Text
+          style={{
+            ...TypeScale.labelMedium,
+            color: dimmed ? theme.textSecondary : theme.textPrimary,
+          }}
         >
-          <Text style={{ color: theme.textPrimary }}>
-            {t(row.included ? 'statement.row.include' : 'statement.row.skip')}
+          {description}
+        </Text>
+        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+          {subtitle.join(' · ')}
+        </Text>
+        {row.duplicateOf ? (
+          <Text style={{ ...TypeScale.caption, color: theme.statusInfo }}>
+            {t('statement.row.duplicate', {
+              date: formatDate(row.duplicateOf.bookingDate, intl.locale),
+              name: row.duplicateOf.merchantDescription ?? '',
+              amount: amountText(row.duplicateOf.amount, row.duplicateOf.currency),
+            })}
           </Text>
+        ) : null}
+        {row.recheck ? (
+          <IconText icon="alert" color={theme.statusWarning}>
+            {t(`statement.row.recheck.${row.recheck}`)}
+          </IconText>
+        ) : null}
+        {row.warnings.map((warning, index) => (
+          <IconText key={`${warning.code}-${index}`} icon="alert" color={theme.statusWarning}>
+            {warning.message}
+          </IconText>
+        ))}
+        {row.warnings.some(({ code }) => code === 'IMPORT_ROW_SAVINGS_POCKET_UNAVAILABLE') ? (
+          <LinkPocket account={account} disabled={disabled} />
+        ) : null}
+        {row.error ? (
+          <IconText icon="x" color={theme.statusLoss}>
+            {row.error.message}
+          </IconText>
+        ) : null}
+      </View>
+      <View style={{ alignItems: 'flex-end', gap: Spacing.one, flexShrink: 0, maxWidth: '50%' }}>
+        {canonical ? <Amount value={canonical.amount} currency={canonical.currency} /> : null}
+        {canToggleRow(row) ? (
           <Switch
             value={row.included}
             disabled={disabled}
@@ -94,8 +108,8 @@ export function StatementRow({ row, disabled, onSwitch, account }: Props) {
             })}
             onValueChange={(included) => onSwitch(row, included)}
           />
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </View>
   );
 }

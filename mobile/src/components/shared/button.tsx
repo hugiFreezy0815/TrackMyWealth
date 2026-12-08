@@ -92,6 +92,7 @@ export function IconButton({
   iconSize = outlined ? 20 : 24,
   role = 'button',
   checked,
+  disabled = false,
 }: {
   icon: IconName;
   label: string;
@@ -101,6 +102,7 @@ export function IconButton({
   role?: 'button' | 'switch';
   /** The state of a `switch`. */
   checked?: boolean;
+  disabled?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -108,6 +110,8 @@ export function IconButton({
       accessibilityRole={role}
       accessibilityLabel={label}
       aria-checked={checked}
+      aria-disabled={disabled}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
         width: TouchTarget,
@@ -119,7 +123,7 @@ export function IconButton({
         borderWidth: outlined ? 1 : 0,
         borderColor: theme.borderInteractive,
         backgroundColor: outlined ? theme.bgSurface : 'transparent',
-        opacity: pressed ? 0.7 : 1,
+        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
       })}
     >
       <Icon name={icon} size={iconSize} />
