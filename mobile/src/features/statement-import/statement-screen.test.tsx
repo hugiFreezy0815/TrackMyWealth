@@ -4,7 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { randomUUID } from 'expo-crypto';
 import { useEffect } from 'react';
 import { IntlProvider } from 'react-intl';
-import { Alert } from 'react-native';
+import { Alert, Keyboard } from 'react-native';
 
 import { invalidateFinancialData } from '@/api/queries/invalidation';
 import { useAccount, useAccounts, usePortfolios } from '@/api/queries/resources';
@@ -1239,6 +1239,21 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Back to the file' }));
 
     expect(await screen.findByRole('button', { name: 'Choose file' })).toBeEnabled();
+  });
+
+  it('closes the keyboard when the next step opens (#808)', async () => {
+    pickFile();
+    reviewFixture();
+    const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    await screen.findByRole('button', { name: 'Review' });
+    dismiss.mockClear();
+    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+    await commitButton(41);
+
+    expect(dismiss).toHaveBeenCalled();
+    dismiss.mockRestore();
   });
 
   it('states how it works and where the file is read', async () => {
