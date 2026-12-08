@@ -1,4 +1,4 @@
-import { type ComponentRef, useContext, useRef, useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,7 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useIntl, type IntlShape } from 'react-intl';
-import { SafeAreaInsetsContext, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getApiBaseUrl, NetworkError } from '@/api/client';
 import { InvalidServerUrlError, saveServerUrl } from '@/api/server-url';
@@ -20,7 +20,7 @@ import { ActionButton, Banner, BrandLogo, Icon, IconButton, TextField } from '@/
 import { useDisabledReason } from '@/components/shared/disabled-reason';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { layoutFor } from '@/features/shell/navigation';
-import { androidKeyboardPadding, useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
+import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useTheme } from '@/hooks/use-theme';
 
 import { CODE_LENGTH, CodeBoxes } from './code-boxes';
@@ -38,10 +38,8 @@ export function AuthScreen({ mfaRequired }: { mfaRequired: boolean }) {
   const desktop = Platform.OS === 'web' && layoutFor(width) === 'desktop';
   const form = mfaRequired ? <MfaForm /> : <SignInForm showLogo={!desktop} />;
   const frame = useRef<ComponentRef<typeof View>>(null);
-  const keyboardPadding = androidKeyboardPadding(
-    useKeyboardOverlap(frame),
-    useContext(SafeAreaInsetsContext)?.bottom ?? 0,
-  );
+  // iOS: the KeyboardAvoidingView below handles the keyboard; Android measures (#756).
+  const keyboardPadding = useKeyboardOverlap(frame, null, { enabled: Platform.OS === 'android' });
   const android = Platform.OS === 'android';
   return (
     <SafeAreaView role="main" style={{ flex: 1, backgroundColor: theme.bgCanvas }}>

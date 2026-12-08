@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react-native';
 import { Dimensions, Keyboard, Platform } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import { androidKeyboardPadding, useKeyboardOverlap } from './use-keyboard-overlap';
+import { useKeyboardOverlap } from './use-keyboard-overlap';
 
 type Listener = (event: { endCoordinates: { screenY: number } }) => void;
 
@@ -134,16 +136,34 @@ it('starts from 0 when enabled again after the keyboard closed meanwhile (#808)'
   restore();
 });
 
-describe('androidKeyboardPadding (#756)', () => {
+describe('the navigation bar under the Android keyboard (#812)', () => {
+  // React Native reports the Android keyboard without the navigation bar under it, so its top
+  // comes out the bar's height too low; the safe area's bottom inset is that bar.
+  const insets = (bottom: number) =>
+    function Insets({ children }: { children: ReactNode }) {
+      return (
+        <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom, left: 0 }}>
+          {children}
+        </SafeAreaInsetsContext.Provider>
+      );
+    };
+
   it.each([
-    ['android', 300, 48, 348],
-    ['android', 0, 48, 0],
-    ['ios', 300, 34, 0],
-    ['web', 300, 0, 0],
-  ] as const)('on %s with overlap %d and bar %d pads %d', (os, overlap, bar, padding) => {
-    const { restore } = setup(os);
-    // React Native leaves the navigation bar out of the Android keyboard, so it is added back.
-    expect(androidKeyboardPadding(overlap, bar)).toBe(padding);
+    // The view ends at 800. Reported top 520: the keyboard really starts 48 above it.
+    ['android', 48, 520, 328],
+    // Reported below the view's bottom, yet the keyboard covers its last 18 dp.
+    ['android', 48, 830, 18],
+    ['android', 0, 520, 280],
+    // iOS reports the keyboard's real top: the inset is the home indicator and is not taken off.
+    ['ios', 34, 500, 300],
+  ] as const)('on %s with a %d bar and the top reported at %d pads %d', async (os, bar, screenY, padding) => {
+    const { listeners, ref, restore } = setup(os);
+    const { result } = await renderHook(() => useKeyboardOverlap(ref as never), {
+      wrapper: insets(bar),
+    });
+    const event = os === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow';
+    await act(async () => listeners[event]({ endCoordinates: { screenY } }));
+    expect(result.current).toBe(padding);
     restore();
   });
 });
