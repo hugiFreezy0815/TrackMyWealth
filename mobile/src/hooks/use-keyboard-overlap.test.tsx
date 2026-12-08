@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { Dimensions, Keyboard, Platform } from 'react-native';
 
-import { useKeyboardOverlap } from './use-keyboard-overlap';
+import { androidKeyboardPadding, useKeyboardOverlap } from './use-keyboard-overlap';
 
 type Listener = (event: { endCoordinates: { screenY: number } }) => void;
 
@@ -132,4 +132,18 @@ it('starts from 0 when enabled again after the keyboard closed meanwhile (#808)'
   await view.rerender({ enabled: true });
   expect(view.result.current).toBe(0);
   restore();
+});
+
+describe('androidKeyboardPadding (#756)', () => {
+  it.each([
+    ['android', 300, 48, 348],
+    ['android', 0, 48, 0],
+    ['ios', 300, 34, 0],
+    ['web', 300, 0, 0],
+  ] as const)('on %s with overlap %d and bar %d pads %d', (os, overlap, bar, padding) => {
+    const { restore } = setup(os);
+    // React Native leaves the navigation bar out of the Android keyboard, so it is added back.
+    expect(androidKeyboardPadding(overlap, bar)).toBe(padding);
+    restore();
+  });
 });

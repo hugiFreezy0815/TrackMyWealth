@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentRef, type Ref } from 'react';
 import { useIntl } from 'react-intl';
 import { Text, TextInput, View, type TextInputProps } from 'react-native';
 
@@ -95,6 +95,7 @@ function shownText<T>(
 
 export type TextFieldProps = Omit<TextInputProps, 'style'> & {
   label: string;
+  ref?: Ref<ComponentRef<typeof TextInput>>;
   error?: string;
   hint?: string;
   testID?: string;

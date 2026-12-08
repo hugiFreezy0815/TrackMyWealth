@@ -175,38 +175,77 @@ change, reload everything.
 The first tab's label is the workspace name. It is set in two places. Neither shows the word
 "workspace".
 
-### First-run setup step (M02 "Onboarding: overview name & currency", W10)
+### First-run setup step (M02 "Onboarding: overview name & currency")
+
+Figma: M02 21:209 (DE 66:2209, dark 206:19084 / 206:20810). The issue's DE node 66:2266 is the
+German Overview. Aligned in #756: **one step**, no progress bar, no language switch, no Skip
+(PO 2026-12-03).
 
 ```
+Set up
 Name your overview
-What should the first tab be called?
-┌──────────────────────────────────────────┐
-│ All portfolios                           │   ← placeholder
-└──────────────────────────────────────────┘
-Optional. You can change it any time in Settings.
-Currency: [ CHF ⌄ ]
+Give your overview a name, for example your own name. …
+Name (optional)  [ All portfolios                  ]   ← placeholder
+                 Shown as the first tab … Leave it empty to show "All portfolios".
+Reporting currency
+┌ (●) CHF  Swiss Franc                        ┐
+│ ( ) EUR  Euro                               │
+└─────────────────────────────────────────────┘
+(i) Accounts keep their own currency. Totals are converted with the daily exchange rate.
                           [ Continue ]
 ```
 
 | Field | Label key | Rule | Request |
 |---|---|---|---|
-| Name | `setup.overviewName.label` "Name of your overview" / "Name deiner Übersicht"; placeholder `overview.tab.allPortfolios` | Optional. At most **60 characters**. Leading and trailing spaces are dropped by the server. Empty means no name, and the tab then shows the fallback. Characters the server refuses come back as `VALIDATION_FAILED` with `errors[].field = name` | `PUT /api/v1/workspace/name` `{ "name": "…" or null }` with `If-Match` from `GET /api/v1/workspace` |
-| Currency | `setup.currency.label` | | `PUT /api/v1/workspace/currency` (#224) |
+| Name | `setup.overviewName.label` "Name (optional)" / "Name (optional)"; placeholder `overview.tab.allPortfolios` | Optional. At most **60 characters**. Leading and trailing spaces are dropped by the server. Empty means no name, and the tab then shows the fallback. Characters the server refuses come back as `VALIDATION_FAILED` with `errors[].field = name` | `PUT /api/v1/workspace/name` `{ "name": "…" or null }` with `If-Match` from `GET /api/v1/workspace` |
+| Currency | `setup.currency.label` "Reporting currency" / "Berichtswährung" | A radio group; each row has the code and the currency's name in the member's language | `PUT /api/v1/workspace/currency` (#224) |
 
-The live preview shows the first tab with the typed text, or the fallback while the field is
-empty. "Continue" sends the name only if the member typed one.
+"Continue" saves the currency first if it changed, then the name with the returned version, and
+only if the member typed one. Continue with the defaults is the way past the step; it is
+remembered on the device. There is no Skip (M02). If a save fails, "Continue without saving"
+appears under Continue, so the member is not held on the step; name and currency can be set later
+in Settings. The step scrolls inside a keyboard-adjusting view.
 
 ### Settings (M13 "More: settings & members", W09)
 
-The "Overview" group has a **Name** row: `settings.overviewName` "Name of your overview" /
-"Name deiner Übersicht". It shows the current name, or the placeholder in grey. Tapping it
-opens an edit sheet with the same field. The sheet has **Save** and **Clear name**; "Clear name"
-sends `{ "name": null }`.
+Figma: M13 25:1388 (DE 66:3277, dark 206:20119 / 206:21845) · W09 65:2889 (DE 66:8580).
+On a phone, **More shows the settings directly** (#756); `/settings` shows the same screen.
+Only rows whose function exists are shown:
+
+| Group | Row | Action |
+|---|---|---|
+| Data | Import statement (upload icon) | Opens `/imports/new`; offline it is disabled and says "Connect to the internet to import a statement." |
+| Preferences | Name of your overview (home icon), with the current name or the fallback | Opens the edit sheet |
+| Privacy | Hide amounts (eye icon), switch with its detail line | Turns hidden amounts on for every screen |
+
+Below the groups: **Sign out** as a red text action with its icon, then the app name and
+version (`settings.version`). Each row reads "label, value" to screen readers.
+
+The desktop web (W09) shows the **Overview name** card with the field inline on the left and,
+in a 300 px column on the right, the Privacy card, Sign out and the version.
+
+The edit sheet and the card have the same field with **Save**, and **Clear name** when a name is
+saved; "Clear name" sends `{ "name": null }`.
 
 - On success the response's `name` and `version` replace the cached workspace, and the first
   tab updates right away.
 - `VERSION_CONFLICT`: the conflict dialog. It reloads, shows the other member's name, and the
   typed text stays in the field.
+
+### Differences from Figma: setup and settings (#756)
+
+| Figma | Spec | Why |
+|---|---|---|
+| M02 progress bar "Step 2 of 3", back arrow and language switch | Hidden | PO 2026-12-03: one step |
+| M02 without the tab bar | Web at phone widths: the bottom menu stays below the step. iOS and Android: no tab bar | The native setup gate replaces the whole tab stack (#809); the web menu is drawn outside the gate. PO 2026-12-08: accepted, follow-up #813 |
+| Three currencies (CHF, EUR, USD) | The app's currency list (CHF, EUR, USD, GBP) | Same list as before #756 |
+| M02 info "… rate always shown" | "Totals are converted with the daily exchange rate." | The app shows no rate on the overview |
+| M13 profile card (name, e-mail) | Hidden | `/users/me` has neither; #760 |
+| M13 / W09 rows for members, notifications, app lock, language, currency, import templates and history, passkeys | Hidden | No function yet (#756 out of scope) |
+| W09 tabs | None | One page of settings is all that exists |
+| W09 Preferences and Security cards | Privacy card (Hide amounts), Sign out and version | Only settings whose function exists (#756) |
+| Version line "… · self-hosted" | App name and version only | The app does not know how the server is hosted |
+| German frames use "Sie" | "du" | PO 2026-11-05 |
 
 ## Differences from Figma
 

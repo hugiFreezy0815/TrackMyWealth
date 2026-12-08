@@ -63,3 +63,14 @@ export function useKeyboardOverlap(
   }, [ref, root, active]);
   return active ? overlap : 0;
 }
+
+/**
+ * Bottom padding that keeps a form's last control above an Android keyboard (#756). React Native
+ * reports the Android keyboard without the navigation bar under it, so its top comes out the bar's
+ * height too low; the safe area's bottom inset is that bar when the app draws edge to edge. iOS and
+ * the web: 0 (iOS screens adjust their insets or use a keyboard frame).
+ */
+export function androidKeyboardPadding(overlap: number, bottomInset: number): number {
+  if (Platform.OS !== 'android' || overlap <= 0) return 0;
+  return overlap + bottomInset;
+}
