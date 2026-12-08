@@ -1,0 +1,63 @@
+appId: ${APP}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Investments"
+    timeout: 30000
+- tapOn: "Investments"
+- extendedWaitUntil:
+    visible: ".*Vanguard FTSE All-World.*"
+    timeout: 20000
+- tapOn: ".*Vanguard FTSE All-World.*"
+- extendedWaitUntil:
+    visible: "Held in 2 depots"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 02-detail-from-investments
+- tapOn: "Yuh.*"
+- extendedWaitUntil:
+    notVisible: "Held in 2 depots"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 03-account-from-held-in
+- waitForAnimationToEnd
+- tapOn:
+    text: "Back"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "Held in 2 depots"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    text: "Back"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "All depots"
+    timeout: 20000
+- assertNotVisible: "Held in 2 depots"
+- takeScreenshot: 05-back-to-investments
+- tapOn: "Overview"
+- tapOn: "Swissquote"
+- extendedWaitUntil:
+    visible: ".*Vanguard FTSE All-World.*"
+    timeout: 20000
+- tapOn: ".*Vanguard FTSE All-World.*"
+- extendedWaitUntil:
+    visible: "Positions"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: ".*Vanguard FTSE All-World.*"
+- extendedWaitUntil:
+    visible: "Held in 2 depots"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 09-detail-in-overview
+- waitForAnimationToEnd
+- tapOn:
+    text: "Back"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "Positions"
+    timeout: 20000
+- assertNotVisible: "Held in 2 depots"
+- takeScreenshot: 10-back-to-account-in-overview
