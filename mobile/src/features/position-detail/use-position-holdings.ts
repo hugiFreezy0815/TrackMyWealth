@@ -1,5 +1,7 @@
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
+import { queryKeys } from '@/api/queries/keys';
 import { accountPositionsQuery } from '@/api/queries/resources';
 import type { components } from '@/api/schema';
 import { isAccessFailure, isNotFound } from '@/features/account-detail/access';
@@ -15,10 +17,8 @@ export type Holding = {
 };
 
 export function usePositionHoldings(securityId: string) {
-  const { portfolios, views: allViews } = usePortfolioDirectory();
-  // A request answering 404 means that portfolio or account is gone or no longer visible: leave it
-  // out (with its cached figures) instead of failing the page for the ones that remain.
-  const views = allViews.filter(({ error }) => !isNotFound(error));
+  const queryClient = useQueryClient();
+  const { portfolios, views } = usePortfolioDirectory();
   // The portfolio view reports a position count for every account with a holdings snapshot,
   // including crypto. The Investments tab has a narrower scope than security detail.
   const rows = views.flatMap(
@@ -45,13 +45,17 @@ export function usePositionHoldings(securityId: string) {
     })),
   });
 
-  const gone = positions.map(({ error }) => isNotFound(error));
-  const kept = positions.filter((_, index) => !gone[index]);
-  const queries = [portfolios, ...views, ...kept];
+  const queries = [portfolios, ...views, ...positions];
   const errors = queries.filter((query) => query.isError);
-  // Access denial suppresses cached figures. Other failures keep a cached result and show it
-  // as possibly out of date, like a network error.
+  // Access denial (401, 403, 404) suppresses cached figures. Other failures keep a cached result
+  // and show it as possibly out of date, like a network error.
   const hardFailure = errors.find(({ error }) => isAccessFailure(error));
+  // A 404 can also mean the portfolio or account was removed. Reload the portfolio list and views:
+  // once they no longer name it, its request drops out and the remaining holdings show again.
+  const notFound = queries.some(({ error }) => isNotFound(error));
+  useEffect(() => {
+    if (notFound) void queryClient.invalidateQueries({ queryKey: queryKeys.portfolios });
+  }, [notFound, queryClient]);
   // A cached result is complete only when every request needed to establish the holding count
   // has data.
   const complete = queries.every((query) => query.data !== undefined);
@@ -59,7 +63,7 @@ export function usePositionHoldings(securityId: string) {
     !complete || hardFailure
       ? undefined
       : accounts.flatMap((row, index): Holding[] => {
-          const data = gone[index] ? undefined : positions[index]?.data;
+          const data = positions[index]?.data;
           return data?.position ? [{ ...row, ...data, position: data.position }] : [];
         });
 

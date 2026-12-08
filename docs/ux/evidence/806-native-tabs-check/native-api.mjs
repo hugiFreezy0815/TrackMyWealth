@@ -38,11 +38,16 @@ http
   .createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     const path = url.pathname.replace("/api/v1", "");
-    for await (const _ of req);
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
     const json = { "Content-Type": "application/json" };
     const body = req.method === "GET" && own(path);
     if (body) return res.writeHead(200, json).end(JSON.stringify(body));
-    const response = await fetch(`http://localhost:8745${req.url}`, { method: req.method });
+    const response = await fetch(`http://localhost:8745${req.url}`, {
+      method: req.method,
+      headers: { "content-type": req.headers["content-type"] ?? "application/json" },
+      body: chunks.length ? Buffer.concat(chunks) : undefined,
+    });
     res.writeHead(response.status, json).end(await response.text());
   })
   .listen(8806, "127.0.0.1", () => console.log("ready"));

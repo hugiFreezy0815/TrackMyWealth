@@ -359,7 +359,7 @@ it('names manually entered cost basis while identifying the valuation as a holdi
   expect(screen.queryByText('Valuation source')).toBeNull();
 });
 
-it('keeps the remaining holdings when another account answers 404 on refresh', async () => {
+it('shows the remaining holdings once a removed account has left the portfolio view', async () => {
   viewData = portfolio(account('one', 'First depot'), account('two', 'Second depot'));
   let gone = false;
   mockApi((id) => {
@@ -369,16 +369,37 @@ it('keeps the remaining holdings when another account answers 404 on refresh', a
   await show();
   expect(await screen.findByText('Held in 2 depots')).toBeOnTheScreen();
 
+  // The account is removed: its positions answer 404 and the next view no longer lists it.
   gone = true;
+  viewData = portfolio(account('one', 'First depot'));
   await act(async () => {
     await client.invalidateQueries({ queryKey: queryKeys.accountPositions('two') });
   });
   await waitFor(() => expect(screen.queryByText('Held in 2 depots')).toBeNull());
+  expect(await screen.findByText('First depot')).toBeOnTheScreen();
   expect(screen.queryByText('Second depot')).toBeNull();
-  expect(screen.getByText('First depot')).toBeOnTheScreen();
   expect(screen.getByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
   expect(screen.queryByText('This is not possible right now.')).toBeNull();
-  expect(screen.queryByText(/Saved holdings may be out of date/)).toBeNull();
+});
+
+it('hides every cached holding while a 404 account is still listed in the view', async () => {
+  viewData = portfolio(account('one', 'First depot'), account('two', 'Second depot'));
+  let denied = false;
+  mockApi((id) => {
+    if (denied && id === 'two') throw new ApiError('Not found', 404);
+    return position;
+  });
+  await show();
+  expect(await screen.findByText('Held in 2 depots')).toBeOnTheScreen();
+
+  denied = true;
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: queryKeys.accountPositions('two') });
+  });
+  expect(await screen.findByText('This is not possible right now.')).toBeOnTheScreen();
+  expect(screen.queryByText('First depot')).toBeNull();
+  expect(screen.queryByText('Second depot')).toBeNull();
+  expect(screen.queryByText(/1[’'\s]150\.00/)).toBeNull();
 });
 
 it('keeps cached holdings as possibly out of date after a 422 on refresh', async () => {

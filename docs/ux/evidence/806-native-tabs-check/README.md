@@ -4,7 +4,11 @@ Run on 2026-12-08 with release builds of `ce2cb470` against a mocked API with sy
 (`native-api.mjs`: the #754 depots, a `/securities/{id}` answer, and the Vanguard fund also held in
 Yuh so that "Held in 2 depots" shows). Start `../745-web-check/mock-server.mjs` (port 8745), then
 `node native-api.mjs` (port 8806), and build with `EXPO_PUBLIC_API_URL=http://localhost:8806`
-(Android also `adb reverse tcp:8806 tcp:8806`). The Maestro steps are in `flow-ios.yaml`.
+(Android also `adb reverse tcp:8806 tcp:8806`). The Maestro steps are in `flow-ios.yaml` and, for
+the deep link (after `xcrun simctl openurl booted trackmywealth://investments/securities/c`),
+`flow-deep-link.yaml`. Android ran the same steps as short flows one after another, with the system
+Back (`back`) in place of the header Back, and the deep link sent with
+`adb shell am start -a android.intent.action.VIEW -d trackmywealth://investments/securities/c`.
 
 iPhone 17 simulator (iOS 27.2) and Pixel 10 Pro emulator (Android, API 37), English:
 `ios-position-detail-tabs.png` and `android-position-detail-tabs.png`.
