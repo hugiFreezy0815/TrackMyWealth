@@ -1,4 +1,4 @@
-# #806 native check: Position detail inside the native tabs
+# #806 checks: Position detail in the native tabs, and browser zoom
 
 Run on 2026-12-08 with release builds of `ce2cb470` against a mocked API with synthetic data
 (`native-api.mjs`: the #754 depots, a `/securities/{id}` answer, and the Vanguard fund also held in
@@ -32,3 +32,17 @@ Not caused by this change:
 
 Android blocks screenshots while signed in, so the Android test build had that protection switched
 off. The app keeps it.
+
+## Browser zoom (web, `zoom-web.mjs`)
+
+Run on 2026-12-08 against the web export of `a41a2dd2` (`../745-web-check/mock-server.mjs <export>`
+serves it on 8746; `node zoom-web.mjs <out>` with Playwright and Chrome). Real page zoom: 200 % of
+1440 × 900 (720 × 450 CSS px at 2×) and 400 % of 1280 × 1024 (320 × 256 CSS px at 4×), English and
+German, light and dark, for "Held in 2 depots" and a single holding opened from an account
+(`from=account`): all 16 combinations pass. Nothing scrolls sideways or runs past the edge, no text
+runs out of its box, no amount wraps, axe WCAG 2.1 AA reports nothing, and Tab reaches Back, whose
+Enter opens Investments or the account's Positions tab.
+
+- `web-zoom-200-en.png`: 200 %, two depots
+- `web-zoom-400-de-dark.png`: 400 %, German, dark; at 256 px height the content scrolls below the
+  header and the tab bar
