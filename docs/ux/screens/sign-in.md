@@ -38,7 +38,8 @@ Password   [                              ]
   (`saveServerUrl`) and closes the card; Return then moves on to Email. A refused address
   (no `https://`, malformed) shows its message at the field.
 - **Sign in** saves an address still open in the card first, then sends the credentials to it
-  (FR-CLI-007). Nothing is sent when the address is refused; the message shows in the banner.
+  (FR-CLI-007). Nothing is sent when the address is refused; the message shows at the address
+  field, as with "Use this server".
 - Errors show in a warning banner (`role="alert"`): one generic message for wrong credentials,
   a separate one when the server cannot be reached.
 - While the request runs, the button keeps its name, shows a spinner and is busy and disabled.
@@ -53,7 +54,11 @@ A back arrow ("Back to sign-in", cancels the MFA step), "Two-factor check", the 
 boxes (`autoComplete="one-time-code"`, `textContentType="oneTimeCode"`, number pad), so paste,
 the platform's code autofill and password managers work. The boxes only show its digits and
 are hidden from screen readers; the field carries the label "Authenticator code". Only digits
-are kept, at most six. Return (Android's Done, web Enter) or "Verify" submits.
+are kept, at most six. Return (Android's Done, web Enter) or "Verify" submits, once all six digits
+are there: before that "Verify" is disabled and says "Enter all 6 digits of the code.", because a
+partial code always fails and spends one of the server's limited attempts. The boxes are 48 px
+wide and narrow on screens where six do not fit (320 px); the digits scale with the text size up
+to 1.5 times, so they stay inside their 56 px boxes.
 
 ### Desktop web (W10)
 

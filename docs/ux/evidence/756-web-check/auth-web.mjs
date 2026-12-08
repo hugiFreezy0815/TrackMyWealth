@@ -57,9 +57,18 @@ let checks = 0;
 async function check(page, name) {
   await page.waitForTimeout(600);
   checks += 1;
-  const overflow = await page.evaluate(
-    () => document.scrollingElement.scrollWidth - window.innerWidth,
-  );
+  // The page itself, and any visible element past the screen's left or right edge: a
+  // react-native-web ScrollView clips its content, so the page width alone misses it (#810 review).
+  const overflow = await page.evaluate(() => {
+    const page = document.scrollingElement.scrollWidth - window.innerWidth;
+    let past = 0;
+    for (const element of document.body.querySelectorAll('*')) {
+      const box = element.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0) continue;
+      past = Math.max(past, -box.left, box.right - window.innerWidth);
+    }
+    return Math.max(page, Math.ceil(past));
+  });
   await page.evaluate(axe);
   const result = await page.evaluate(() =>
     window.axe.run(document, {

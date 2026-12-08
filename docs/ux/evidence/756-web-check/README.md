@@ -13,7 +13,11 @@ first-run setup, and More (phone widths) or Settings (1440 px). All 112 combinat
 nothing runs past the edge and axe finds nothing at WCAG 2.1 AA. As in #745, #753 and #755, the
 axe rule `label-content-name-mismatch` is off.
 
-Run again on the final code (after the native fixes): 112 of 112 pass.
+Run again on the final code (after the native fixes and the review of PR #810): 112 of 112 pass.
+Since the review, the check also fails when any visible element reaches past the screen's left or
+right edge: react-native-web scroll views clip their content, so the page width alone missed the
+six code boxes running 4 px past both edges at 320 px. With the old boxes the stricter check fails
+both code screens at 320 px; with the fix it passes.
 
 One full two-factor sign-in with a real code passes: the code is typed into the boxes and Enter
 submits it.

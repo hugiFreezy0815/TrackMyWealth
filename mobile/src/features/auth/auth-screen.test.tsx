@@ -153,6 +153,10 @@ describe('AuthScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The server must use https://');
+    // Explained at the address field, as with "Use this server".
+    expect(screen.getByLabelText('Server address').props.accessibilityHint).toBe(
+      'The server must use https://',
+    );
     expect(signIn).not.toHaveBeenCalled();
   });
 
@@ -224,6 +228,36 @@ describe('AuthScreen', () => {
     for (const digit of ['1', '2', '3', '4', '5', '6']) {
       expect(screen.getByText(digit, { includeHiddenElements: true })).toBeTruthy();
     }
+  });
+
+  it('waits for all six digits before Verify or Return sends the code (M23)', async () => {
+    await render(withIntl(<AuthScreen mfaRequired />));
+
+    const code = screen.getByLabelText('Authenticator code');
+    await fireEvent.changeText(code, '123');
+    const verify = screen.getByRole('button', { name: 'Verify' });
+    expect(verify).toBeDisabled();
+    expect(verify.props.accessibilityHint).toBe('Enter all 6 digits of the code.');
+    await fireEvent(code, 'submitEditing');
+    await fireEvent.press(verify);
+    expect(verifyMfa).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(code, '123456');
+    expect(screen.getByRole('button', { name: 'Verify' })).toBeEnabled();
+  });
+
+  it('lets the six boxes narrow on a 320 px screen and keeps each digit inside its box', async () => {
+    await render(withIntl(<AuthScreen mfaRequired />));
+    await fireEvent.changeText(screen.getByLabelText('Authenticator code'), '1');
+
+    const boxes = screen.getAllByTestId('code-box', { includeHiddenElements: true });
+    expect(boxes).toHaveLength(6);
+    for (const box of boxes) {
+      expect(StyleSheet.flatten(box.props.style)).toMatchObject({ flex: 1, maxWidth: 48 });
+    }
+    expect(screen.getByText('1', { includeHiddenElements: true }).props.maxFontSizeMultiplier).toBe(
+      1.5,
+    );
   });
 
   it('shows a saved server as a row and opens the address on Change (M22)', async () => {

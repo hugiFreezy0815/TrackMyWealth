@@ -161,6 +161,21 @@ export function OverviewNameEditor({ workspace, mode, onFinished }: Props) {
           disabled={pending || invalidLength}
           onPress={() => void save()}
         />
+        {mode === 'setup' && generalError ? (
+          // Setup has no Skip (M02). If saving fails, the member is not held on this step: the
+          // name and currency can still be set later in Settings.
+          <Pressable
+            accessibilityRole="button"
+            aria-disabled={pending}
+            disabled={pending}
+            onPress={onFinished}
+            style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}
+          >
+            <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>
+              {label('setup.continueWithoutSaving')}
+            </Text>
+          </Pressable>
+        ) : null}
         {mode === 'settings' && workspace.name !== null ? (
           <Pressable
             accessibilityRole="button"

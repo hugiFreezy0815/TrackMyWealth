@@ -5,6 +5,8 @@ import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export const CODE_LENGTH = 6;
+const BOX = 48;
+const GAP = Spacing.two;
 
 /**
  * M23: the one-time code as six boxes. One real text field lies over them, so the keyboard,
@@ -29,19 +31,22 @@ export function CodeBoxes({
   const digits = value.split('');
   const current = Math.min(value.length, CODE_LENGTH - 1);
   return (
-    <View style={{ alignSelf: 'center' }}>
+    // Six 48 px boxes need 328 px; on a 320 px screen the form has 288, so the boxes narrow.
+    <View style={{ alignSelf: 'center', width: '100%', maxWidth: BOX * CODE_LENGTH + GAP * 5 }}>
       <View
         aria-hidden
         importantForAccessibility="no-hide-descendants"
-        style={{ flexDirection: 'row', gap: Spacing.two }}
+        style={{ flexDirection: 'row', gap: GAP }}
       >
         {Array.from({ length: CODE_LENGTH }, (_, index) => {
           const active = focused && index === current;
           return (
             <View
               key={index}
+              testID="code-box"
               style={{
-                width: 48,
+                flex: 1,
+                maxWidth: BOX,
                 height: 56,
                 borderRadius: Radii.control,
                 borderWidth: active ? 1.5 : 1,
@@ -51,7 +56,11 @@ export function CodeBoxes({
                 justifyContent: 'center',
               }}
             >
-              <Text style={{ ...TypeScale.headingMedium, color: theme.textPrimary }}>
+              <Text
+                // The field reads the code to screen readers; the box keeps its digit inside it.
+                maxFontSizeMultiplier={1.5}
+                style={{ ...TypeScale.headingMedium, color: theme.textPrimary }}
+              >
                 {digits[index] ?? ''}
               </Text>
             </View>

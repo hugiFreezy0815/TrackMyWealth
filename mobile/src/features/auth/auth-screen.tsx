@@ -17,12 +17,13 @@ import { SafeAreaInsetsContext, SafeAreaView } from 'react-native-safe-area-cont
 import { getApiBaseUrl, NetworkError } from '@/api/client';
 import { InvalidServerUrlError, saveServerUrl } from '@/api/server-url';
 import { ActionButton, Banner, BrandLogo, Icon, IconButton, TextField } from '@/components/shared';
+import { useDisabledReason } from '@/components/shared/disabled-reason';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { layoutFor } from '@/features/shell/navigation';
 import { androidKeyboardPadding, useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useTheme } from '@/hooks/use-theme';
 
-import { CodeBoxes } from './code-boxes';
+import { CODE_LENGTH, CodeBoxes } from './code-boxes';
 import { cancelMfa, signIn, verifyMfa } from './session';
 
 const SERVER_PLACEHOLDER = 'https://wealth.example.com';
@@ -174,8 +175,18 @@ function SignInForm({ showLogo }: { showLogo: boolean }) {
     setError(null);
     try {
       // FR-CLI-007: the server is chosen before any credential is sent to it. An address still open
-      // in "Connect to a server" is the one the member means.
-      await applyServer();
+      // in "Connect to a server" is the one the member means; one it cannot use is explained at
+      // the field, as with "Use this server".
+      if (editingServer) {
+        try {
+          await applyServer();
+        } catch (failure) {
+          setServerError(errorMessage(failure, intl));
+          return;
+        }
+      } else {
+        await applyServer();
+      }
       await signIn(email.trim(), password);
       // Sent and accepted: not kept in memory through the MFA step.
       setPassword('');
@@ -375,8 +386,11 @@ function MfaForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const complete = code.length === CODE_LENGTH;
+
   async function submit() {
-    if (submitting.current) return;
+    // A partial code always fails and spends one of the server's limited attempts.
+    if (submitting.current || !complete) return;
     submitting.current = true;
     setBusy(true);
     setError(null);
@@ -424,7 +438,12 @@ function MfaForm() {
         disabled={busy}
       />
       {error ? <ErrorNotice text={error} /> : null}
-      <SubmitButton label={t('auth.verifyCode')} busy={busy} onPress={() => void submit()} />
+      <SubmitButton
+        label={t('auth.verifyCode')}
+        busy={busy}
+        disabledReason={complete ? undefined : t('auth.mfa.incomplete')}
+        onPress={() => void submit()}
+      />
     </View>
   );
 }
@@ -445,21 +464,27 @@ function SubmitButton({
   label,
   busy,
   onPress,
+  disabledReason,
 }: {
   label: string;
   busy: boolean;
   onPress: () => void;
+  /** Why the button cannot be used yet; given to screen readers. */
+  disabledReason?: string;
 }) {
   const theme = useTheme();
+  const reason = useDisabledReason(busy ? undefined : disabledReason);
+  const off = busy || disabledReason != null;
   return (
     <Pressable
       accessibilityRole="button"
       // The spinner replaces the text while busy; the button keeps its name for screen readers.
       accessibilityLabel={label}
       aria-busy={busy}
-      aria-disabled={busy}
-      disabled={busy}
+      aria-disabled={off}
+      disabled={off}
       onPress={onPress}
+      {...reason.props}
       style={{
         minHeight: 44,
         borderRadius: Radii.control,
@@ -467,7 +492,7 @@ function SubmitButton({
         alignItems: 'center',
         paddingHorizontal: Spacing.three,
         backgroundColor: theme.brandPrimary,
-        opacity: busy ? 0.6 : 1,
+        opacity: off ? 0.6 : 1,
       }}
     >
       {busy ? (
@@ -475,6 +500,7 @@ function SubmitButton({
       ) : (
         <Text style={{ ...TypeScale.labelMedium, color: theme.textOnBrand }}>{label}</Text>
       )}
+      {reason.note}
     </Pressable>
   );
 }

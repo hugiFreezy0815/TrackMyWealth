@@ -202,7 +202,9 @@ Reporting currency
 
 "Continue" saves the currency first if it changed, then the name with the returned version, and
 only if the member typed one. Continue with the defaults is the way past the step; it is
-remembered on the device. The step scrolls inside a keyboard-adjusting view.
+remembered on the device. There is no Skip (M02). If a save fails, "Continue without saving"
+appears under Continue, so the member is not held on the step; name and currency can be set later
+in Settings. The step scrolls inside a keyboard-adjusting view.
 
 ### Settings (M13 "More: settings & members", W09)
 

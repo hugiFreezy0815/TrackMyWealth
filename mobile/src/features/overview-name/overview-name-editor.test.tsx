@@ -248,4 +248,22 @@ describe('overview-name editor (#490)', () => {
     expect(screen.queryByRole('button', { name: 'Clear name' })).toBeNull();
     expect(typedApi.put).not.toHaveBeenCalled();
   });
+
+  it('lets setup continue without saving once a save failed (no Skip in M02)', async () => {
+    jest
+      .mocked(typedApi.put)
+      .mockRejectedValueOnce(
+        new ApiError('down', 503, { status: 503, title: 'Service unavailable' }),
+      );
+    const { onFinished } = await setup('setup');
+    expect(screen.queryByRole('button', { name: 'Continue without saving' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Name (optional)'), 'My money');
+    await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+    expect(onFinished).not.toHaveBeenCalled();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continue without saving' }));
+
+    expect(onFinished).toHaveBeenCalledTimes(1);
+    expect(typedApi.put).toHaveBeenCalledTimes(1);
+  });
 });
