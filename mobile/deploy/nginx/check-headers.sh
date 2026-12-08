@@ -72,7 +72,9 @@ check_response() {
 check_response / 200 no-store text/html
 check_response /overview 200 no-store text/html
 # Every dynamic-route template must be reachable at a concrete URL, so a new [param] route
-# without a matching nginx rewrite fails here instead of 404ing on a deep link.
+# without a matching nginx rewrite fails here instead of 404ing on a deep link. The export also
+# writes a copy of each tab route under its route groups, e.g. "(investments)/accounts/[accountId]"
+# (#751); the web links only to the plain URL, so those copies are skipped.
 templates=0
 while IFS= read -r template; do
     route=${template#"$export_dir"}
@@ -81,7 +83,7 @@ while IFS= read -r template; do
     route=$(sed -E 's/\[[^]]+\]/example/g' <<< "$route")
     check_response "$route" 200 no-store text/html
     templates=$((templates + 1))
-done < <(find "$export_dir" -name '*.html' -path '*\[*' -type f | LC_ALL=C sort)
+done < <(find "$export_dir" -name '*.html' -path '*\[*' ! -path '*/(*)/*' -type f | LC_ALL=C sort)
 if ((templates == 0)); then
     printf '%s\n' "No dynamic-route templates found in $export_dir" >&2
     exit 1
