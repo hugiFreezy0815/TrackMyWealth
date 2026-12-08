@@ -16,12 +16,7 @@ import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { useTheme } from '@/hooks/use-theme';
-import {
-  historyPeriods,
-  isHistoryPeriod,
-  selectHistoryPeriod,
-  type HistoryPeriod,
-} from './period';
+import { historyPeriods, isHistoryPeriod, selectHistoryPeriod, type HistoryPeriod } from './period';
 import { changeIsUncertain } from './warnings';
 import { ValueChart, type ValueHistory } from './value-chart';
 
