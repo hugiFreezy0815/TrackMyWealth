@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import type { ComponentRef, ReactElement, ReactNode, Ref } from 'react';
 import {
   Platform,
@@ -19,6 +18,7 @@ import { returnTo } from './leave';
 import { layoutFor } from './navigation';
 import { ScreenHeader } from './screen-header';
 import { ShellScrollProvider, useShellScrollEvents } from './scroll-events';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 /** W01/W06: the nominal width of the desktop detail panel. */
 export const DETAIL_PANEL_WIDTH = 360;
@@ -142,7 +142,7 @@ export function ShellScreen({
 
 /** Until its screen story ships, deep links fail safely without exposing financial data. */
 export function UnavailableScreen() {
-  const router = useRouter();
+  const router = useAppRouter();
   const intl = useIntl();
   return (
     <ShellScreen

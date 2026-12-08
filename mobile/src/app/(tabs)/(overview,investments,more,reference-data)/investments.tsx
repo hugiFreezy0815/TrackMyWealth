@@ -1,18 +1,19 @@
-import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { Redirect, useLocalSearchParams, type Href } from 'expo-router';
 
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
 import { InvestmentsScreen } from '@/features/investments/investments-screen';
 import { homeFor } from '@/features/shell/navigation';
+import { tabHref, useAppRouter } from '@/features/shell/tab-routes';
 
 export default function InvestmentsRoute() {
   const identity = useIdentity();
-  const router = useRouter();
+  const router = useAppRouter();
   const { account, currency } = useLocalSearchParams<{
     account?: string | string[];
     currency?: string | string[];
   }>();
-  if (isAdministrator(identity)) return <Redirect href={homeFor(true)} />;
+  if (isAdministrator(identity)) return <Redirect href={tabHref(homeFor(true))} />;
   // The Overview scope currency, so the subtotal matches the Depot tile that led here.
   const scopeCurrency =
     typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : undefined;

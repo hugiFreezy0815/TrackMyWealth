@@ -1,5 +1,4 @@
 import type { Href } from 'expo-router';
-import { useRouter } from 'expo-router';
 import { useIntl } from 'react-intl';
 import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 
@@ -10,6 +9,7 @@ import { OverviewNameCard, OverviewNameRow } from '@/features/overview-name/sett
 import { setAmountsHidden, useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { layoutFor } from '@/features/shell/navigation';
 import { ShellScreen } from '@/features/shell/screen';
+import { useAppRouter } from '@/features/shell/tab-routes';
 import { useSignOut } from '@/features/shell/use-sign-out';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
@@ -31,7 +31,7 @@ export function SettingsScreen({ titleKey }: { titleKey: 'nav.more' | 'nav.setti
 
 function PhoneSettings() {
   const intl = useIntl();
-  const router = useRouter();
+  const router = useAppRouter();
   const online = useOnline();
   const t = (id: string) => intl.formatMessage({ id });
   return (

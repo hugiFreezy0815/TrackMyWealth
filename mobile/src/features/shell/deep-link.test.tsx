@@ -7,10 +7,12 @@ import { Platform } from 'react-native';
 import { typedApi } from '@/api/typed-api';
 import { usePortfolios, useWorkspace } from '@/api/queries/resources';
 import RootLayout from '@/app/_layout';
-import InvestmentsRoute from '@/app/investments';
+import InvestmentsRoute from '@/app/(tabs)/(overview,investments,more,reference-data)/investments';
 import { loadServerUrl } from '@/api/server-url';
 import type { Identity } from '@/features/auth/session';
 import { UnavailableScreen } from '@/features/shell/screen';
+import { inTabs } from '@/features/shell/route-test-utils';
+import { tabPath } from '@/features/shell/tab-routes';
 
 type Session = {
   signedIn: boolean;
@@ -120,7 +122,7 @@ describe('deep link while signed out (US-01-13 AC2)', () => {
     { flow: 'with MFA', requiresMfa: true },
     { flow: 'without MFA', requiresMfa: false },
   ])('opens a returning member’s linked account after sign-in $flow', async ({ requiresMfa }) => {
-    const view = await renderRouter(routes, { initialUrl: accountPath });
+    const view = await renderRouter(inTabs(routes), { initialUrl: accountPath });
 
     expect(await screen.findByRole('header')).toHaveTextContent('Sign in');
     expect(screen.queryByText(accountText)).toBeNull();
@@ -153,7 +155,7 @@ describe('deep link while signed out (US-01-13 AC2)', () => {
       isPending: false,
       isError: false,
     } as unknown as ReturnType<typeof usePortfolios>);
-    const view = await renderRouter(routes, { initialUrl: accountPath });
+    const view = await renderRouter(inTabs(routes), { initialUrl: accountPath });
     expect(await screen.findByRole('header')).toHaveTextContent('Sign in');
 
     await serverSays({ signedIn: true, verifyingIdentity: true });
@@ -169,7 +171,7 @@ describe('deep link while signed out (US-01-13 AC2)', () => {
   });
 
   it('opens the account without an identity when /users/me cannot be reached', async () => {
-    const view = await renderRouter(routes, { initialUrl: accountPath });
+    const view = await renderRouter(inTabs(routes), { initialUrl: accountPath });
     expect(await screen.findByRole('header')).toHaveTextContent('Sign in');
 
     await serverSays({ signedIn: true, verifyingIdentity: true });
@@ -183,7 +185,7 @@ describe('deep link while signed out (US-01-13 AC2)', () => {
 
   it('opens the account on a signed-in cold start', async () => {
     mockSession.current = { ...SIGNED_OUT, signedIn: true, identity: MEMBER };
-    const view = await renderRouter(routes, { initialUrl: accountPath });
+    const view = await renderRouter(inTabs(routes), { initialUrl: accountPath });
 
     expect(await screen.findByText(accountText)).toBeTruthy();
     expect(view.getPathname()).toBe(accountPath);
@@ -196,7 +198,7 @@ describe('deep link while signed out (US-01-13 AC2)', () => {
         finishRestoring = resolve;
       }),
     );
-    await renderRouter(routes, { initialUrl: '/overview' });
+    await renderRouter(inTabs(routes), { initialUrl: '/overview' });
 
     expect(screen.getByRole('progressbar', { name: 'Restoring session…' })).toBeBusy();
 
@@ -206,7 +208,7 @@ describe('deep link while signed out (US-01-13 AC2)', () => {
   });
 
   it('never renders a signed-in screen before the session is confirmed', async () => {
-    await renderRouter(routes, { initialUrl: accountPath });
+    await renderRouter(inTabs(routes), { initialUrl: accountPath });
     await screen.findByRole('header');
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByText(accountText)).toBeNull();
@@ -264,12 +266,10 @@ it.each(['ios', 'android', 'web'] as const)(
       throw new Error('Unexpected test request ' + path);
     });
     try {
-      const view = await renderRouter(
-        { ...routes, investments: InvestmentsRoute },
-        {
-          initialUrl: '/investments?account=empty-depot',
-        },
-      );
+      const view = await renderRouter(inTabs({ ...routes, investments: InvestmentsRoute }), {
+        // The app opens links in their tab (`+native-intent`).
+        initialUrl: tabPath('/investments?account=empty-depot', null),
+      });
       expect(await screen.findByRole('header')).toHaveTextContent('Sign in');
       expect(screen.queryByText('Empty Depot')).toBeNull();
       await serverSays({ signedIn: true, identity: MEMBER });

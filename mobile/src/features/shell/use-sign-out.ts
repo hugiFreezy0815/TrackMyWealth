@@ -1,10 +1,10 @@
-import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 
 import { signOut } from '@/features/auth/session';
 import { replaceDocument } from '@/features/auth/web-document';
 
 import { resetTo } from './leave';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 /**
  * IA "Sign out": leave the current (possibly account-specific) route before the session ends, so
@@ -15,7 +15,7 @@ import { resetTo } from './leave';
  * that merely expires keeps its route on purpose: the same member returns to it after signing in.
  */
 export function useSignOut(): () => Promise<void> {
-  const router = useRouter();
+  const router = useAppRouter();
   return useCallback(async () => {
     resetTo(router, '/overview');
     await signOut();

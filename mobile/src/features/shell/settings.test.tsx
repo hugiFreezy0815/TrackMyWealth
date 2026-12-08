@@ -4,11 +4,12 @@ import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import { onlineManager } from '@tanstack/react-query';
 
-import SettingsRoute from '@/app/settings';
+import SettingsRoute from '@/app/(tabs)/(overview,investments,more,reference-data)/settings';
 import { signOut } from '@/features/auth/session';
 import { replaceDocument } from '@/features/auth/web-document';
 import { amountsHidden, setAmountsHidden } from '@/features/privacy/amount-visibility';
 import { withIntl } from '@/i18n/test-utils';
+import { inTabs } from '@/features/shell/route-test-utils';
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('@/features/overview-name/settings-row', () => ({
@@ -38,7 +39,7 @@ beforeEach(async () => {
 
 describe('Settings', () => {
   it('turns Hide amounts on for every screen', async () => {
-    await renderRouter(routes, { initialUrl: '/settings' });
+    await renderRouter(inTabs(routes), { initialUrl: '/settings' });
 
     await fireEvent(screen.getByRole('switch', { name: 'Hide amounts' }), 'valueChange', true);
 
@@ -47,7 +48,7 @@ describe('Settings', () => {
   });
 
   it('leaves the previous member screen when signing out', async () => {
-    const view = await renderRouter(routes, { initialUrl: '/accounts/acc-1' });
+    const view = await renderRouter(inTabs(routes), { initialUrl: '/accounts/acc-1' });
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
 

@@ -3,7 +3,16 @@ import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { useState } from 'react';
 import { Button, Text } from 'react-native';
 
+import { inTabs } from '@/features/shell/route-test-utils';
+import { withIntl } from '@/i18n/test-utils';
+
 import { NativeImportBackGuard } from './native-import-back-guard';
+
+jest.mock('@/global.css', () => ({}));
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => {}),
+}));
 
 function Overview() {
   const router = useRouter();
@@ -38,11 +47,11 @@ function Import() {
 
 it('keeps a review open when back is cancelled and resumes back after discard', async () => {
   const view = await renderRouter(
-    {
-      _layout: () => <Stack screenOptions={{ headerShown: false }} />,
+    inTabs({
+      _layout: () => withIntl(<Stack screenOptions={{ headerShown: false }} />),
       overview: Overview,
       'imports/new': Import,
-    },
+    }),
     { initialUrl: '/overview' },
   );
 

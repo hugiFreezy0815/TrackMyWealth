@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Navigator, Slot, Stack, usePathname, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIntl } from 'react-intl';
 
 import { BrandLogo, Icon } from '@/components/shared';
@@ -15,9 +15,10 @@ import { restoreAmountVisibility } from '@/features/privacy/amount-visibility';
 import { useAppSwitcherProtection } from '@/features/privacy/screen-protection';
 
 import { OfflineBanner } from './offline-banner';
-import { openTab } from './leave';
 import { ToastHost } from './toast';
-import { homeFor, isCurrentRoute, isFormRoute, layoutFor, navigationFor } from './navigation';
+import { isCurrentRoute, isFormRoute, layoutFor, navigationFor } from './navigation';
+import { ShellIdentityContext } from './shell-identity';
+import { SYSTEM_TAB_BAR_HEIGHT, isTabRoute } from './tab-routes';
 
 /** W01: the 248 px desktop sidebar. */
 export const SIDEBAR_WIDTH = 248;
@@ -44,17 +45,20 @@ export function AppShell({
   const pathname = usePathname();
   const intl = useIntl();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  // Native: the system tab bar of `src/app/(tabs)` (ADR 0010) draws below the tab screens and
+  // keeps clear of the home indicator itself.
+  const inTabs = !web && isTabRoute(pathname);
 
   useAppSwitcherProtection();
   useEffect(() => {
     void restoreAmountVisibility();
   }, []);
 
-  // Web gets a navigation landmark of links (aria-current marks the page); native gets the
-  // platform's tab semantics.
+  // The web's navigation landmark of links; aria-current marks the page.
   const menu = (
     <View
-      role={web ? 'navigation' : 'tablist'}
+      role="navigation"
       accessibilityLabel={intl.formatMessage({ id: 'nav.main' })}
       style={
         desktop
@@ -65,18 +69,17 @@ export function AppShell({
             ]
       }
     >
-      {navigationFor(web ? layout : 'phone', administrator).map((item) => {
+      {navigationFor(layout, administrator).map((item) => {
         const selected = isCurrentRoute(pathname, item.href);
         const label = intl.formatMessage({ id: item.labelKey });
         const color = selected ? theme.brandLink : theme.textSecondary;
         return (
           <Pressable
             key={item.href}
-            role={web ? 'link' : 'tab'}
+            role="link"
             accessibilityLabel={label}
-            aria-current={web && selected ? 'page' : undefined}
-            aria-selected={web ? undefined : selected}
-            onPress={() => openTab(router, pathname, item.href, homeFor(administrator))}
+            aria-current={selected ? 'page' : undefined}
+            onPress={() => router.navigate(item.href)}
             style={({ pressed }) => [
               styles.navigationItem,
               desktop && styles.desktopItem,
@@ -107,57 +110,62 @@ export function AppShell({
     );
 
   return (
-    <SafeAreaView
-      style={[styles.root, { backgroundColor: theme.background }]}
-      edges={['top', 'bottom']}
-    >
-      <View style={styles.layout}>
-        {desktop && (
-          <View
-            testID="shell-sidebar"
-            style={[
-              styles.sidebar,
-              { borderRightColor: theme.borderDefault, backgroundColor: theme.bgSurface },
-            ]}
-          >
-            <View style={{ paddingHorizontal: 8 }}>
-              <BrandLogo />
+    <ShellIdentityContext.Provider value={identity}>
+      <SafeAreaView
+        style={[styles.root, { backgroundColor: theme.background }]}
+        edges={inTabs ? ['top'] : ['top', 'bottom']}
+      >
+        <View style={styles.layout}>
+          {desktop && (
+            <View
+              testID="shell-sidebar"
+              style={[
+                styles.sidebar,
+                { borderRightColor: theme.borderDefault, backgroundColor: theme.bgSurface },
+              ]}
+            >
+              <View style={{ paddingHorizontal: 8 }}>
+                <BrandLogo />
+              </View>
+              {menu}
             </View>
-            {menu}
-          </View>
-        )}
-        <View style={styles.main}>
-          <OfflineBanner />
-          <View style={styles.content}>
-            <RepaymentHistoryProvider resetKey={identity?.userId}>
-              {web ? (
-                <Navigator activityDefaultThreshold={1}>{gate(<Slot />)}</Navigator>
-              ) : (
-                <Stack
-                  layout={({ children }) => <>{gate(children)}</>}
-                  screenOptions={({ route }) => ({
-                    headerShown: false,
-                    contentStyle: { backgroundColor: theme.background },
-                    animation: reduceMotion ? 'none' : 'default',
-                    presentation: isFormRoute('/' + route.name)
-                      ? Platform.OS === 'ios'
-                        ? 'modal'
-                        : 'fullScreenModal'
-                      : 'card',
-                  })}
-                />
+          )}
+          <View style={styles.main}>
+            <OfflineBanner />
+            <View style={styles.content}>
+              <RepaymentHistoryProvider resetKey={identity?.userId}>
+                {web ? (
+                  <Navigator activityDefaultThreshold={1}>{gate(<Slot />)}</Navigator>
+                ) : (
+                  <Stack
+                    layout={({ children }) => <>{gate(children)}</>}
+                    screenOptions={({ route }) => ({
+                      headerShown: false,
+                      contentStyle: { backgroundColor: theme.background },
+                      animation: reduceMotion ? 'none' : 'default',
+                      presentation: isFormRoute('/' + route.name)
+                        ? Platform.OS === 'ios'
+                          ? 'modal'
+                          : 'fullScreenModal'
+                        : 'card',
+                    })}
+                  />
+                )}
+              </RepaymentHistoryProvider>
+              {/* An iOS form is a page sheet above the shell and shows the toast itself. */}
+              {Platform.OS === 'ios' && isFormRoute(pathname) ? null : (
+                <ToastHost bottomInset={inTabs ? SYSTEM_TAB_BAR_HEIGHT + insets.bottom : 0} />
               )}
-            </RepaymentHistoryProvider>
-            {/* An iOS form is a page sheet above the shell and shows the toast itself. */}
-            {Platform.OS === 'ios' && isFormRoute(pathname) ? null : <ToastHost />}
+            </View>
+            {web && !desktop && menu}
           </View>
-          {!desktop && (web || !isFormRoute(pathname)) && menu}
         </View>
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </ShellIdentityContext.Provider>
   );
 }
 
+/** The logo `75:188`: app icon and wordmark. */
 const styles = StyleSheet.create({
   root: { flex: 1 },
   layout: { flex: 1, flexDirection: 'row' },

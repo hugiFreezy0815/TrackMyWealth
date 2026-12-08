@@ -1,4 +1,4 @@
-import { Redirect, useIsFocused, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { Redirect, useIsFocused, useLocalSearchParams, type Href } from 'expo-router';
 
 import { useWorkspace } from '@/api/queries/resources';
 import { isAdministrator } from '@/features/auth/session';
@@ -7,15 +7,16 @@ import { PortfolioScreen } from '@/features/portfolio-view/portfolio-screen';
 import { returnTo } from '@/features/shell/leave';
 import { homeFor } from '@/features/shell/navigation';
 import { ShellScreen } from '@/features/shell/screen';
+import { tabHref, useAppRouter } from '@/features/shell/tab-routes';
 
 /** S2 remains inside Overview; the shell owns financial-data screen protection. */
 export default function PortfolioRoute() {
-  const router = useRouter();
+  const router = useAppRouter();
   const identity = useIdentity();
   const workspace = useWorkspace();
   const focused = useIsFocused();
   const { portfolioId } = useLocalSearchParams<{ portfolioId: string }>();
-  if (isAdministrator(identity)) return <Redirect href={homeFor(true)} />;
+  if (isAdministrator(identity)) return <Redirect href={tabHref(homeFor(true))} />;
   return (
     <ShellScreen wide>
       <PortfolioScreen

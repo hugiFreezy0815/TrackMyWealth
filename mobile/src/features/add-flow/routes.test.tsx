@@ -22,6 +22,7 @@ jest.mock('expo-router', () => ({
     back: mockBack,
     canGoBack: () => true,
   }),
+  useSegments: () => ['portfolios', '[portfolioId]', 'accounts', 'new'],
   useIsFocused: () => mockFocused,
   useNavigation: () => ({ getState: () => ({ routes: mockRoutes }) }),
   usePreventRemove: () => () => undefined,
@@ -57,7 +58,7 @@ describe('Add account route (#491)', () => {
       .mocked(usePortfolio)
       .mockReturnValue(portfolioQuery({ isError: true, error: problem(404, 'NOT_FOUND') }));
     await renderWithIntl(<AddAccountRoute />);
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/overview'));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/(tabs)/(overview)/overview'));
     expect(showToast).toHaveBeenCalledWith('addAccount.portfolioGone');
     expect(screen.queryByText(en['problem.NOT_FOUND'])).toBeNull();
   });

@@ -24,15 +24,3 @@ export function resetTo(router: Router, home: Href) {
   if (router.canDismiss()) router.dismissAll();
   router.replace(home);
 }
-
-/** Native tab press: the stack is always the home tab, with at most the chosen tab above it. */
-export function openTab(router: Router, pathname: string, href: Href, home: Href) {
-  if (Platform.OS === 'web' || pathname === href) {
-    router.navigate(href);
-    return;
-  }
-  if (router.canDismiss()) router.dismissAll();
-  // Keeps an open home tab, and replaces a deep-linked first screen.
-  router.dismissTo(home);
-  if (href !== home) router.push(href);
-}

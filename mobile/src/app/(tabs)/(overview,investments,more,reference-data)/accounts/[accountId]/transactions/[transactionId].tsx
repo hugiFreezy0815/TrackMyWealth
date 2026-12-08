@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Platform } from 'react-native';
 
 import {
@@ -11,6 +11,7 @@ import { leaveScreen } from '@/features/shell/leave';
 import { homeFor } from '@/features/shell/navigation';
 import { ShellScreen } from '@/features/shell/screen';
 import { TransactionDetail } from '@/features/transaction-detail/transaction-detail';
+import { tabHref, useAppRouter } from '@/features/shell/tab-routes';
 
 export default function TransactionDetailRoute() {
   const {
@@ -27,17 +28,26 @@ export default function TransactionDetailRoute() {
       ? repaymentFromAccountId
       : undefined;
   const parentAccountId = repaymentOrigin ?? accountId;
-  const router = useRouter();
+  const router = useAppRouter();
   const identity = useIdentity();
   const desktop = useDesktopAccountLayout();
+  const navigation = useNavigation();
+  /** Native: an account below, not only the tab's first screen as after a deep link. */
+  const accountBelow = () => {
+    const state = navigation.getState();
+    const below = state?.routes[state.index - 1];
+    return below?.name === 'accounts/[accountId]/index';
+  };
   const parent = () => {
     const href = {
       pathname: '/accounts/[accountId]' as const,
       params: { accountId: parentAccountId },
     };
     // On a phone the account is the screen below; the desktop panel closes onto its account.
-    if (!desktop && Platform.OS !== 'web') leaveScreen(router, href);
-    else if (repaymentOrigin) router.dismissTo(href);
+    if (!desktop && Platform.OS !== 'web') {
+      if (accountBelow()) leaveScreen(router, href);
+      else router.replace(href);
+    } else if (repaymentOrigin) router.dismissTo(href);
     else router.replace(href);
   };
   const openRelated = (id: string, transactionAccountId = accountId) => {
@@ -54,7 +64,7 @@ export default function TransactionDetailRoute() {
     else router.replace({ pathname: '/accounts/[accountId]/transactions/[transactionId]', params });
   };
 
-  if (isAdministrator(identity)) return <Redirect href={homeFor(true)} />;
+  if (isAdministrator(identity)) return <Redirect href={tabHref(homeFor(true))} />;
   if (desktop) {
     return (
       <AccountDetailLayout
