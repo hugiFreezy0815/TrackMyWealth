@@ -18749,7 +18749,7 @@ paths:
       parameters:
       - name: period
         in: query
-        description: "The history window: 1W, 1M, YTD, 1Y or MAX; any other value\
+        description: "The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value\
           \ is a 400 VALIDATION_FAILED."
         required: false
         schema:
@@ -19537,7 +19537,7 @@ paths:
           format: uuid
       - name: period
         in: query
-        description: "The history window: 1W, 1M, YTD, 1Y or MAX; any other value\
+        description: "The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value\
           \ is a 400 VALIDATION_FAILED."
         required: false
         schema:
@@ -29201,15 +29201,22 @@ components:
           - 1M
           - YTD
           - 1Y
+          - 5Y
           - MAX
         from:
           type: string
           format: date
+          description: The start of the requested period; change covers from to to.
+            For 5Y the first point is later when tracking began inside the period
+            (#746).
         to:
           type: string
           format: date
         points:
           type: array
+          description: "Sampled values from the first chart date to to. The first\
+            \ chart date is from, except for 5Y: there it is the first tracked day\
+            \ when that is later."
           items:
             $ref: "#/components/schemas/Point"
         change:

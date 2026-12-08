@@ -242,7 +242,7 @@ No last import: "No import yet" + the button.
 
 ## Historical portfolio API status (#477)
 
-The backend delivers `GET /api/v1/portfolios/{portfolioId}/history?period={1W|1M|YTD|1Y|MAX}`.
+The backend delivers `GET /api/v1/portfolios/{portfolioId}/history?period={1W|1M|YTD|1Y|5Y|MAX}`.
 It values accounts in the portfolio currency using portfolio membership and archive/restore
 state effective on the sampled date. The separate `change.contributions` field represents
 booked external capital contributions, `change.capitalMovements` covers internal movements

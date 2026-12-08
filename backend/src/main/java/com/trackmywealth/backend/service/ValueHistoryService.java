@@ -149,16 +149,46 @@ public class ValueHistoryService {
             : firstPortfolioActivity(
                 accounts, portfolioId, firstEvidence, historyStates, zone, today);
     LocalDate from = period.start(today, firstActivity);
-    List<LocalDate> dates = period.dates(from, today);
     Map<UUID, PortfolioPlacement> placements =
         withSections ? accountService.portfolioPlacementsOf(accounts) : Map.of();
+    PeriodReturns returns =
+        periodReturns(
+            accounts, from, today, currency, portfolioId, firstEvidence, historyStates, placements);
+    // #746: the 5Y chart starts at the first tracked day; the change keeps the whole period.
+    LocalDate chartFrom =
+        period.chartStart(
+            from, today, Objects.requireNonNullElse(returns.total().from(), firstActivity));
+    List<LocalDate> dates = period.dates(chartFrom, today);
+    List<LocalDate> valuationDates = new ArrayList<>(dates);
+    if (chartFrom.isAfter(from)) {
+      valuationDates.add(0, from);
+    }
     Map<LocalDate, Map<UUID, AccountValuation>> openingHistory =
-        accountValuationService.historyFromOpeningBalances(accounts, currency, dates);
+        accountValuationService.historyFromOpeningBalances(accounts, currency, valuationDates);
     List<Point> points = new ArrayList<>(dates.size());
     Set<HistoryWarning> warnings = new TreeSet<>(HistoryWarning.ORDER);
     ValueHistorySnapshot first = null;
     ValueHistorySnapshot last = null;
     boolean complete = true;
+    if (chartFrom.isAfter(from)) {
+      // The change is measured from the period start even when the chart starts later.
+      first =
+          snapshot(
+              onDate(
+                  accounts,
+                  from,
+                  businessDateService.zone(),
+                  firstEvidence,
+                  historyStates,
+                  portfolioId,
+                  warnings),
+              currency,
+              from,
+              placements,
+              warnings,
+              openingHistory.getOrDefault(from, Map.of()));
+      complete = first.complete();
+    }
     // Without a declared opening date, activity is evidence of existence but not proof
     // that values before the first observation were zero. Preserve the chart's missing-data
     // signal when the selected period extends into that uncertain interval.
@@ -270,16 +300,6 @@ public class ValueHistoryService {
               flows.complete() ? flows.contributions() : null,
               capitalMovements);
     }
-    PeriodReturns returns =
-        periodReturns(
-            accounts,
-            from,
-            today,
-            currency,
-            portfolioId,
-            firstEvidence,
-            historyStates,
-            withSections ? placements : Map.of());
     change = change.withReturn(returns.total());
     List<SectionChange> sections = new ArrayList<>();
     if (withSections) {

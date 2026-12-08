@@ -14,6 +14,7 @@ public enum ValueHistoryPeriod {
   ONE_MONTH("1M"),
   YEAR_TO_DATE("YTD"),
   ONE_YEAR("1Y"),
+  FIVE_YEARS("5Y"),
   MAX("MAX");
 
   private static final int MAX_POINTS = 400;
@@ -35,7 +36,7 @@ public enum ValueHistoryPeriod {
       }
     }
     throw new ApiException(
-        ProblemCode.VALIDATION_FAILED, "period must be one of 1W, 1M, YTD, 1Y, MAX.");
+        ProblemCode.VALIDATION_FAILED, "period must be one of 1W, 1M, YTD, 1Y, 5Y, MAX.");
   }
 
   public LocalDate start(LocalDate today, LocalDate firstActivity) {
@@ -44,8 +45,19 @@ public enum ValueHistoryPeriod {
       case ONE_MONTH -> today.minusMonths(1);
       case YEAR_TO_DATE -> today.withDayOfYear(1);
       case ONE_YEAR -> today.minusYears(1);
+      case FIVE_YEARS -> today.minusYears(5);
       case MAX -> firstActivity.isAfter(today) ? today : firstActivity;
     };
+  }
+
+  /**
+   * The first chart date. 5Y starts at {@code trackingStart} when tracking began inside the window,
+   * so the chart has no years of empty samples (#746); the change still uses {@code from}.
+   */
+  public LocalDate chartStart(LocalDate from, LocalDate today, LocalDate trackingStart) {
+    return this == FIVE_YEARS && trackingStart.isAfter(from) && !trackingStart.isAfter(today)
+        ? trackingStart
+        : from;
   }
 
   /** Inclusive endpoints, ending exactly at the current business date. */
@@ -57,6 +69,7 @@ public enum ValueHistoryPeriod {
         switch (this) {
           case ONE_WEEK, ONE_MONTH -> 1;
           case YEAR_TO_DATE, ONE_YEAR -> 7;
+          case FIVE_YEARS -> 1;
           case MAX ->
               Math.max(
                   1,
@@ -69,13 +82,14 @@ public enum ValueHistoryPeriod {
         };
     List<LocalDate> dates = new ArrayList<>();
     LocalDate current = from;
-    while (current.isBefore(to)) {
+    // Each sample counts from the start, so a month-end start is not clamped for good by February.
+    for (long index = 1; current.isBefore(to); index++) {
       dates.add(current);
       current =
           switch (this) {
-            case ONE_WEEK, ONE_MONTH -> current.plusDays(step);
-            case YEAR_TO_DATE, ONE_YEAR -> current.plusWeeks(1);
-            case MAX -> current.plusMonths(step);
+            case ONE_WEEK, ONE_MONTH -> from.plusDays(step * index);
+            case YEAR_TO_DATE, ONE_YEAR -> from.plusWeeks(index);
+            case FIVE_YEARS, MAX -> from.plusMonths(step * index);
           };
     }
     dates.add(to);
