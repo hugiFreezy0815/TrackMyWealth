@@ -16,7 +16,7 @@ import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { useTheme } from '@/hooks/use-theme';
-import { isHistoryPeriod, periods, selectHistoryPeriod, type HistoryPeriod } from './period';
+import { historyPeriods, isHistoryPeriod, selectHistoryPeriod, type HistoryPeriod } from './period';
 import { changeIsUncertain } from './warnings';
 import { ValueChart, type ValueHistory } from './value-chart';
 
@@ -30,10 +30,13 @@ export function historyForDisplay(
   query: { data?: ValueHistory; isPlaceholderData: boolean },
   period: HistoryPeriod,
   online: boolean,
+  includeFiveYears = false,
 ) {
   const data = query.data;
   if (data?.period === period) return data;
-  if (!online && query.isPlaceholderData && isHistoryPeriod(data?.period)) return data;
+  if (!online && query.isPlaceholderData && isHistoryPeriod(data?.period)) {
+    if (includeFiveYears || data.period !== '5Y') return data;
+  }
 }
 
 /**
@@ -164,12 +167,18 @@ export function HistoryChange({ data, hidden }: ChangeProps) {
 }
 
 /** S1 #11: one period for every change on the screen. */
-export function PeriodSwitch({ period }: { period: HistoryPeriod }) {
+export function PeriodSwitch({
+  period,
+  includeFiveYears = false,
+}: {
+  period: HistoryPeriod;
+  includeFiveYears?: boolean;
+}) {
   const intl = useIntl();
   return (
     <ChipGroup
       label={msg(intl, 'history.period')}
-      options={periods.map((value) => {
+      options={historyPeriods(includeFiveYears).map((value) => {
         const label = msg(intl, `history.period.${value}`);
         return {
           value,

@@ -163,7 +163,7 @@ public class PortfolioController {
       // contract change under ADR 0006. The response's period field carries the enum.
       @Parameter(
               description =
-                  "The history window: 1W, 1M, YTD, 1Y or MAX; any other value is a 400"
+                  "The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value is a 400"
                       + " VALIDATION_FAILED.")
           @RequestParam(defaultValue = "1M")
           String period,

@@ -129,12 +129,13 @@ export function OverviewScreen({
     netWorth.data &&
     isFirstRunEmpty(portfolioItems, netWorth.data),
   );
-  const period = useHistoryPeriod();
+  const includeFiveYears = Platform.OS === 'web' && desktop;
+  const period = useHistoryPeriod(includeFiveYears);
   const showHistory =
     !firstRun &&
     Boolean(currency && netWorth.data && (netWorth.data.accounts.length || !portfolios.isPending));
   const history = useNetWorthHistory(currency, period, showHistory);
-  const displayedHistory = historyForDisplay(history, period, online);
+  const displayedHistory = historyForDisplay(history, period, online, includeFiveYears);
   const historyInScope = displayedHistory?.currency === currency ? displayedHistory : undefined;
   const shownPeriod = historyInScope?.period ?? period;
   // The list carries the one-month return; other periods come from each portfolio's own history.
@@ -205,7 +206,9 @@ export function OverviewScreen({
               ? {
                   notice,
                   asOf,
-                  periodSwitch: showHistory ? <PeriodSwitch period={period} /> : null,
+                  periodSwitch: showHistory ? (
+                    <PeriodSwitch period={period} includeFiveYears={includeFiveYears} />
+                  ) : null,
                 }
               : undefined
           }

@@ -131,6 +131,20 @@ function iconColor(name: string) {
 }
 
 describe('HistoryPanel', () => {
+  it('labels a five-year return that starts after the period with its tracking start', async () => {
+    const data = history();
+    await renderPanel({
+      data: { ...data, period: '5Y', from: '2021-11-13' },
+      period: '5Y',
+    });
+    expect(screen.getByText(/past five years · return since/)).toBeTruthy();
+  });
+
+  it('keeps a cached five-year chart on the desktop Overview when offline', () => {
+    const query = { data: history({ period: '5Y' }), isPlaceholderData: true };
+    expect(historyForDisplay(query, '1M', false)).toBeUndefined();
+    expect(historyForDisplay(query, '1M', false, true)).toBe(query.data);
+  });
   it('follows the M03 order: change chip with its period, split, chart, period switch', async () => {
     await renderPanel();
     const order = texts();

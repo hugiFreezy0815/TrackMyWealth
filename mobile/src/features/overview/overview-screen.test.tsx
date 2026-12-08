@@ -742,6 +742,36 @@ describe('Overview S1 (#489)', () => {
     expect(screen.queryByText('Assets & liabilities')).toBeNull();
   });
 
+  it.each([
+    ['en', '5Y, Past five years'],
+    ['de', '5J, Letzte fünf Jahre'],
+  ] as const)('offers the five-year period only on desktop web (%s)', async (locale, label) => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = 'web';
+    try {
+      mockWindow.width = 1440;
+      await renderOverview(locale);
+      await fireEvent.press(screen.getByRole('radio', { name: label }));
+      expect(useNetWorthHistory).toHaveBeenLastCalledWith('CHF', '5Y', true);
+      expect(usePortfolioHistories).toHaveBeenLastCalledWith(['portfolio-1'], '5Y');
+
+      await screen.unmount();
+      mockWindow.width = 390;
+      await renderOverview(locale);
+      expect(screen.queryByRole('radio', { name: label })).toBeNull();
+      expect(useNetWorthHistory).toHaveBeenLastCalledWith('CHF', '1M', true);
+
+      await screen.unmount();
+      mockWindow.width = 1440;
+      Platform.OS = 'ios';
+      await renderOverview(locale);
+      expect(screen.queryByRole('radio', { name: label })).toBeNull();
+      expect(useNetWorthHistory).toHaveBeenLastCalledWith('CHF', '1M', true);
+    } finally {
+      Platform.OS = originalPlatform;
+    }
+  });
+
   it('shows the return of the selected period on every portfolio row', async () => {
     const yearly = {
       period: '1Y',
