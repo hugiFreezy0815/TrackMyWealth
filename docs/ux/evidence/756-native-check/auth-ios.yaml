@@ -31,11 +31,11 @@ appId: com.anonymous.trackmywealth
 - pressKey: Enter
 # iOS offers to save the pair: it recognised the email and password fields
 # It comes up over the code step. The sheet is not in Maestro's element tree and hides the app's
-# elements while it shows, so the flow waits a fixed 6 s (an optional wait for a text that never
+# elements while it shows, so the flow waits a fixed 10 s (an optional wait for a text that never
 # shows) and taps "Not Now" by position; without the sheet that point is empty space.
 - extendedWaitUntil:
-    visible: 'never shown: wait 6 s'
-    timeout: 6000
+    visible: 'never shown: wait 10 s'
+    timeout: 10000
     optional: true
 - takeScreenshot: ${PREFIX}-5-save-password
 - tapOn:

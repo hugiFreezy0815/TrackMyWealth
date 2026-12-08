@@ -22,7 +22,7 @@ the number pad, the code is typed into the six boxes and "Verify" signs in; setu
 open scrolls Continue above it; More, and the name sheet.
 
 The "Save Password?" sheet is not in Maestro's element tree and hides the app's elements while it
-shows, so the flow waits 6 s and taps "Not Now" by position (`NOT_NOW`).
+shows, so the flow waits 10 s and taps "Not Now" by position (`NOT_NOW`).
 
 ## Android (Medium Phone emulator, API 37, Maestro, `auth-android.yaml`)
 
@@ -50,6 +50,9 @@ Found and fixed during the check:
 
 Observed, unchanged: on Android the code step focuses the code field but does not raise the number
 pad by itself; a tap on the boxes opens it. iOS opens it at once.
+
+Run again on the final code (after the review of PR #810, 2026-12-08): both iOS text sizes and both
+Android font scales pass.
 
 Not covered: a physical device, a 3-button navigation bar, and real password managers
 (1Password and others) beyond the system's own "Save Password?".
