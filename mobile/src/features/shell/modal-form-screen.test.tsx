@@ -13,6 +13,7 @@ const mockReplace = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), replace: mockReplace, canGoBack: () => true }),
   useIsFocused: () => mockFocused,
+  useSegments: () => [],
 }));
 let mockFocused = true;
 // The web Escape listener, on a target of its own (the test has no document).

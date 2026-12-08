@@ -1,13 +1,14 @@
-import { useRouter, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
 
 import { StatementImportScreen } from '@/features/statement-import/statement-screen';
 import { leaveScreen } from '@/features/shell/leave';
 import { ModalFormScreen } from '@/features/shell/modal-form-screen';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 export default function ImportRoute() {
   const intl = useIntl();
-  const router = useRouter();
+  const router = useAppRouter();
   return (
     <ModalFormScreen kind="import" title={intl.formatMessage({ id: 'statement.title' })}>
       <StatementImportScreen

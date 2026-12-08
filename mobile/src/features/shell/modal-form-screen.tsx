@@ -1,4 +1,4 @@
-import { useIsFocused, useRouter, type Href } from 'expo-router';
+import { useIsFocused, type Href } from 'expo-router';
 import {
   createContext,
   useContext,
@@ -29,6 +29,7 @@ import { ShellScreen } from './screen';
 import { ScreenHeader } from './screen-header';
 import { ToastHost } from './toast';
 import type { DraftState } from './use-draft-guard';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 type CloseHandler = (() => void) | null;
 type RootRef = RefObject<ComponentRef<typeof View> | null>;
@@ -120,7 +121,7 @@ function Frame({
   closeDisabled,
   root,
 }: Props & { handler: MutableRefObject<CloseHandler>; closeDisabled: boolean; root: RootRef }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const intl = useIntl();
   const theme = useTheme();
   const focused = useIsFocused();

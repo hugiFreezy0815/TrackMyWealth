@@ -1,10 +1,11 @@
 import { onlineManager } from '@tanstack/react-query';
 import { fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
-import { useRouter } from 'expo-router';
 import { Button, Platform, Text, useWindowDimensions } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
 
 import type { Identity } from '@/features/auth/session';
+import { inTabs } from '@/features/shell/route-test-utils';
+import { tabPath, useAppRouter } from '@/features/shell/tab-routes';
 import { withIntl } from '@/i18n/test-utils';
 
 import { AppShell } from './app-shell';
@@ -43,19 +44,42 @@ function viewport(width: number, os: typeof Platform.OS = 'ios') {
   jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 800, scale: 2, fontScale: 1 });
 }
 
+/** The system tab bar's tabs (ADR 0010): native views, so the tree has their titles, not roles. */
+function systemTabs(): string[] {
+  const titles: string[] = [];
+  const visit = (node: ReturnType<typeof screen.toJSON>): void => {
+    if (!node) return;
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (typeof node === 'object' && 'type' in node) {
+      if (/^RNSTabsScreen/.test(node.type)) titles.push(String(node.props.title));
+      node.children?.forEach((child) => typeof child === 'object' && visit(child));
+    }
+  };
+  visit(screen.toJSON());
+  return titles;
+}
+
+/** The native tab the focused screen is in, e.g. `(investments)`. */
+const currentTab = (view: { getSegments: () => string[] }) => view.getSegments()[1];
+
 function PortfolioRoute() {
-  const router = useRouter();
+  const router = useAppRouter();
   return <Button title="Open account" onPress={() => router.push('/accounts/acc-1')} />;
 }
 
+function InvestmentsRoute() {
+  const router = useAppRouter();
+  return <Button title="Open depot" onPress={() => router.push('/accounts/acc-1')} />;
+}
+
 function AccountRoute() {
-  const router = useRouter();
+  const router = useAppRouter();
   return <Button title="Back to portfolio" onPress={() => router.back()} />;
 }
 
 function renderShell(identity: Identity | null = MEMBER, initialUrl = '/overview') {
   return renderRouter(
-    {
+    inTabs({
       _layout: () => withIntl(<AppShell identity={identity} />),
       overview: () => <ShellScreen title="Overview screen">{null}</ShellScreen>,
       investments: () => null,
@@ -63,8 +87,9 @@ function renderShell(identity: Identity | null = MEMBER, initialUrl = '/overview
       settings: () => null,
       'reference-data': () => null,
       'accounts/[accountId]/index': UnavailableScreen,
-    },
-    { initialUrl },
+    }),
+    // Native opens a link in its tab, as `+native-intent` does.
+    { initialUrl: Platform.OS === 'web' ? initialUrl : tabPath(initialUrl, null) },
   );
 }
 
@@ -75,27 +100,41 @@ afterEach(() => {
 });
 
 describe('AppShell navigation per device (US-01-13)', () => {
-  it('shows a bottom tab bar with Overview, Investments and More on a phone', async () => {
+  it('shows the system tab bar with Overview, Investments and More on a phone', async () => {
     viewport(390);
-    await renderShell();
+    const view = await renderShell();
 
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual([
-      'Overview',
-      'Investments',
-      'More',
-    ]);
+    expect(systemTabs()).toEqual(['Overview', 'Investments', 'More']);
+    expect(currentTab(view)).toBe('(overview)');
+    // The shell draws no tab row of its own on native.
+    expect(screen.queryByLabelText('Main navigation')).toBeNull();
     expect(screen.queryByTestId('shell-sidebar')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Overview' })).toBeSelected();
-    expect(screen.getByRole('tab', { name: 'More' })).not.toBeSelected();
   });
 
   it('keeps the phone layout on a 600–1023 px tablet', async () => {
     viewport(800);
     await renderShell();
 
-    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    expect(systemTabs()).toHaveLength(3);
     expect(screen.queryByTestId('shell-sidebar')).toBeNull();
+  });
+
+  it('shows a bottom row of links on a phone-width browser', async () => {
+    viewport(390, 'web');
+    const view = await renderShell();
+
+    const nav = screen.getByLabelText('Main navigation');
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((link) => link.props.accessibilityLabel)).toEqual([
+      'Overview',
+      'Investments',
+      'More',
+    ]);
+    expect(links[0].props['aria-current']).toBe('page');
+    expect(systemTabs()).toEqual([]);
+
+    await fireEvent.press(links[2]);
+    expect(view.getPathname()).toBe('/more');
   });
 
   it('shows a 248 px sidebar with Overview, Investments and Settings in a 1280 px browser', async () => {
@@ -123,56 +162,77 @@ describe('AppShell navigation per device (US-01-13)', () => {
 
   it('gives the administrator Reference data and no financial Overview', async () => {
     viewport(390);
-    await renderShell(ADMIN, '/reference-data');
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual(['Reference data', 'More']);
+    const view = await renderShell(ADMIN, '/reference-data');
+    expect(systemTabs()).toEqual(['Reference data', 'More']);
+    expect(currentTab(view)).toBe('(reference-data)');
 
     await renderShell(MEMBER);
-    expect(screen.queryByRole('tab', { name: 'Reference data' })).toBeNull();
+    expect(systemTabs()).not.toContain('Reference data');
   });
 
-  it('navigates to the chosen destination', async () => {
+  it("opens Overview for a member's link to the administrator's tab", async () => {
     viewport(390);
-    const view = await renderShell();
+    const view = await renderShell(MEMBER, '/reference-data');
 
-    await fireEvent.press(screen.getByRole('tab', { name: 'More' }));
+    expect(view.getSegments()).toEqual(['(tabs)', '(overview)', 'overview']);
+    expect(screen.getByRole('header', { name: 'Overview screen' })).toBeTruthy();
+  });
 
-    expect(view.getPathname()).toBe('/more');
+  it('keeps an account opened from Investments in that tab and goes back there', async () => {
+    viewport(390);
+    const view = await renderRouter(
+      inTabs({
+        _layout: () => withIntl(<AppShell identity={MEMBER} />),
+        investments: InvestmentsRoute,
+        'accounts/[accountId]/index': AccountRoute,
+      }),
+      { initialUrl: tabPath('/investments', null) },
+    );
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Open depot' }));
+    expect(view.getPathname()).toBe('/accounts/acc-1');
+    expect(currentTab(view)).toBe('(investments)');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to portfolio' }));
+    expect(view.getPathname()).toBe('/investments');
+    expect(currentTab(view)).toBe('(investments)');
   });
 
   it('pops an account to its source portfolio on native', async () => {
     viewport(390);
     const view = await renderRouter(
-      {
+      inTabs({
         _layout: () => withIntl(<AppShell identity={MEMBER} />),
         overview: () => null,
         'overview/[portfolioId]': PortfolioRoute,
         'accounts/[accountId]/index': AccountRoute,
-      },
-      { initialUrl: '/overview/p-1' },
+      }),
+      { initialUrl: tabPath('/overview/p-1', null) },
     );
 
     await fireEvent.press(screen.getByRole('button', { name: 'Open account' }));
     expect(view.getPathname()).toBe('/accounts/acc-1');
-    expect(screen.getByRole('tab', { name: 'Overview' })).toBeSelected();
+    expect(currentTab(view)).toBe('(overview)');
     await fireEvent.press(screen.getByRole('button', { name: 'Back to portfolio' }));
     expect(view.getPathname()).toBe('/overview/p-1');
   });
 
   it.each(['ios', 'web'] as const)('shows the correct navigation on an import (%s)', async (os) => {
     viewport(390, os);
-    await renderRouter(
-      {
+    const view = await renderRouter(
+      inTabs({
         _layout: () => withIntl(<AppShell identity={MEMBER} />),
         overview: () => null,
         'imports/new': () => <Text>Import form</Text>,
-      },
+      }),
       { initialUrl: '/imports/new' },
     );
 
     expect(screen.getByText('Import form')).toBeTruthy();
     if (os === 'ios') {
-      expect(screen.queryByRole('tab')).toBeNull();
+      // A form is a modal above the tabs, so it has no tab bar.
+      expect(view.getSegments()).toEqual(['imports', 'new']);
+      expect(systemTabs()).toEqual([]);
     } else {
       expect(screen.getByRole('link', { name: 'Overview' })).toHaveProp('aria-current', 'page');
     }

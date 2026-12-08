@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import {
-  useIsFocused,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-  type Href,
-} from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
 import { Platform } from 'react-native';
 
@@ -17,6 +11,7 @@ import { leaveScreen, returnTo } from '@/features/shell/leave';
 import { ModalFormScreen } from '@/features/shell/modal-form-screen';
 import { showToast } from '@/features/shell/toast';
 import { useDraftGuard } from '@/features/shell/use-draft-guard';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 /**
  * S6 Add account. Native closes on the screen that opened it; the web, which keeps no stack, on
@@ -24,7 +19,7 @@ import { useDraftGuard } from '@/features/shell/use-draft-guard';
  */
 export default function AddAccountRoute() {
   const intl = useIntl();
-  const router = useRouter();
+  const router = useAppRouter();
   const { portfolioId, from } = useLocalSearchParams<{ portfolioId: string; from?: string }>();
   const leaveTo: Href =
     from === 'investments'
