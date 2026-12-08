@@ -14,6 +14,7 @@ nothing runs past the edge and axe finds nothing at WCAG 2.1 AA. As in #745, #75
 axe rule `label-content-name-mismatch` is off.
 
 Run again on the final code (after the native fixes and the review of PR #810): 112 of 112 pass.
+Run again on 2026-12-08 after merging main with the native tabs (#809): 112 of 112 pass.
 Since the review, the check also fails when any visible element reaches past the screen's left or
 right edge: react-native-web scroll views clip their content, so the page width alone missed the
 six code boxes running 4 px past both edges at 320 px. With the old boxes the stricter check fails
@@ -36,7 +37,7 @@ with the old text.
 The remaining differences are in the specs ("Differences from Figma" in
 [sign-in.md](../../screens/sign-in.md) and [overview.md](../../screens/overview.md)): no passkey,
 password reset, recovery code or connection status; no progress bar or language switch in setup;
-the tab bar stays under setup; only settings whose function exists; a Save button in the W09 card.
+the web menu stays under setup at phone widths (#813); only settings whose function exists.
 
 ## Run it again
 

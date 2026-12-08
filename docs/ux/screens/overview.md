@@ -237,13 +237,12 @@ saved; "Clear name" sends `{ "name": null }`.
 | Figma | Spec | Why |
 |---|---|---|
 | M02 progress bar "Step 2 of 3", back arrow and language switch | Hidden | PO 2026-12-03: one step |
-| M02 without the tab bar | The tab bar stays below the step | The step stands in for the Overview tab's content (setup gate); hiding the navigation is a separate change |
+| M02 without the tab bar | Web at phone widths: the bottom menu stays below the step. iOS and Android: no tab bar | The native setup gate replaces the whole tab stack (#809); the web menu is drawn outside the gate. PO 2026-12-08: accepted, follow-up #813 |
 | Three currencies (CHF, EUR, USD) | The app's currency list (CHF, EUR, USD, GBP) | Same list as before #756 |
 | M02 info "… rate always shown" | "Totals are converted with the daily exchange rate." | The app shows no rate on the overview |
 | M13 profile card (name, e-mail) | Hidden | `/users/me` has neither; #760 |
 | M13 / W09 rows for members, notifications, app lock, language, currency, import templates and history, passkeys | Hidden | No function yet (#756 out of scope) |
 | W09 tabs | None | One page of settings is all that exists |
-| W09 Overview name card saves without a button | "Save" in the card | The name is saved on request, as in the phone sheet; no auto-save on typing |
 | W09 Preferences and Security cards | Privacy card (Hide amounts), Sign out and version | Only settings whose function exists (#756) |
 | Version line "… · self-hosted" | App name and version only | The app does not know how the server is hosted |
 | German frames use "Sie" | "du" | PO 2026-11-05 |

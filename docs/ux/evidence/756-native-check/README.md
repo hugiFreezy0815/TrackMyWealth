@@ -22,7 +22,9 @@ the number pad, the code is typed into the six boxes and "Verify" signs in; setu
 open scrolls Continue above it; More, and the name sheet.
 
 The "Save Password?" sheet is not in Maestro's element tree and hides the app's elements while it
-shows, so the flow waits 10 s and taps "Not Now" by position (`NOT_NOW`).
+shows, so the flow waits 10 s and taps "Not Now" by position (`NOT_NOW`). After a simulator restart
+the sheet can come later, over the code step; the flow taps the same point again if Verify is
+missing from the element tree.
 
 ## Android (Medium Phone emulator, API 37, Maestro, `auth-android.yaml`)
 
@@ -49,10 +51,13 @@ Found and fixed during the check:
   value now goes under the label at large text (`useRowLayout`).
 
 Observed, unchanged: on Android the code step focuses the code field but does not raise the number
-pad by itself; a tap on the boxes opens it. iOS opens it at once.
+pad by itself; a tap on the boxes opens it. iOS opens it at once. Follow-up #811; other Android
+forms and the 48 dp navigation bar: #812.
 
 Run again on the final code (after the review of PR #810, 2026-12-08): both iOS text sizes and both
-Android font scales pass.
+Android font scales pass. Run again on 2026-12-08 after merging main with the native tabs (#809):
+all four pass. Setup now shows without a tab bar on iOS and Android, as in M02; More sits above
+the system tab bar.
 
 Not covered: a physical device, a 3-button navigation bar, and real password managers
 (1Password and others) beyond the system's own "Save Password?".

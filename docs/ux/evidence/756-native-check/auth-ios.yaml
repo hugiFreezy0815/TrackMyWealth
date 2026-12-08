@@ -49,6 +49,18 @@ appId: com.anonymous.trackmywealth
 - takeScreenshot: ${PREFIX}-7-mfa-code
 # The iOS number pad has no Return key; Verify is reachable above or by scrolling
 - scroll
+# The "Save Password?" sheet can also come up later than the 10 s above (slower after a
+# simulator restart). While it shows, Verify is missing from the element tree: dismiss it then.
+- extendedWaitUntil:
+    visible: 'Verify'
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      notVisible: 'Verify'
+    commands:
+      - tapOn:
+          point: ${NOT_NOW}
 - tapOn: 'Verify'
 - extendedWaitUntil:
     visible: 'Name your overview'
