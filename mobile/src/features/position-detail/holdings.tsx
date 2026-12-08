@@ -18,6 +18,7 @@ import { Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { shownGain } from '@/features/portfolio-view/position-gain';
 import { CostBasisNote, GainLine, NoGainNote } from '@/features/portfolio-view/position-list';
+import { useTabHref } from '@/features/shell/tab-routes';
 import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -171,6 +172,7 @@ export function HoldingCard({ holding }: { holding: Holding }) {
 
 export function HeldIn({ holdings, accountId }: { holdings: Holding[]; accountId?: string }) {
   const intl = useIntl();
+  const tabLink = useTabHref();
   const theme = useTheme();
   const selected = holdings.find(({ account }) => account.accountId === accountId);
   const depotOnly = holdings.every(({ section }) => section === 'DEPOT');
@@ -193,10 +195,10 @@ export function HeldIn({ holdings, accountId }: { holdings: Holding[]; accountId
           return (
             <Link
               key={account.accountId}
-              href={{
+              href={tabLink({
                 pathname: '/accounts/[accountId]',
                 params: { accountId: account.accountId, tab: 'positions' },
-              }}
+              })}
               push
               asChild
             >

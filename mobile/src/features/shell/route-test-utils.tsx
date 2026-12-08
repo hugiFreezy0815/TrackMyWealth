@@ -11,7 +11,7 @@ export const TAB_GROUP = '(tabs)/(overview,investments,more,reference-data)';
 
 /** The routes of `src/app/(tabs)`; every other route stays at the root, as forms do. */
 const IN_TABS =
-  /^(?:overview|investments|more|settings|reference-data|overview\/\[portfolioId\]|accounts\/\[accountId\](?:\/index)?|accounts\/\[accountId\]\/transactions\/\[transactionId\])$/;
+  /^(?:overview|investments|more|settings|reference-data|overview\/\[portfolioId\]|accounts\/\[accountId\](?:\/index)?|accounts\/\[accountId\]\/transactions\/\[transactionId\]|investments\/securities\/\[securityId\])$/;
 
 type RouteMap = Extract<Parameters<typeof renderRouter>[0], Record<string, unknown>>;
 

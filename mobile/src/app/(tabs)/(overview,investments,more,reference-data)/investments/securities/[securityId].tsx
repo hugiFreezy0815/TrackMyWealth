@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { Redirect, useLocalSearchParams, type Href } from 'expo-router';
 
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
@@ -6,6 +6,7 @@ import { PositionDetailScreen } from '@/features/position-detail/position-detail
 import { leaveScreen } from '@/features/shell/leave';
 import { homeFor } from '@/features/shell/navigation';
 import { UnavailableScreen } from '@/features/shell/screen';
+import { tabHref, useAppRouter } from '@/features/shell/tab-routes';
 
 export default function PositionDetailRoute() {
   const { securityId, account, from } = useLocalSearchParams<{
@@ -13,9 +14,9 @@ export default function PositionDetailRoute() {
     account?: string | string[];
     from?: string | string[];
   }>();
-  const router = useRouter();
+  const router = useAppRouter();
   const identity = useIdentity();
-  if (isAdministrator(identity)) return <Redirect href={homeFor(true)} />;
+  if (isAdministrator(identity)) return <Redirect href={tabHref(homeFor(true))} />;
   if (typeof securityId !== 'string' || !securityId) return <UnavailableScreen />;
 
   const accountId = typeof account === 'string' ? account : undefined;

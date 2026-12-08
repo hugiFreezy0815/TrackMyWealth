@@ -24,6 +24,10 @@ price, its key figures and, for a fund, what it contains (PO 2026-12-04).
 - A position row on [S11](investments.md), on an active S3 account’s Positions tab (including
   crypto), or an S15 issue about this security.
 - Deep link `/investments/securities/{securityId}`; `?account={accountId}` preselects a depot.
+- Native tabs (ADR 0010): S12 stays in the tab it is opened from (Overview or Investments) and
+  Back returns there. A deep link, or a link from another tab, opens it in Investments. On the
+  web, Back goes to the account's Positions tab when opened from there (`from=account`),
+  otherwise to Investments.
 
 ## Layout
 

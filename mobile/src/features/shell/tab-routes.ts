@@ -1,5 +1,5 @@
 import { useRouter, useSegments, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Platform } from 'react-native';
 
 /**
@@ -20,6 +20,8 @@ const TAB_ROOTS: Record<string, TabGroup> = {
 
 /** Portfolio, account and transaction screens, also as route patterns such as `[accountId]`. */
 const DETAIL = /^\/(?:overview\/[^/]+|accounts\/[^/]+(?:\/transactions\/[^/]+)?)$/;
+/** Position detail: kept in the tab it is opened from, otherwise in Investments. */
+const SECURITY = /^\/investments\/securities\/[^/]+$/;
 
 /** The tab of the focused screen, from `useSegments()`; null outside the tabs (forms). */
 export function tabOf(segments: readonly string[]): TabGroup | null {
@@ -36,7 +38,16 @@ export function tabPath(path: string, from: TabGroup | null): string {
   const root = TAB_ROOTS[pathname];
   // Details opened outside Overview and Investments (a form, a deep link) belong to Overview.
   const group =
-    root ?? (DETAIL.test(pathname) ? (from === 'investments' ? from : 'overview') : null);
+    root ??
+    (DETAIL.test(pathname)
+      ? from === 'investments'
+        ? from
+        : 'overview'
+      : SECURITY.test(pathname)
+        ? from === 'overview'
+          ? from
+          : 'investments'
+        : null);
   return group ? `/(tabs)/(${group})${pathname}${rest}` : path;
 }
 
@@ -47,6 +58,12 @@ export function tabHref<T extends Href>(href: T, from: TabGroup | null = null): 
     return { ...href, pathname: tabPath(href.pathname, from) } as T;
   }
   return href;
+}
+
+/** `tabHref` for the focused screen's tab, for `<Link>`s that do not go through `useAppRouter`. */
+export function useTabHref(): <T extends Href>(href: T) => T {
+  const from = tabOf(useSegments());
+  return useCallback(<T extends Href>(href: T) => tabHref(href, from), [from]);
 }
 
 type Router = ReturnType<typeof useRouter>;
@@ -71,7 +88,7 @@ export function useAppRouter(): Router {
 
 /** Paths shown inside the native tabs, with the system tab bar below them. */
 export function isTabRoute(pathname: string): boolean {
-  return pathname in TAB_ROOTS || DETAIL.test(pathname);
+  return pathname in TAB_ROOTS || DETAIL.test(pathname) || SECURITY.test(pathname);
 }
 
 /**

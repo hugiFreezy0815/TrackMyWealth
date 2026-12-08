@@ -17,7 +17,7 @@ import {
   usePanelFocusReturn,
   useRowFocusAfterNavigation,
 } from './panel-focus';
-import { useAppRouter } from '@/features/shell/tab-routes';
+import { useAppRouter, useTabHref } from '@/features/shell/tab-routes';
 
 type TransactionSelection = { accountId: string; transactionId: string };
 
@@ -43,6 +43,7 @@ export function AccountDetailLayout({
   onRelatedLinkedTransaction?: (transactionId: string, transactionAccountId?: string) => void;
 }) {
   const router = useAppRouter();
+  const tabLink = useTabHref();
   const { refreshing, refresh } = useAccountRefresh();
   const desktopAccount = useAccount(desktop ? accountId : '');
   const accountUnavailable = isAccessFailure(desktopAccount.error);
@@ -143,7 +144,7 @@ export function AccountDetailLayout({
         onRefresh={() => void refresh()}
         onBack={() => leaveScreen(router)}
         onTransaction={openActivity}
-        positionHref={(securityId) => positionDetailHref(securityId, accountId, 'account')}
+        positionHref={(securityId) => tabLink(positionDetailHref(securityId, accountId, 'account'))}
         onRepaymentTransaction={openRepayment}
         liabilityInAside={desktop}
         desktop={desktop}

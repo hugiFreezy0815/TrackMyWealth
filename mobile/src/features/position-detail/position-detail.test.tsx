@@ -9,8 +9,10 @@ import { ApiError, NetworkError } from '@/api/client';
 import { queryKeys } from '@/api/queries/keys';
 import type { components } from '@/api/schema';
 import { typedApi } from '@/api/typed-api';
-import PositionDetailRoute from '@/app/investments/securities/[securityId]';
+import PositionDetailRoute from '@/app/(tabs)/(overview,investments,more,reference-data)/investments/securities/[securityId]';
 import { setAmountsHidden } from '@/features/privacy/amount-visibility';
+import { inTabs } from '@/features/shell/route-test-utils';
+import { redirectSystemPath } from '@/app/+native-intent';
 import { withIntl } from '@/i18n/test-utils';
 
 import type { PortfolioSection, PortfolioView } from '@/features/portfolio-view/model';
@@ -140,21 +142,25 @@ function portfolio(...rows: ReturnType<typeof account>[]): PortfolioView {
 
 let viewData: PortfolioView;
 
+const nativeLink = (path: string) => redirectSystemPath({ path, initial: true });
+
 function show(accountId?: string, from?: string) {
   return renderRouter(
-    {
+    inTabs({
       _layout: () => (
         <QueryClientProvider client={client}>{withIntl(<Slot />)}</QueryClientProvider>
       ),
       'investments/securities/[securityId]': PositionDetailRoute,
       'accounts/[accountId]/index': () => <Text>Depot account</Text>,
       investments: () => <Text>Investments page</Text>,
-    },
+    }),
     {
-      initialUrl:
+      // A native deep link passes through +native-intent, which names its tab; jest skips it.
+      initialUrl: (Platform.OS === 'web' ? (path: string) => path : nativeLink)(
         '/investments/securities/fund' +
-        (accountId ? '?account=' + accountId : '') +
-        (from ? '&from=' + from : ''),
+          (accountId ? '?account=' + accountId : '') +
+          (from ? '&from=' + from : ''),
+      ),
     },
   );
 }
@@ -220,6 +226,8 @@ it('shows depot rows and honours the account query parameter without a combined 
   await fireEvent.press(screen.getAllByRole('link')[0]);
   expect(await screen.findByText('Depot account')).toBeOnTheScreen();
   expect(view.getPathname()).toBe('/accounts/two');
+  // Native: the account opens in the tab the position detail is shown in (ADR 0010).
+  expect(view.getSegments().slice(0, 2)).toEqual(['(tabs)', '(investments)']);
 });
 
 it('hides gain when basis is absent, and masks holding amounts and units in privacy mode', async () => {

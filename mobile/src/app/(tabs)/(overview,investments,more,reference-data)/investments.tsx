@@ -42,7 +42,9 @@ export default function InvestmentsRoute() {
             : { pathname: '/portfolios/new', params: { from: 'investments' } },
         )
       }
-      positionHref={positionDetailHref}
+      positionHref={(securityId, accountId) =>
+        tabHref(positionDetailHref(securityId, accountId), 'investments')
+      }
       onImport={() => router.push('/imports/new' as Href)}
       onAccount={(accountId, tab) =>
         router.push({ pathname: '/accounts/[accountId]', params: { accountId, tab } })
