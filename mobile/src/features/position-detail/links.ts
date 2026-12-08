@@ -1,8 +1,9 @@
 import type { Href } from 'expo-router';
 
-export function positionDetailHref(securityId: string, accountId: string): Href {
+/** `from: 'account'` marks a link from the account's Positions tab, so web Back returns there. */
+export function positionDetailHref(securityId: string, accountId: string, from?: 'account'): Href {
   return {
     pathname: '/investments/securities/[securityId]',
-    params: { securityId, account: accountId },
+    params: { securityId, account: accountId, ...(from ? { from } : {}) },
   };
 }

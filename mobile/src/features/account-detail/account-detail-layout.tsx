@@ -143,7 +143,7 @@ export function AccountDetailLayout({
         onRefresh={() => void refresh()}
         onBack={() => leaveScreen(router)}
         onTransaction={openActivity}
-        positionHref={(securityId) => positionDetailHref(securityId, accountId)}
+        positionHref={(securityId) => positionDetailHref(securityId, accountId, 'account')}
         onRepaymentTransaction={openRepayment}
         liabilityInAside={desktop}
         desktop={desktop}

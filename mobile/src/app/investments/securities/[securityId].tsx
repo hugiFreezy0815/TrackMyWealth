@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
@@ -8,9 +8,10 @@ import { homeFor } from '@/features/shell/navigation';
 import { UnavailableScreen } from '@/features/shell/screen';
 
 export default function PositionDetailRoute() {
-  const { securityId, account } = useLocalSearchParams<{
+  const { securityId, account, from } = useLocalSearchParams<{
     securityId?: string;
     account?: string | string[];
+    from?: string | string[];
   }>();
   const router = useRouter();
   const identity = useIdentity();
@@ -18,12 +19,17 @@ export default function PositionDetailRoute() {
   if (typeof securityId !== 'string' || !securityId) return <UnavailableScreen />;
 
   const accountId = typeof account === 'string' ? account : undefined;
+  // Web has no history to go back to, so Back opens the page the detail was opened from.
+  const backTarget: Href =
+    from === 'account' && accountId
+      ? { pathname: '/accounts/[accountId]', params: { accountId, tab: 'positions' } }
+      : '/investments';
   return (
     <PositionDetailScreen
       key={securityId}
       securityId={securityId}
       accountId={accountId}
-      onBack={() => leaveScreen(router, '/investments')}
+      onBack={() => leaveScreen(router, backTarget)}
       onInvestments={() => router.replace('/investments')}
       onImport={() => router.push('/imports/new')}
     />

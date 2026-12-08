@@ -979,7 +979,7 @@
   "positionDetail.asOf": "Stand {date}",
   "positionDetail.gain": "unrealisierter Gewinn",
   "positionDetail.details": "Details",
-  "positionDetail.heldIn": "Depots",
+  "positionDetail.heldIn": "Gehalten in",
   "positionDetail.depotCount": "In {count} Depots gehalten",
   "positionDetail.selectedDepot": "Ausgewähltes Depot",
   "positionDetail.notHeld": "Kein aktueller Bestand in deinen Konten",

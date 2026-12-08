@@ -31,7 +31,9 @@ export function ScreenHeader({
 }: {
   title: string;
   titleRef?: Ref<ComponentRef<typeof Text>>;
+  /** Shown before the title, e.g. a security's avatar. Web and Android layout only (no `back` on iOS). */
   leading?: ReactNode;
+  /** A line below the title. Web and Android layout only. */
   subtitle?: ReactNode;
   /** Small line above the title, e.g. "DKB · Current account". */
   context?: string;
@@ -46,6 +48,7 @@ export function ScreenHeader({
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const [actionsWidth, setActionsWidth] = useState(0);
+  const [leadingWidth, setLeadingWidth] = useState(0);
   const platform: HeaderButtonStyle | null =
     back && (Platform.OS === 'ios' || Platform.OS === 'android') ? Platform.OS : null;
   const type = !back
@@ -59,7 +62,11 @@ export function ScreenHeader({
   const room =
     platform === 'ios'
       ? width - 2 * (side + Spacing.two)
-      : width - actionsWidth - Spacing.two - (back ? TouchTarget + Spacing.two : 0);
+      : width -
+        actionsWidth -
+        Spacing.two -
+        (back ? TouchTarget + Spacing.two : 0) -
+        (leading != null ? leadingWidth + Spacing.two : 0);
   const letter = LETTER_WIDTH * type.fontSize * (fontScale || 1);
   // iOS also stacks when the centred title would need more than two lines (large text).
   const stacked =
@@ -208,7 +215,14 @@ export function ScreenHeader({
             ) : null}
             {leading != null || subtitle != null ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
-                {leading}
+                {leading != null ? (
+                  <View
+                    testID="screen-header-leading"
+                    onLayout={(event) => setLeadingWidth(event.nativeEvent.layout.width)}
+                  >
+                    {leading}
+                  </View>
+                ) : null}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   {titleText}
                   {subtitle}

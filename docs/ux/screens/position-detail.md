@@ -61,8 +61,10 @@ available now (PO 2026-12-04).
 2. Use portfolio view rows with a reported position count to find active accounts with holdings,
    including crypto accounts outside S11’s scope. Reuse the cached
    `GET /api/v1/accounts/{accountId}/positions` responses and pick the entries for this security.
-   A transient refresh failure keeps the complete cached result with a stale warning and Retry.
-   A partial first load or access denial hides the holding figures and count.
+   A refresh failure other than access denial keeps the complete cached result with a stale
+   warning and Retry. A portfolio or account that answers 404 is left out with its cached
+   figures; the other holdings stay. A partial first load or access denial (401/403) hides the
+   holding figures and count.
 3. Activity: **Gap G12-1.** Per-account transactions can be filtered by `uncategorized` only.
    A `securityId` filter (on the account list or the workspace list G9-2) is needed. Until then
    the Activity block is **hidden**.

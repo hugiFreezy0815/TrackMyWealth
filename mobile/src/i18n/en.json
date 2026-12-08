@@ -1013,7 +1013,7 @@
   "positionDetail.field.assetClass": "asset class",
   "positionDetail.field.securityCountry": "security country",
   "positionDetail.field.issuerCountry": "issuer country",
-  "positionDetail.field.gicsSubIndustry": "industry group",
+  "positionDetail.field.gicsSubIndustry": "sub-industry",
   "positionDetail.field.other": "other data",
   "positionDetail.copyIsin": "Copy ISIN",
   "positionDetail.copied": "ISIN copied",

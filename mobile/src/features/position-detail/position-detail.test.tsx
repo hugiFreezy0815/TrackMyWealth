@@ -140,7 +140,7 @@ function portfolio(...rows: ReturnType<typeof account>[]): PortfolioView {
 
 let viewData: PortfolioView;
 
-function show(accountId?: string) {
+function show(accountId?: string, from?: string) {
   return renderRouter(
     {
       _layout: () => (
@@ -148,8 +148,14 @@ function show(accountId?: string) {
       ),
       'investments/securities/[securityId]': PositionDetailRoute,
       'accounts/[accountId]/index': () => <Text>Depot account</Text>,
+      investments: () => <Text>Investments page</Text>,
     },
-    { initialUrl: '/investments/securities/fund' + (accountId ? '?account=' + accountId : '') },
+    {
+      initialUrl:
+        '/investments/securities/fund' +
+        (accountId ? '?account=' + accountId : '') +
+        (from ? '&from=' + from : ''),
+    },
   );
 }
 
@@ -344,3 +350,56 @@ it('names manually entered cost basis while identifying the valuation as a holdi
   await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
   expect(screen.queryByText('Valuation source')).toBeNull();
 });
+
+it('keeps the remaining holdings when another account answers 404 on refresh', async () => {
+  viewData = portfolio(account('one', 'First depot'), account('two', 'Second depot'));
+  let gone = false;
+  mockApi((id) => {
+    if (gone && id === 'two') throw new ApiError('Not found', 404);
+    return position;
+  });
+  await show();
+  expect(await screen.findByText('Held in 2 depots')).toBeOnTheScreen();
+
+  gone = true;
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: queryKeys.accountPositions('two') });
+  });
+  await waitFor(() => expect(screen.queryByText('Held in 2 depots')).toBeNull());
+  expect(screen.queryByText('Second depot')).toBeNull();
+  expect(screen.getByText('First depot')).toBeOnTheScreen();
+  expect(screen.getByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
+  expect(screen.queryByText('This is not possible right now.')).toBeNull();
+  expect(screen.queryByText(/Saved holdings may be out of date/)).toBeNull();
+});
+
+it('keeps cached holdings as possibly out of date after a 422 on refresh', async () => {
+  let rejected = false;
+  mockApi(() => {
+    if (rejected) throw new ApiError('Unprocessable', 422);
+    return position;
+  });
+  await show();
+  expect(await screen.findByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
+
+  rejected = true;
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: queryKeys.accountPositions('one') });
+  });
+  expect(await screen.findByText(/Saved holdings may be out of date/)).toBeOnTheScreen();
+  expect(screen.getByText(/1[’'\s]150\.00/)).toBeOnTheScreen();
+});
+
+it.each([
+  ['an account', 'one', 'account', 'Depot account', '/accounts/one'],
+  ['Investments', 'one', undefined, 'Investments page', '/investments'],
+])(
+  'goes back on phone-width web to the page opened from (%s)',
+  async (_, accountId, from, text, path) => {
+    Platform.OS = 'web';
+    const view = await show(accountId, from);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Back' }));
+    expect(await screen.findByText(text)).toBeOnTheScreen();
+    expect(view.getPathname()).toBe(path);
+  },
+);
