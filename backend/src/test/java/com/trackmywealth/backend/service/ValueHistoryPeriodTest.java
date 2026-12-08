@@ -36,6 +36,45 @@ class ValueHistoryPeriodTest {
   }
 
   @Test
+  void fiveYearsUsesCalendarYearsAndMonthlySamples() {
+    var period = ValueHistoryPeriod.parse("5Y");
+    var end = LocalDate.of(2028, 2, 29);
+    var start = period.start(end, LocalDate.MIN);
+
+    assertThat(start).isEqualTo(LocalDate.of(2023, 2, 28));
+    assertThat(period.dates(start, end))
+        .hasSize(62)
+        .startsWith(start, LocalDate.of(2023, 3, 28))
+        .endsWith(end);
+  }
+
+  @Test
+  void monthlySamplesKeepTheStartDayAfterAShortMonth() {
+    var start = LocalDate.of(2026, 1, 31);
+
+    assertThat(ValueHistoryPeriod.FIVE_YEARS.dates(start, LocalDate.of(2026, 5, 31)))
+        .containsExactly(
+            start,
+            LocalDate.of(2026, 2, 28),
+            LocalDate.of(2026, 3, 31),
+            LocalDate.of(2026, 4, 30),
+            LocalDate.of(2026, 5, 31));
+  }
+
+  @Test
+  void onlyFiveYearsMovesTheChartStartToTheTrackingStart() {
+    var from = LocalDate.of(2021, 12, 7);
+    var tracked = LocalDate.of(2026, 11, 3);
+
+    assertThat(ValueHistoryPeriod.FIVE_YEARS.chartStart(from, TODAY, tracked)).isEqualTo(tracked);
+    assertThat(ValueHistoryPeriod.FIVE_YEARS.chartStart(from, TODAY, from.minusDays(1)))
+        .isEqualTo(from);
+    assertThat(ValueHistoryPeriod.FIVE_YEARS.chartStart(from, TODAY, TODAY.plusDays(1)))
+        .isEqualTo(from);
+    assertThat(ValueHistoryPeriod.ONE_YEAR.chartStart(from, TODAY, tracked)).isEqualTo(from);
+  }
+
+  @Test
   void maximumPeriodNeverReturnsMoreThanFourHundredPoints() {
     var dates = ValueHistoryPeriod.MAX.dates(LocalDate.of(1800, 1, 1), TODAY);
     assertThat(dates).hasSizeLessThanOrEqualTo(400).endsWith(TODAY);

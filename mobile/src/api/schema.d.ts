@@ -4261,11 +4261,15 @@ export interface components {
     ValueHistoryResponse: {
       currency: string;
       /** @enum {string} */
-      period: '1W' | '1M' | 'YTD' | '1Y' | 'MAX';
-      /** Format: date */
+      period: '1W' | '1M' | 'YTD' | '1Y' | '5Y' | 'MAX';
+      /**
+       * Format: date
+       * @description The start of the requested period; change covers from to to. For 5Y the first point is later when tracking began inside the period (#746).
+       */
       from: string;
       /** Format: date */
       to: string;
+      /** @description Sampled values from the first chart date to to. The first chart date is from, except for 5Y: there it is the first tracked day when that is later. */
       points: components['schemas']['Point'][];
       change: components['schemas']['Change'];
       sections: components['schemas']['SectionChange'][];
@@ -19549,7 +19553,7 @@ export interface operations {
   getNetWorthHistory: {
     parameters: {
       query?: {
-        /** @description The history window: 1W, 1M, YTD, 1Y or MAX; any other value is a 400 VALIDATION_FAILED. */
+        /** @description The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value is a 400 VALIDATION_FAILED. */
         period?: string;
         currency?: string;
       };
@@ -20188,7 +20192,7 @@ export interface operations {
   getPortfolioHistory: {
     parameters: {
       query?: {
-        /** @description The history window: 1W, 1M, YTD, 1Y or MAX; any other value is a 400 VALIDATION_FAILED. */
+        /** @description The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value is a 400 VALIDATION_FAILED. */
         period?: string;
       };
       header?: {

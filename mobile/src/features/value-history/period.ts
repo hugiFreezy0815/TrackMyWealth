@@ -4,9 +4,21 @@ import * as SecureStore from 'expo-secure-store';
 
 import type { components } from '@/api/schema';
 
-/** The contract's period enum (1W, 1M, YTD, 1Y, MAX), in display order. */
+/** The contract's period enum, in display order. */
 export type HistoryPeriod = components['schemas']['ValueHistoryResponse']['period'];
-export const periods = ['1W', '1M', 'YTD', '1Y', 'MAX'] as const satisfies readonly HistoryPeriod[];
+export const periods = [
+  '1W',
+  '1M',
+  'YTD',
+  '1Y',
+  '5Y',
+  'MAX',
+] as const satisfies readonly HistoryPeriod[];
+const standardPeriods = periods.filter((period) => period !== '5Y');
+
+export function historyPeriods(includeFiveYears: boolean) {
+  return includeFiveYears ? periods : standardPeriods;
+}
 
 export const HISTORY_PERIOD_KEY = 'trackmywealth.history-period';
 const defaultPeriod: HistoryPeriod = '1M';
@@ -80,12 +92,12 @@ export function resetHistoryPeriodForTests() {
   listeners.forEach((listener) => listener());
 }
 
-export function useHistoryPeriod() {
+export function useHistoryPeriod(includeFiveYears = false) {
   const current = useSyncExternalStore(
     subscribe,
     () => period,
     () => defaultPeriod,
   );
   useEffect(restorePeriod, []);
-  return current;
+  return current === '5Y' && !includeFiveYears ? defaultPeriod : current;
 }
