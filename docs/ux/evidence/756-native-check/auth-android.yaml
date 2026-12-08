@@ -1,0 +1,66 @@
+# #756: sign-in (M22), the server card, two-factor (M23), setup (M02) and More (M13) on Android.
+# Needs the stack from ../756-web-check/seed.mjs, totp-server.mjs, `adb reverse tcp:8098 tcp:8098`
+# and a release build with EXPO_PUBLIC_API_URL=http://localhost:8098. The app sets FLAG_SECURE
+# while signed in (#487), so screens after sign-in are checked by assertions, not screenshots.
+# Run: maestro --device <serial> test --test-output-dir <dir> -e PREFIX=<name> -e MFA_EMAIL=… -e MFA_PASSWORD=… auth-android.yaml
+appId: com.anonymous.trackmywealth
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 60000
+- assertVisible: 'localhost:8098'
+- takeScreenshot: ${PREFIX}-1-sign-in
+- tapOn: 'Change, Server'
+- assertVisible: 'Connect to a server'
+- takeScreenshot: ${PREFIX}-2-server-card
+- tapOn: 'Use this server'
+- assertVisible: 'localhost:8098'
+# Keyboard open on Email; Return moves on to Password, Return there signs in (#554)
+- tapOn:
+    text: 'Email'
+    index: 1
+- inputText: ${MFA_EMAIL}
+- takeScreenshot: ${PREFIX}-3-email-keyboard
+- pressKey: Enter
+- inputText: ${MFA_PASSWORD}
+- takeScreenshot: ${PREFIX}-4-password-keyboard
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: 'Enter your code'
+    timeout: 20000
+- takeScreenshot: ${PREFIX}-5-mfa-keyboard
+- runScript: totp.js
+- inputText: ${output.code}
+- takeScreenshot: ${PREFIX}-6-mfa-code
+# Done on the number pad submits the code
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: 'Name your overview'
+    timeout: 20000
+- assertVisible: 'CHF, Swiss Franc'
+- tapOn:
+    text: 'Name (optional)'
+    index: 1
+- eraseText
+- inputText: 'Test'
+- scrollUntilVisible:
+    element: 'Continue'
+- assertVisible: 'Continue'
+- hideKeyboard
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    notVisible: 'Name your overview'
+    timeout: 15000
+- tapOn: 'More'
+- extendedWaitUntil:
+    visible: 'Sign out'
+    timeout: 10000
+- assertVisible: 'Import statement'
+- assertVisible: 'Name of your overview, Test'
+- assertVisible: 'Hide amounts'
+- tapOn: 'Sign out'
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 15000

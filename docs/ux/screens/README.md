@@ -33,6 +33,7 @@ applies to every element.
 | S14 | Dividends & interest | [investments.md](investments.md#s14-dividends--interest-m31) | M31 193:740 / 193:1105 |
 | S15 | Data checks inbox and units check | [data-checks.md](data-checks.md) | M35 196:843 / 196:1078 · M36 196:972 / 196:1201 · W18 200:1710 / 200:2154 |
 | S16 | Add a transaction by hand | [add-transaction.md](add-transaction.md) | M18 91:2516 / 94:2930 · W21 276:13847 / 276:14118 |
+| S17 | Sign-in and two-factor check | [sign-in.md](sign-in.md) | M22 92:2651 / 94:3216 · M23 92:2719 / 94:3274 · W10 layout 35:1516 |
 | S7 v2 | Import: several files, column mapping (no LLM), editable rows, trades table | [import-statement.md](import-statement.md#version-2-design-round-2026-11-22) | M32 194:662 / 194:1003 · M33 194:782 / 194:1120 · M34 194:903 / 194:1237 · W17 200:1479 / 200:1927 |
 | S1/S2/S3 | Planned updates: section links, masked identifiers | "Planned update" sections in [overview.md](overview.md), [portfolio-view.md](portfolio-view.md), [account-detail.md](account-detail.md) | M03, M25 / W01 |
 

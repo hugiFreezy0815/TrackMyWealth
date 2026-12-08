@@ -2,6 +2,8 @@
 // expo-router would treat a test file as a route.
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
+import { onlineManager } from '@tanstack/react-query';
+
 import SettingsRoute from '@/app/(tabs)/(overview,investments,more,reference-data)/settings';
 import { signOut } from '@/features/auth/session';
 import { replaceDocument } from '@/features/auth/web-document';
@@ -10,7 +12,10 @@ import { withIntl } from '@/i18n/test-utils';
 import { inTabs } from '@/features/shell/route-test-utils';
 
 jest.mock('@/global.css', () => ({}));
-jest.mock('@/features/overview-name/settings-row', () => ({ OverviewNameSettings: () => null }));
+jest.mock('@/features/overview-name/settings-row', () => ({
+  OverviewNameRow: () => null,
+  OverviewNameCard: () => null,
+}));
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(async () => null),
   setItemAsync: jest.fn(async () => {}),
@@ -23,9 +28,11 @@ const routes = {
   settings: () => null,
   overview: () => null,
   'accounts/[accountId]/index': () => null,
+  'imports/new': () => null,
 };
 
 beforeEach(async () => {
+  onlineManager.setOnline(true);
   jest.mocked(signOut).mockClear();
   await setAmountsHidden(false);
 });
@@ -53,5 +60,28 @@ describe('Settings', () => {
     expect(jest.mocked(replaceDocument).mock.invocationCallOrder[0]).toBeGreaterThan(
       jest.mocked(signOut).mock.invocationCallOrder[0],
     );
+  });
+
+  it('groups the settings as in M13 and opens the statement import', async () => {
+    const view = await renderRouter(routes, { initialUrl: '/settings' });
+
+    for (const group of ['Data', 'Preferences', 'Privacy']) {
+      expect(screen.getByRole('header', { name: group })).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByRole('link', { name: 'Import statement' }));
+
+    expect(view.getPathname()).toBe('/imports/new');
+  });
+
+  it('says why the statement import waits while offline', async () => {
+    onlineManager.setOnline(false);
+    const view = await renderRouter(routes, { initialUrl: '/settings' });
+
+    const row = screen.getByRole('link', { name: 'Import statement' });
+    expect(row).toBeDisabled();
+    expect(row.props.accessibilityHint).toBe('Connect to the internet to import a statement.');
+    await fireEvent.press(row);
+
+    expect(view.getPathname()).toBe('/settings');
   });
 });

@@ -1,9 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useEffect, useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { usePortfolios, useWorkspace } from '@/api/queries/resources';
 import { LoadingSkeleton } from '@/components/shared';
 import { Spacing } from '@/constants/theme';
+import { androidKeyboardPadding, useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useOnline } from '@/hooks/use-online';
 
 import { completeOverviewStep, hasCompletedOverviewStep, setupStepKey } from './device-step';
@@ -33,6 +35,12 @@ export function OverviewSetupGate({ userId, children }: { userId: string; childr
   const workspace = useWorkspace();
   const portfolios = usePortfolios();
   const online = useOnline();
+  // The step's frame, measured against the keyboard (Android, below).
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const keyboardPadding = androidKeyboardPadding(
+    useKeyboardOverlap(frame),
+    useContext(SafeAreaInsetsContext)?.bottom ?? 0,
+  );
   const [record, setRecord] = useState<{ key: string; complete: boolean } | null>(null);
   const workspaceId = workspace.data?.id;
   const key = workspaceId ? setupStepKey(userId, workspaceId) : null;
@@ -74,13 +82,25 @@ export function OverviewSetupGate({ userId, children }: { userId: string; childr
     void completeOverviewStep(userId, workspace.data.id);
   };
   return (
-    <View style={{ padding: Spacing.four, flex: 1 }}>
-      <OverviewNameEditor
-        mode="setup"
-        workspace={workspace.data}
-        onFinished={finish}
-        onSkip={finish}
-      />
+    <View ref={frame} style={{ flex: 1 }}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        // iOS moves the scroll insets by itself.
+        automaticallyAdjustKeyboardInsets
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          padding: Spacing.three,
+          // Android draws edge to edge, so the window no longer shrinks for the keyboard: the part it
+          // covers is added below, and Continue can scroll above the keyboard (#554, #756).
+          paddingBottom: Spacing.five + keyboardPadding,
+          width: '100%',
+          maxWidth: 560,
+          alignSelf: 'center',
+        }}
+        testID="setup-scroll"
+      >
+        <OverviewNameEditor mode="setup" workspace={workspace.data} onFinished={finish} />
+      </ScrollView>
     </View>
   );
 }

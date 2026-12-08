@@ -2,13 +2,14 @@ import { collectionPage } from '@/api/collection-page.fixture';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { IntlProvider } from 'react-intl';
-import { Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { usePortfolios, useWorkspace } from '@/api/queries/resources';
 import type { components } from '@/api/schema';
 import { typedApi } from '@/api/typed-api';
 import { OverviewScreen } from '@/features/overview/overview-screen';
+import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import en from '@/i18n/en.json';
 
 import { completeOverviewStep, hasCompletedOverviewStep } from './device-step';
@@ -22,6 +23,10 @@ jest.mock('@/api/queries/resources', () => ({
 }));
 jest.mock('@/features/privacy/amount-visibility', () => ({
   useAmountsHidden: jest.fn(() => false),
+}));
+jest.mock('@/hooks/use-keyboard-overlap', () => ({
+  ...jest.requireActual('@/hooks/use-keyboard-overlap'),
+  useKeyboardOverlap: jest.fn(() => 0),
 }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
@@ -73,12 +78,11 @@ describe('first-run overview name gate', () => {
     expect(hasCompletedOverviewStep).toHaveBeenCalledWith('member-1', 'w-1');
   });
 
-  it('persists Skip on this device and continues to the actual overview', async () => {
+  it('has one step and no Skip: Continue with defaults is the way past it (M02)', async () => {
     await mounted();
     await screen.findByText('Name your overview');
-    await fireEvent.press(screen.getByRole('button', { name: 'Skip for now' }));
-    expect(completeOverviewStep).toHaveBeenCalledWith('member-1', 'w-1');
-    expect(screen.getByText('Financial overview')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /skip/i })).toBeNull();
+    expect(completeOverviewStep).not.toHaveBeenCalled();
   });
 
   it('saves a typed name on Continue, remembers the step and opens the overview', async () => {
@@ -86,7 +90,7 @@ describe('first-run overview name gate', () => {
       .mocked(typedApi.put)
       .mockResolvedValueOnce({ ...workspace, name: 'Family Hug', version: 2 } as never);
     await mounted();
-    await fireEvent.changeText(await screen.findByLabelText('Name of your overview'), 'Family Hug');
+    await fireEvent.changeText(await screen.findByLabelText('Name (optional)'), 'Family Hug');
     await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
     expect(typedApi.put).toHaveBeenCalledWith('/api/v1/workspace/name', {
       version: 1,
@@ -103,6 +107,23 @@ describe('first-run overview name gate', () => {
     expect(completeOverviewStep).toHaveBeenCalledWith('member-1', 'w-1');
     expect(await screen.findByText('Financial overview')).toBeTruthy();
   });
+
+  it.each([
+    ['android', 32 + 300],
+    ['ios', 32],
+  ] as const)(
+    'adds the keyboard overlap below the step on %s, so Continue scrolls above it',
+    async (os, padding) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      jest.mocked(useKeyboardOverlap).mockReturnValue(300);
+      await mounted();
+      await screen.findByText('Name your overview');
+      // iOS moves its scroll insets itself; Android draws edge to edge and needs the padding.
+      const scroll = screen.getByTestId('setup-scroll');
+      expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBe(padding);
+      jest.restoreAllMocks();
+    },
+  );
 
   it('shows neither the step nor the overview while the device choice is still being read', async () => {
     jest.mocked(hasCompletedOverviewStep).mockReturnValueOnce(new Promise<boolean>(() => {}));
