@@ -1,13 +1,13 @@
 import { Pressable, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useIntl } from 'react-intl';
 import { linkKeyProps } from '@/components/shared/link-key';
 import { ThemedText } from '@/components/themed-text';
 import { ShellScreen } from '@/features/shell/screen';
+import { useAppRouter } from '@/features/shell/tab-routes';
 
 export default function MoreRoute() {
   const intl = useIntl();
-  const router = useRouter();
+  const router = useAppRouter();
   return (
     <ShellScreen title={intl.formatMessage({ id: 'nav.more' })} privacyToggle={false}>
       <Pressable
