@@ -21,6 +21,8 @@ const LETTER_WIDTH = 0.52;
 export function ScreenHeader({
   title,
   titleRef,
+  leading,
+  subtitle,
   context,
   trail = [],
   back,
@@ -29,6 +31,10 @@ export function ScreenHeader({
 }: {
   title: string;
   titleRef?: Ref<ComponentRef<typeof Text>>;
+  /** Shown before the title, e.g. a security's avatar. Web and Android layout only (no `back` on iOS). */
+  leading?: ReactNode;
+  /** A line below the title. Web and Android layout only. */
+  subtitle?: ReactNode;
   /** Small line above the title, e.g. "DKB · Current account". */
   context?: string;
   /** W03: the pages above this one, as links before the context line. Replaces `back`. */
@@ -42,6 +48,7 @@ export function ScreenHeader({
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const [actionsWidth, setActionsWidth] = useState(0);
+  const [leadingWidth, setLeadingWidth] = useState(0);
   const platform: HeaderButtonStyle | null =
     back && (Platform.OS === 'ios' || Platform.OS === 'android') ? Platform.OS : null;
   const type = !back
@@ -55,7 +62,11 @@ export function ScreenHeader({
   const room =
     platform === 'ios'
       ? width - 2 * (side + Spacing.two)
-      : width - actionsWidth - Spacing.two - (back ? TouchTarget + Spacing.two : 0);
+      : width -
+        actionsWidth -
+        Spacing.two -
+        (back ? TouchTarget + Spacing.two : 0) -
+        (leading != null ? leadingWidth + Spacing.two : 0);
   const letter = LETTER_WIDTH * type.fontSize * (fontScale || 1);
   // iOS also stacks when the centred title would need more than two lines (large text).
   const stacked =
@@ -83,6 +94,19 @@ export function ScreenHeader({
     </View>
   );
   const contextStyle = { ...TypeScale.caption, color: theme.textSecondary };
+  const titleText = (
+    <Text
+      ref={titleRef}
+      tabIndex={titleRef ? -1 : undefined}
+      accessibilityRole="header"
+      style={{
+        ...type,
+        color: theme.textPrimary,
+      }}
+    >
+      {title}
+    </Text>
+  );
 
   if (platform === 'ios' && stacked) {
     // The buttons keep their row; the context and title take the full width below it.
@@ -189,17 +213,24 @@ export function ScreenHeader({
             ) : context ? (
               <Text style={contextStyle}>{context}</Text>
             ) : null}
-            <Text
-              ref={titleRef}
-              tabIndex={titleRef ? -1 : undefined}
-              accessibilityRole="header"
-              style={{
-                ...type,
-                color: theme.textPrimary,
-              }}
-            >
-              {title}
-            </Text>
+            {leading != null || subtitle != null ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+                {leading != null ? (
+                  <View
+                    testID="screen-header-leading"
+                    onLayout={(event) => setLeadingWidth(event.nativeEvent.layout.width)}
+                  >
+                    {leading}
+                  </View>
+                ) : null}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  {titleText}
+                  {subtitle}
+                </View>
+              </View>
+            ) : (
+              titleText
+            )}
           </View>
         </View>
         {showActions ? (

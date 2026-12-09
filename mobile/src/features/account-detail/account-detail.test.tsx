@@ -349,7 +349,12 @@ describe('depot page on the desktop web (#752, W03)', () => {
   it('links to the overview and the portfolio instead of a back arrow', async () => {
     depot(txn(0));
     const onPortfolio = jest.fn();
-    const { onBack } = await renderDetail({ initialTab: 'positions', desktop: true, onPortfolio });
+    const { onBack } = await renderDetail({
+      initialTab: 'positions',
+      desktop: true,
+      onPortfolio,
+      cachedAccounts: [{ ...listItem, archived: false }],
+    });
     // The portfolio link waits for the S2 view and the account list: slow on a loaded CI runner.
     await fireEvent.press(await screen.findByRole('link', { name: 'Main' }, { timeout: 5000 }));
     expect(onPortfolio).toHaveBeenCalledWith('p1');

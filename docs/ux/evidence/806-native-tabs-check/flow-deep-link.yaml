@@ -1,0 +1,19 @@
+appId: ${APP}
+---
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "iShares Core SPI"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 11-deep-link
+- tapOn:
+    text: "Back"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "All depots"
+    timeout: 20000
+- takeScreenshot: 12-deep-link-back

@@ -107,3 +107,37 @@ describe('ScreenHeader on native (#751, boards 229:204 / 229:467)', () => {
     expect(screen.getByTestId('icon-more', HIDDEN)).toBeTruthy();
   });
 });
+
+describe('ScreenHeader with a leading element', () => {
+  const layout = (width: number) => ({ nativeEvent: { layout: { width } } });
+  const renderWide = async (leading: boolean) => {
+    Platform.OS = 'web';
+    await render(
+      withIntl(
+        <ScreenHeader
+          title="Wertschriftendepot"
+          leading={
+            leading ? <IconButton icon="more" label="Avatar" onPress={jest.fn()} /> : undefined
+          }
+          actions={<IconButton icon="more" label="Actions" onPress={jest.fn()} />}
+        />,
+      ),
+    );
+    // Font scale 2 in jest: the title needs about 450 px; 496 px are left beside the actions.
+    await act(async () => {
+      fireEvent(screen.getByTestId('screen-header'), 'layout', layout(600));
+      fireEvent(screen.getByTestId('screen-header-actions'), 'layout', layout(96));
+      if (leading) fireEvent(screen.getByTestId('screen-header-leading'), 'layout', layout(52));
+    });
+  };
+
+  it('keeps the actions beside a title that fits', async () => {
+    await renderWide(false);
+    expect(screen.getByTestId('screen-header')).toHaveStyle({ flexDirection: 'row' });
+  });
+
+  it('moves the actions below when the leading element leaves too little room', async () => {
+    await renderWide(true);
+    expect(screen.getByTestId('screen-header')).toHaveStyle({ flexDirection: 'column' });
+  });
+});

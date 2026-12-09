@@ -1,3 +1,4 @@
+import { Link, type Href } from 'expo-router';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
@@ -11,7 +12,7 @@ import {
   figureTexts,
 } from '@/components/shared';
 import { isValueKnown, valueStatusTexts } from '@/components/shared/value-status';
-import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { msg } from '@/features/overview/overview-text';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,11 +29,10 @@ export type PositionViewProps = {
   /** The depot's own currency: `valueInAccountCurrency` is in it. */
   currency: string;
   accountName: string;
-  /**
-   * Set by the Portfolio View, whose rows follow M05 (avatar, chevron, no price). S3 and Investments
-   * show positions read-only until a position-detail route exists.
-   */
+  /** Portfolio View summary rows open the depot (M05). */
   onOpen?: () => void;
+  /** Full positions lists link to the security without adopting the summary layout. */
+  positionHref?: (securityId: string) => Href;
   /** The depot page's table on the desktop web (W03): price, cost and the cash held. */
   depotPage?: { asOf: string | null; cash: readonly { currency: string; amount: string }[] };
   investments?: {
@@ -245,6 +245,7 @@ function PositionRow({
   position,
   currency,
   onOpen,
+  positionHref,
   investments,
   accountName,
   first,
@@ -252,6 +253,7 @@ function PositionRow({
   position: Position;
   currency: string;
   onOpen?: () => void;
+  positionHref?: PositionViewProps['positionHref'];
   investments?: PositionViewProps['investments'];
   accountName: string;
   first: boolean;
@@ -283,7 +285,7 @@ function PositionRow({
   );
   const gain = shownGain(position, currency);
   const rowStyle = {
-    minHeight: 44,
+    minHeight: positionHref ? TouchTarget : 44,
     borderColor: theme.borderDefault,
     // M05, M28: lines between the rows only.
     borderTopWidth: (summary || investments) && !first ? 1 : 0,
@@ -409,6 +411,15 @@ function PositionRow({
       </View>
     </>
   );
+  if (positionHref) {
+    return (
+      <Link href={positionHref(position.securityId)} push asChild>
+        <Pressable accessibilityRole="link" accessibilityLabel={label} style={rowStyle}>
+          {content}
+        </Pressable>
+      </Link>
+    );
+  }
   return onOpen ? (
     <Pressable
       accessibilityRole="button"
@@ -432,6 +443,7 @@ export function PositionList({
   positions,
   currency,
   onOpen,
+  positionHref,
   investments,
   accountName,
 }: PositionViewProps) {
@@ -457,6 +469,7 @@ export function PositionList({
           position={position}
           currency={currency}
           onOpen={onOpen}
+          positionHref={positionHref}
           investments={investments}
           accountName={accountName}
           first={index === 0}

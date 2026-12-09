@@ -2,39 +2,19 @@ import { useQueries } from '@tanstack/react-query';
 
 import {
   accountPositionsQuery,
-  portfolioViewQuery,
   useAccount,
   useAccountBalance,
   useNetWorth,
-  usePortfolios,
   useRecentAccountActivity,
   useWorkspace,
 } from '@/api/queries/resources';
 
-import { needsHoldsPositions } from '@/features/portfolio-view/model';
-import { usePositionAccounts } from '@/features/portfolio-view/use-position-accounts';
-
-import { investmentDepots, investmentFigures } from './model';
+import { investmentFigures } from './model';
+import { useInvestmentDepots } from './use-investment-depots';
 
 /** `scopeCurrency`: the currency of the Overview Depot tile that opened the screen, if any. */
 export function useInvestments(accountId?: string, scopeCurrency?: string) {
-  const portfolios = usePortfolios();
-  const views = useQueries({
-    queries: (portfolios.data ?? []).map(({ id }) => portfolioViewQuery(id)),
-  });
-  const summaryIds = views.flatMap(
-    ({ data }) =>
-      data?.sections.flatMap((section) =>
-        section.accounts
-          .filter((account) => needsHoldsPositions(account, section))
-          .map(({ accountId }) => accountId),
-      ) ?? [],
-  );
-  const positionAccounts = usePositionAccounts(summaryIds);
-  const depots = investmentDepots(
-    views.map(({ data }) => data),
-    positionAccounts.ids,
-  );
+  const { portfolios, views, depots, summaryIds, directoryQueries } = useInvestmentDepots();
   const depot = depots.find(({ account }) => account.accountId === accountId);
   const depotView = depot
     ? views.find(({ data }) =>
@@ -43,20 +23,13 @@ export function useInvestments(accountId?: string, scopeCurrency?: string) {
         ),
       )
     : undefined;
-  const directoryQueries = [portfolios, ...views, ...positionAccounts.queries];
   const directoryPending = directoryQueries.some(({ isPending }) => isPending);
-  const directoryComplete =
-    portfolios.data != null &&
-    views.every(({ data }) => data != null) &&
-    positionAccounts.queries.every(({ data }) => data != null);
+  const directoryComplete = directoryQueries.every(({ data }) => data != null);
   const directoryFailed = directoryQueries.some(({ isError, data }) => isError && data == null);
   // Only a complete directory proves a depot does not exist: then the screen falls back to All
   // depots. While a view or summary that could list it has failed, the depot is not called
   // missing; the screen says it could not load, beside that request's error banner and retry.
-  const directorySettled =
-    portfolios.data != null &&
-    views.every(({ isPending }) => !isPending) &&
-    positionAccounts.queries.every(({ isPending }) => !isPending);
+  const directorySettled = portfolios.data != null && !directoryPending;
   const invalidScope = Boolean(accountId && !depot && directoryComplete);
   const scopeUnavailable = Boolean(accountId && !depot && directorySettled && !directoryComplete);
   const showAll = !accountId || invalidScope;

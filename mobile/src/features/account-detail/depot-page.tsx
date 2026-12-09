@@ -17,6 +17,7 @@ import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { HoldingsReturn } from '@/features/portfolio-view/account-parts';
 import type { PortfolioAccount, PositionsResponse } from '@/features/portfolio-view/model';
+import type { PositionViewProps } from '@/features/portfolio-view/position-list';
 import { PositionView } from '@/features/portfolio-view/position-view';
 import { formatDate, formatDayMonth } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
@@ -246,11 +247,13 @@ export function DepotPositionsTable({
   accountName,
   cash,
   filter,
+  positionHref,
 }: {
   data: PositionsResponse;
   accountName: string;
   filter: string;
   cash: readonly DepotCash[];
+  positionHref?: PositionViewProps['positionHref'];
 }) {
   const intl = useIntl();
   const text = filter.trim().toLocaleLowerCase(intl.locale);
@@ -264,6 +267,7 @@ export function DepotPositionsTable({
           positions={shown}
           currency={data.currency}
           accountName={accountName}
+          positionHref={positionHref}
           depotPage={{ asOf: data.asOf, cash: text ? [] : cash }}
         />
       ) : (
