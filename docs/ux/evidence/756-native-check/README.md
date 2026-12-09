@@ -46,13 +46,19 @@ Found and fixed during the check:
   without the navigation bar under it: its top came out 126 px (48 dp) too low. Before the fix,
   "Sign in" ended at 1507 at 2.0 and could not be scrolled higher, and setup's Continue sat at
   1618–1744 under the keyboard. Both screens now measure the overlap and add the navigation bar
-  (`androidKeyboardPadding`).
+  (`androidKeyboardPadding`). *Corrected in #812:* the error is the navigation
+  bar's height, which is 24 dp (63 px) with gesture navigation on this emulator, not 48 dp; the
+  helper added the right inset. The correction now sits in `useKeyboardOverlap` itself
+  ([../811-812-native-check/](../811-812-native-check/README.md)).
 - **iOS, 200 % text: "Name of your overview" broke inside a word** next to its value in More. The
   value now goes under the label at large text (`useRowLayout`).
 
 Observed, unchanged: on Android the code step focuses the code field but does not raise the number
 pad by itself; a tap on the boxes opens it. iOS opens it at once. Follow-up #811; other Android
-forms and the 48 dp navigation bar: #812.
+forms and the 48 dp navigation bar: #812. *Corrected in #811:* the number pad was missing only because
+`auth-android.yaml` signs in with `pressKey: Enter`, a hardware key event that takes Android out of
+touch mode; a member who taps "Sign in" or the keyboard's own Enter key gets the number pad at once
+([../811-812-native-check/](../811-812-native-check/README.md)).
 
 Run again on the final code (after the review of PR #810, 2026-12-08): both iOS text sizes and both
 Android font scales pass. Run again on 2026-12-08 after merging main with the native tabs (#809):
