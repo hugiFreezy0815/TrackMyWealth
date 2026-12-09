@@ -50,6 +50,7 @@ export function isCurrentRoute(pathname: string, href: NavigationItem['href']): 
   if (href === '/overview') {
     return /^\/(overview|accounts|portfolios|imports)\//.test(pathname);
   }
+  if (href === '/investments') return pathname.startsWith('/investments/securities/');
   // Settings is reached from More on phone and tablet.
   if (href === '/more') return pathname === '/settings';
   return false;

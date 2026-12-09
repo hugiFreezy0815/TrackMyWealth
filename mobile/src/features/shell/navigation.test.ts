@@ -45,6 +45,8 @@ describe('member and administrator navigation', () => {
     expect(isCurrentRoute('/portfolios/new', '/overview')).toBe(true);
     expect(isCurrentRoute('/imports/new', '/overview')).toBe(true);
     expect(isCurrentRoute('/accounts/a', '/investments')).toBe(false);
+    expect(isCurrentRoute('/investments/securities/a', '/investments')).toBe(true);
+    expect(isCurrentRoute('/investments/securities/a', '/overview')).toBe(false);
     expect(isCurrentRoute('/settings', '/more')).toBe(true);
     expect(isCurrentRoute('/settings', '/settings')).toBe(true);
     expect(isCurrentRoute('/reference-data', '/overview')).toBe(false);

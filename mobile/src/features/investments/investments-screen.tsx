@@ -1,3 +1,4 @@
+import type { Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { useIntl, type IntlShape } from 'react-intl';
 import { Platform, Pressable, RefreshControl, Text, View, useWindowDimensions } from 'react-native';
@@ -46,6 +47,7 @@ export function InvestmentsScreen({
   onScope,
   onAddDepot,
   onAccount,
+  positionHref,
   onImport,
 }: {
   accountId?: string;
@@ -54,6 +56,7 @@ export function InvestmentsScreen({
   onScope: (accountId?: string) => void;
   onAddDepot: (portfolioId?: string) => void;
   onAccount: (accountId: string, tab: 'activity' | 'positions') => void;
+  positionHref?: (securityId: string, accountId: string) => Href;
   /** The global Import (S7 v2, #702): the phone "+" menu, the web header button. */
   onImport?: () => void;
 }) {
@@ -356,6 +359,9 @@ export function InvestmentsScreen({
               ) : undefined
             }
             onAccount={() => onAccount(group.account.accountId, 'positions')}
+            positionHref={
+              positionHref && ((securityId) => positionHref(securityId, group.account.accountId))
+            }
           />
         ))}
         {selectedId && data.activity ? (

@@ -442,7 +442,8 @@ export const useTransactionHistory = (accountId: string, transactionId: string) 
 export const useSecurity = (securityId: string) =>
   useQuery({
     queryKey: queryKeys.security(securityId),
-    queryFn: () => typedApi.get('/api/v1/securities/{id}', { params: { id: securityId } }),
+    queryFn: ({ signal }) =>
+      typedApi.get('/api/v1/securities/{id}', { params: { id: securityId }, signal }),
     enabled: !!securityId,
   });
 

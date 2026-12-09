@@ -57,6 +57,7 @@ import { validationErrors } from '@/features/add-flow/model';
 import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
 import type { OpenRepaymentTransaction } from '@/features/liability-detail/repayments';
 import { InfoText } from '@/features/overview/overview-text';
+import type { PositionViewProps } from '@/features/portfolio-view/position-list';
 import { PositionView } from '@/features/portfolio-view/position-view';
 import { useSavingsPocketLink } from '@/features/savings-pocket/link-pocket';
 import { showToast } from '@/features/shell/toast';
@@ -112,6 +113,7 @@ export type AccountDetailProps = {
   /** Desktop web: a depot shows the W03 page. */
   desktop?: boolean;
   onPortfolio?: (portfolioId: string) => void;
+  positionHref?: PositionViewProps['positionHref'];
   /** The selected transaction in a desktop S4 panel, if any. */
   selectedTransactionId?: string | null;
   onImport: () => void;
@@ -161,6 +163,7 @@ export function AccountDetail({
   liabilityInAside = false,
   desktop = false,
   onPortfolio,
+  positionHref,
   selectedTransactionId,
   initialTab = 'activity',
   onImport,
@@ -740,12 +743,14 @@ export function AccountDetail({
             accountName={summary.name}
             cash={cash}
             filter={positionFilter}
+            positionHref={archived ? undefined : positionHref}
           />
         ) : positions.data?.positions.length ? (
           <PositionView
             positions={positions.data.positions}
             currency={positions.data.currency}
             accountName={summary.name}
+            positionHref={archived ? undefined : positionHref}
           />
         ) : positions.data ? (
           <EmptyState title={intl.formatMessage({ id: 'account.noPositions' })} />

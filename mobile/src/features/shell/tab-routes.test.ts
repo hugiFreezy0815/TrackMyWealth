@@ -30,6 +30,22 @@ describe('native tab links (ADR 0010)', () => {
     expect(tabPath('/accounts/a1', 'more')).toBe('/(tabs)/(overview)/accounts/a1');
   });
 
+  it('opens a position detail in Overview or Investments, otherwise in Investments', () => {
+    expect(tabPath('/investments/securities/s1', 'overview')).toBe(
+      '/(tabs)/(overview)/investments/securities/s1',
+    );
+    expect(tabPath('/investments/securities/[securityId]?account=a1', 'investments')).toBe(
+      '/(tabs)/(investments)/investments/securities/[securityId]?account=a1',
+    );
+    expect(tabPath('/investments/securities/s1', null)).toBe(
+      '/(tabs)/(investments)/investments/securities/s1',
+    );
+    expect(tabPath('/investments/securities/s1', 'more')).toBe(
+      '/(tabs)/(investments)/investments/securities/s1',
+    );
+    expect(isTabRoute('/investments/securities/s1')).toBe(true);
+  });
+
   it('keeps the query and leaves forms and other routes at the root', () => {
     expect(tabPath('/investments?account=a1', null)).toBe(
       '/(tabs)/(investments)/investments?account=a1',
@@ -65,6 +81,10 @@ describe('links from outside the app', () => {
     ['trackmywealth:///investments?account=a1', '/(tabs)/(investments)/investments?account=a1'],
     ['trackmywealth://settings/', '/(tabs)/(more)/settings'],
     ['/accounts/a1/transactions/t1', '/(tabs)/(overview)/accounts/a1/transactions/t1'],
+    [
+      'trackmywealth://investments/securities/s1',
+      '/(tabs)/(investments)/investments/securities/s1',
+    ],
     ['trackmywealth://imports/new', '/imports/new'],
     ['/', '/'],
   ])('opens %s at %s', (path, expected) => {

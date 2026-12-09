@@ -1,3 +1,4 @@
+import { Link, type Href } from 'expo-router';
 import { useState, type CSSProperties } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
@@ -42,6 +43,7 @@ function PositionCell({
   position,
   currency,
   onOpen,
+  href,
   depotName,
   asOf,
   investments,
@@ -51,6 +53,7 @@ function PositionCell({
   position: Position;
   currency: string;
   onOpen?: () => void;
+  href?: Href;
   depotName?: string;
   asOf?: string | null;
   investments: boolean;
@@ -132,6 +135,19 @@ function PositionCell({
     gap: Spacing.two,
     minHeight: 44,
   } as const;
+  if (href) {
+    return (
+      <Link href={href} push asChild>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={label}
+          style={logo ? logoStyle : style}
+        >
+          {body}
+        </Pressable>
+      </Link>
+    );
+  }
   return onOpen ? (
     <Pressable
       accessibilityRole="link"
@@ -173,7 +189,7 @@ function PositionTable({
   priceColumn = false,
   ...props
 }: PositionViewProps & { priceColumn?: boolean }) {
-  const { positions, currency, accountName, onOpen, investments, depotPage } = props;
+  const { positions, currency, accountName, onOpen, positionHref, investments, depotPage } = props;
   const theme = useTheme();
   const intl = useIntl();
   const { width } = useWindowDimensions();
@@ -301,6 +317,7 @@ function PositionTable({
                 position={position}
                 currency={currency}
                 onOpen={onOpen}
+                href={positionHref?.(position.securityId)}
                 depotName={investments?.showDepotName ? accountName : undefined}
                 asOf={investments?.asOf ?? depotPage?.asOf}
                 investments={investments != null}

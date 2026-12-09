@@ -4,6 +4,7 @@ import { Platform, RefreshControl, useWindowDimensions, View, type Text } from '
 import { useAccount } from '@/api/queries/resources';
 import { Spacing } from '@/constants/theme';
 import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
+import { positionDetailHref } from '@/features/position-detail/links';
 import { layoutFor } from '@/features/shell/navigation';
 import { leaveScreen } from '@/features/shell/leave';
 import { ShellScreen } from '@/features/shell/screen';
@@ -16,7 +17,7 @@ import {
   usePanelFocusReturn,
   useRowFocusAfterNavigation,
 } from './panel-focus';
-import { useAppRouter } from '@/features/shell/tab-routes';
+import { useAppRouter, useTabHref } from '@/features/shell/tab-routes';
 
 type TransactionSelection = { accountId: string; transactionId: string };
 
@@ -42,6 +43,7 @@ export function AccountDetailLayout({
   onRelatedLinkedTransaction?: (transactionId: string, transactionAccountId?: string) => void;
 }) {
   const router = useAppRouter();
+  const tabLink = useTabHref();
   const { refreshing, refresh } = useAccountRefresh();
   const desktopAccount = useAccount(desktop ? accountId : '');
   const accountUnavailable = isAccessFailure(desktopAccount.error);
@@ -142,6 +144,7 @@ export function AccountDetailLayout({
         onRefresh={() => void refresh()}
         onBack={() => leaveScreen(router)}
         onTransaction={openActivity}
+        positionHref={(securityId) => tabLink(positionDetailHref(securityId, accountId, 'account'))}
         onRepaymentTransaction={openRepayment}
         liabilityInAside={desktop}
         desktop={desktop}
