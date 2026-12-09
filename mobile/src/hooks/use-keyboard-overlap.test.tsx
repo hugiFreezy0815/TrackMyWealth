@@ -156,14 +156,17 @@ describe('the navigation bar under the Android keyboard (#812)', () => {
     ['android', 0, 520, 280],
     // iOS reports the keyboard's real top: the inset is the home indicator and is not taken off.
     ['ios', 34, 500, 300],
-  ] as const)('on %s with a %d bar and the top reported at %d pads %d', async (os, bar, screenY, padding) => {
-    const { listeners, ref, restore } = setup(os);
-    const { result } = await renderHook(() => useKeyboardOverlap(ref as never), {
-      wrapper: insets(bar),
-    });
-    const event = os === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow';
-    await act(async () => listeners[event]({ endCoordinates: { screenY } }));
-    expect(result.current).toBe(padding);
-    restore();
-  });
+  ] as const)(
+    'on %s with a %d bar and the top reported at %d pads %d',
+    async (os, bar, screenY, padding) => {
+      const { listeners, ref, restore } = setup(os);
+      const { result } = await renderHook(() => useKeyboardOverlap(ref as never), {
+        wrapper: insets(bar),
+      });
+      const event = os === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow';
+      await act(async () => listeners[event]({ endCoordinates: { screenY } }));
+      expect(result.current).toBe(padding);
+      restore();
+    },
+  );
 });
