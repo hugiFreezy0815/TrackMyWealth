@@ -1,0 +1,26 @@
+# #811: the same sign-in with touches only (the member taps the fields and "Sign in"), then stops
+# on the code step. Afterwards: adb shell dumpsys input_method | grep mInputShown -> true.
+# Run: maestro --device <serial> test -e MFA_EMAIL=… -e MFA_PASSWORD=… code-step-touch.yaml
+appId: com.anonymous.trackmywealth
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 120000
+- tapOn:
+    text: 'Email'
+    index: 1
+- inputText: ${MFA_EMAIL}
+- tapOn:
+    text: 'Password'
+    index: 1
+- inputText: ${MFA_PASSWORD}
+# Swipe until "Sign in" is above the keyboard; Maestro counts elements under it as visible.
+- scroll
+- tapOn:
+    text: 'Sign in'
+    index: 1
+- extendedWaitUntil:
+    visible: 'Enter your code'
+    timeout: 30000

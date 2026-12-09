@@ -1,0 +1,20 @@
+# #811: signs in with the two-factor member using key events (Maestro's pressKey), then stops on
+# the code step. Afterwards: adb shell dumpsys input_method | grep mInputShown -> false.
+# Run: maestro --device <serial> test -e MFA_EMAIL=… -e MFA_PASSWORD=… code-step-key.yaml
+appId: com.anonymous.trackmywealth
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'Sign in'
+    timeout: 120000
+- tapOn:
+    text: 'Email'
+    index: 1
+- inputText: ${MFA_EMAIL}
+- pressKey: Enter
+- inputText: ${MFA_PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: 'Enter your code'
+    timeout: 30000

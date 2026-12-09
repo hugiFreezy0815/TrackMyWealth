@@ -14,8 +14,9 @@ type ViewRef = RefObject<ComponentRef<typeof View> | null>;
  * shrinks for the keyboard either: it measures against the window and needs no root, which may end
  * above the screen bottom (a 3-button navigation bar, #808). Android only reports the keyboard
  * after it moved, and without the navigation bar under it: its top comes out the bar's height too
- * low (48 dp on a Medium Phone, #756), so the bar, the safe area's bottom inset, is taken off
- * again (#812). The web has no such keyboard: 0 there.
+ * low (24 dp with gesture navigation on the Medium Phone emulator: reported 577.9 dp, drawn from
+ * 553.9 dp), so the bar, the safe area's bottom inset, is taken off again (#812). The web has no
+ * such keyboard: 0 there.
  *
  * `enabled: false` (a page under another screen, or a platform that does not need the padding)
  * stops listening and reports 0. Enabled again while the keyboard is still open, it measures at
