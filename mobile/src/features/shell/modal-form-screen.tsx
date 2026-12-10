@@ -55,21 +55,21 @@ const FormDialogContext = createContext(false);
  * Lets the form decide what the header × does, e.g. ask before discarding an open import (S7).
  * Without a handler, × leaves the screen. `disabled` greys × out, e.g. while a save runs.
  */
-export function useFormClose(handler: CloseHandler, disabled = false) {
+export function useFormClose(handler: CloseHandler, disabled = false, enabled = true) {
   const control = useContext(CloseContext);
   useEffect(() => {
-    if (!control) return;
+    if (!control || !enabled) return;
     const ref = control.handler;
     ref.current = handler;
     return () => {
       if (ref.current === handler) ref.current = null;
     };
-  }, [handler, control]);
+  }, [handler, control, enabled]);
   useEffect(() => {
-    if (!control) return;
+    if (!control || !enabled) return;
     control.setDisabled(disabled);
     return () => control.setDisabled(false);
-  }, [disabled, control]);
+  }, [disabled, control, enabled]);
 }
 
 /** W11: the add dialogs are 720 px wide on the desktop web. */

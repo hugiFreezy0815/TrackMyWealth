@@ -1,4 +1,6 @@
 import { File } from 'expo-file-system';
+
+import type { components } from '@/api/schema';
 import {
   useInfiniteQuery,
   useQuery,
@@ -49,7 +51,7 @@ export function useOpenBatches(accountId: string, enabled = false) {
   });
 }
 
-function fetchBatch(accountId: string, batchId: string): Promise<Batch> {
+export function fetchBatch(accountId: string, batchId: string): Promise<Batch> {
   return typedApi.get('/api/v1/accounts/{accountId}/imports/{batchId}', {
     params: { accountId, batchId },
   });
@@ -128,9 +130,11 @@ export function uploadStatement(
   file: StatementFile,
   signal?: AbortSignal,
   idempotencyKey?: string,
+  templateId?: string,
 ): Promise<Batch> {
   return typedApi.upload('/api/v1/accounts/{accountId}/imports', {
     params: { accountId },
+    ...(templateId ? { query: { templateId } } : {}),
     body: statementForm(file),
     signal,
     ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
@@ -155,6 +159,28 @@ export function routeStatement(
     ...(templateId ? { query: { templateId } } : {}),
     ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
   });
+}
+
+export type TemplateDraft = components['schemas']['ImportTemplateRequest'];
+export type TemplatePreview = components['schemas']['ImportTemplateTestResponse'];
+
+export function testStatementTemplate(
+  file: StatementFile,
+  draft: TemplateDraft,
+  signal: AbortSignal,
+) {
+  const form = statementForm(file);
+  const json = new Blob([JSON.stringify(draft)], { type: 'application/json' });
+  form.append('template', json, 'template.json');
+  return typedApi.upload('/api/v1/import-templates/test', { body: form, signal });
+}
+
+export function createStatementTemplate(
+  draft: TemplateDraft,
+  idempotencyKey: string,
+  signal: AbortSignal,
+) {
+  return typedApi.post('/api/v1/import-templates', { body: draft, idempotencyKey, signal });
 }
 
 export function parseStatement(accountId: string, batch: Batch, templateId: string) {
@@ -278,14 +304,21 @@ export function useImportCache(accountId: string) {
     },
 
     /** A discarded batch leaves the account's open batches. */
-    async discarded(): Promise<void> {
-      await client.invalidateQueries({ queryKey: importKeys.batches(accountId) });
+    async discarded(onAccount: string = accountId): Promise<void> {
+      await client.invalidateQueries({ queryKey: importKeys.batches(onAccount) });
     },
 
     /** S7 step 3: S1, S2 and S3 reload their figures, and the open-batch list is outdated. */
-    async committed(): Promise<void> {
-      await invalidateFinancialData(client);
-      await client.invalidateQueries({ queryKey: importKeys.batches(accountId) });
+    async committed(batchId: string): Promise<void> {
+      // A sibling preview may now contain duplicates even though its own version did not change.
+      const siblings = {
+        queryKey: importKeys.batch(accountId, '').slice(0, -1),
+        predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[3] !== batchId,
+      };
+      for (const query of client.getQueryCache().findAll(siblings)) {
+        if (query.queryKey[4] === 'rows') restartAtFirstPage(client, query.queryKey);
+      }
+      await Promise.all([client.invalidateQueries(siblings), invalidateFinancialData(client)]);
     },
   };
 }

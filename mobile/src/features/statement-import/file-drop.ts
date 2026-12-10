@@ -6,6 +6,7 @@ import type { StatementFile } from './model';
 export function useFileDrop(
   _enabled: boolean,
   _onFile: (file: StatementFile) => void,
+  _onFiles?: (files: StatementFile[]) => void,
 ): { attach: RefCallback<unknown>; hovering: boolean } {
   return { attach: () => undefined, hovering: false };
 }

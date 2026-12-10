@@ -11,7 +11,7 @@ import { useText } from './statement-text';
 import type { StatementImport } from './use-statement-import';
 
 /** Whole seconds until `at` (epoch ms), ticking down; 0 once it has passed or with no time. */
-function useSecondsUntil(at: number | null): number {
+export function useSecondsUntil(at: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (at === null) return;
@@ -33,7 +33,13 @@ function useSecondsUntil(at: number | null): number {
  * The write's failure, with its catalogue text. A busy parser (`RETRY_LATER`) offers Retry once
  * its Retry-After has passed and counts down until then.
  */
-export function FlowError({ flow }: { flow: StatementImport }) {
+export function FlowError({
+  flow,
+  showUploadRetry = true,
+}: {
+  flow: StatementImport;
+  showUploadRetry?: boolean;
+}) {
   const intl = useIntl();
   const t = useText();
   const theme = useTheme();
@@ -46,7 +52,7 @@ export function FlowError({ flow }: { flow: StatementImport }) {
       <ErrorBanner
         error={flow.error}
         message={key ? intl.formatMessage({ id: key }) : undefined}
-        onRetry={retryable && wait === 0 ? flow.retryUpload : undefined}
+        onRetry={showUploadRetry && retryable && wait === 0 ? flow.retryUpload : undefined}
       />
       {retryable && wait > 0 ? (
         <Text

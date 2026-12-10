@@ -4,17 +4,18 @@ import type { StatementFile } from './model';
 
 /**
  * S7 v2 drop zone on the web: React Native Web forwards no drag events, so the listeners go on the
- * zone's DOM node. One file per import until #688; a second dropped file is ignored.
+ * zone's DOM node. Callers can request the whole selection or just the first file.
  */
 export function useFileDrop(
   enabled: boolean,
   onFile: (file: StatementFile) => void,
+  onFiles?: (files: StatementFile[]) => void,
 ): { attach: RefCallback<unknown>; hovering: boolean } {
   const [node, setNode] = useState<EventTarget | null>(null);
   const [hovering, setHovering] = useState(false);
-  const latest = useRef({ enabled, onFile });
+  const latest = useRef({ enabled, onFile, onFiles });
   useEffect(() => {
-    latest.current = { enabled, onFile };
+    latest.current = { enabled, onFile, onFiles };
   });
 
   useEffect(() => {
@@ -36,15 +37,18 @@ export function useFileDrop(
       const event = raw as DragEvent;
       event.preventDefault();
       setHovering(false);
-      const file = event.dataTransfer?.files[0];
-      if (!file || !latest.current.enabled) return;
-      latest.current.onFile({
+      const files = event.dataTransfer?.files;
+      const handlers = latest.current;
+      if (!files?.[0] || !handlers.enabled) return;
+      const chosen = (handlers.onFiles ? Array.from(files) : [files[0]]).map((file) => ({
         name: file.name,
         uri: '',
         size: file.size,
         mimeType: file.type || null,
         webFile: file,
-      });
+      }));
+      if (handlers.onFiles) handlers.onFiles(chosen);
+      else handlers.onFile(chosen[0]);
     };
     node.addEventListener('dragover', over);
     node.addEventListener('dragleave', leave);
