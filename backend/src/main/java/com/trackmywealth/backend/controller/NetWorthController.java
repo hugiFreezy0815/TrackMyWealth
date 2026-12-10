@@ -54,7 +54,6 @@ public class NetWorthController {
   @Operation(
       operationId = "getNetWorthSectionHistory",
       summary = "Historical value and period change for a net-worth section")
-  @ProblemCodes({ProblemCode.NOT_FOUND})
   @GetMapping("/sections/{section}/history")
   public ValueHistoryResponse getSectionHistory(
       @PathVariable PortfolioSection section,

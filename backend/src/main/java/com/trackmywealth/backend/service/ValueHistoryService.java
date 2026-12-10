@@ -3,6 +3,7 @@ package com.trackmywealth.backend.service;
 import com.trackmywealth.backend.dto.AccountHistoryState;
 import com.trackmywealth.backend.dto.AccountValuation;
 import com.trackmywealth.backend.dto.CashFlowContribution;
+import com.trackmywealth.backend.dto.HistoryScope;
 import com.trackmywealth.backend.dto.HistoryWarning;
 import com.trackmywealth.backend.dto.MultiCurrencyValuations;
 import com.trackmywealth.backend.dto.PeriodReturn;
@@ -59,12 +60,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ValueHistoryService {
 
   private static final String ACTIVE_STATUS = "ACTIVE";
-
-  private enum HistoryScope {
-    WORKSPACE,
-    PORTFOLIO,
-    ACCOUNTS
-  }
 
   private final AccessControlService accessControlService;
   private final PortfolioLookupService portfolioLookupService;

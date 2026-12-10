@@ -1046,6 +1046,37 @@ class NetWorthControllerTest {
   }
 
   @Test
+  void transfersBetweenDepotsCancelInSectionHistoryWithoutCreatingMarketPerformance()
+      throws Exception {
+    String token = bootstrapStandardUser();
+    UUID first = createPortfolio(token, "First", "CHF").id();
+    UUID second = createPortfolio(token, "Second", "CHF").id();
+    UUID source = createAccount(token, depot("Source depot", first)).id();
+    UUID destination = createAccount(token, depot("Destination depot", second)).id();
+    LocalDate start = today().minusDays(14);
+    seedOpeningBalance(source, "1000", start);
+    seedOpeningBalance(destination, "2000", start);
+    seedTransfer(source, destination, "-400");
+    seedTransfer(destination, source, "400");
+
+    ValueHistoryResponse.Change sourceChange =
+        scopedHistory(token, "/api/v1/accounts/" + source + "/history?period=1W").change();
+    ValueHistoryResponse.Change destinationChange =
+        scopedHistory(token, "/api/v1/accounts/" + destination + "/history?period=1W").change();
+    ValueHistoryResponse.Change sectionChange =
+        scopedHistory(token, "/api/v1/net-worth/sections/DEPOT/history?period=1W").change();
+
+    assertThat(sourceChange.amount()).isEqualByComparingTo("-400");
+    assertThat(sourceChange.capitalMovements()).isEqualByComparingTo("-400");
+    assertThat(destinationChange.amount()).isEqualByComparingTo("400");
+    assertThat(destinationChange.capitalMovements()).isEqualByComparingTo("400");
+    assertThat(sectionChange.amount()).isEqualByComparingTo("0");
+    assertThat(sectionChange.capitalMovements()).isEqualByComparingTo("0");
+    assertThat(sectionChange.marketAndFx()).isEqualByComparingTo("0");
+    assertThat(sectionChange.returnPercent()).isEqualByComparingTo("0");
+  }
+
+  @Test
   void depotSectionHistoryMatchesScopedNetWorthAcrossPortfolios() throws Exception {
     String token = bootstrapStandardUser();
     UUID first = createPortfolio(token, "First", "CHF").id();
