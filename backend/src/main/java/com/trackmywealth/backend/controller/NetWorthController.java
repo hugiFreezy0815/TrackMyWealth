@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.controller;
 
 import com.trackmywealth.backend.dto.NetWorthResponse;
+import com.trackmywealth.backend.dto.PortfolioSection;
 import com.trackmywealth.backend.dto.ValueHistoryResponse;
 import com.trackmywealth.backend.error.ProblemCode;
 import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
@@ -12,6 +13,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,6 +49,23 @@ public class NetWorthController {
       @RequestParam(required = false) String currency,
       @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
     return historyService.netWorthHistory(period, currency, actor);
+  }
+
+  @Operation(
+      operationId = "getNetWorthSectionHistory",
+      summary = "Historical value and period change for a net-worth section")
+  @ProblemCodes({ProblemCode.NOT_FOUND})
+  @GetMapping("/sections/{section}/history")
+  public ValueHistoryResponse getSectionHistory(
+      @PathVariable PortfolioSection section,
+      @Parameter(description = "The history window: 1W, 1M, YTD, 1Y, 5Y or MAX.")
+          @RequestParam(defaultValue = "1M")
+          String period,
+      @Parameter(description = "Display currency. Defaults to the workspace currency.")
+          @RequestParam(required = false)
+          String currency,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+    return historyService.sectionHistory(section, period, currency, actor);
   }
 
   @Operation(operationId = "getNetWorth", summary = "The workspace's net worth")

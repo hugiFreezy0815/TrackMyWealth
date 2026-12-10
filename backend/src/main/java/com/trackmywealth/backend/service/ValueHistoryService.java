@@ -60,8 +60,16 @@ public class ValueHistoryService {
 
   private static final String ACTIVE_STATUS = "ACTIVE";
 
+  private enum HistoryScope {
+    WORKSPACE,
+    PORTFOLIO,
+    ACCOUNTS
+  }
+
   private final AccessControlService accessControlService;
   private final PortfolioLookupService portfolioLookupService;
+  private final AccountLookupService accountLookupService;
+  private final AccountCurrencyService accountCurrencyService;
   private final WorkspaceRepository workspaceRepository;
   private final AccountRepository accountRepository;
   private final AccountHistoryStateRepository accountHistoryStateRepository;
@@ -75,6 +83,8 @@ public class ValueHistoryService {
   public ValueHistoryService(
       AccessControlService accessControlService,
       PortfolioLookupService portfolioLookupService,
+      AccountLookupService accountLookupService,
+      AccountCurrencyService accountCurrencyService,
       WorkspaceRepository workspaceRepository,
       AccountRepository accountRepository,
       AccountHistoryStateRepository accountHistoryStateRepository,
@@ -86,6 +96,8 @@ public class ValueHistoryService {
       PeriodReturnService periodReturnService) {
     this.accessControlService = accessControlService;
     this.portfolioLookupService = portfolioLookupService;
+    this.accountLookupService = accountLookupService;
+    this.accountCurrencyService = accountCurrencyService;
     this.workspaceRepository = workspaceRepository;
     this.accountRepository = accountRepository;
     this.accountHistoryStateRepository = accountHistoryStateRepository;
@@ -110,7 +122,45 @@ public class ValueHistoryService {
     List<Account> accounts =
         accessControlService.accountsWithAccess(
             memberId, accountRepository.findByWorkspaceId(actor.workspaceId()));
-    return history(periodParam, currency, accounts, actor, true, null);
+    return history(periodParam, currency, accounts, actor, HistoryScope.WORKSPACE, null);
+  }
+
+  @Transactional(readOnly = true)
+  public ValueHistoryResponse accountHistory(
+      UUID accountId,
+      String periodParam,
+      String requestedCurrency,
+      AuthenticatedUserPrincipal actor) {
+    Account account = accountLookupService.findAccountOrThrow(accountId, actor);
+    accessControlService.requireAccountAccess(actor, account);
+    String currency =
+        CurrencyCodes.requestedOrDefault(
+            requestedCurrency, accountCurrencyService.ownCurrency(account));
+    return history(periodParam, currency, List.of(account), actor, HistoryScope.ACCOUNTS, null);
+  }
+
+  @Transactional(readOnly = true)
+  public ValueHistoryResponse sectionHistory(
+      PortfolioSection section,
+      String periodParam,
+      String requestedCurrency,
+      AuthenticatedUserPrincipal actor) {
+    UUID memberId = accessControlService.requireActingMember(actor);
+    Workspace workspace =
+        workspaceRepository
+            .findById(actor.workspaceId())
+            .orElseThrow(
+                () -> accessControlService.denyAsNotFound(actor, "Workspace", actor.workspaceId()));
+    String currency = CurrencyCodes.requestedOrDefault(requestedCurrency, workspace.getCurrency());
+    List<Account> visible =
+        accessControlService.accountsWithAccess(
+            memberId, accountRepository.findByWorkspaceId(actor.workspaceId()));
+    Map<UUID, PortfolioPlacement> placements = accountService.portfolioPlacementsOf(visible);
+    List<Account> accounts =
+        visible.stream()
+            .filter(account -> placements.get(account.getId()).section() == section)
+            .toList();
+    return history(periodParam, currency, accounts, actor, HistoryScope.ACCOUNTS, null);
   }
 
   @Transactional(readOnly = true)
@@ -124,7 +174,12 @@ public class ValueHistoryService {
             accessControlService.requireActingMember(actor),
             accountRepository.findByWorkspaceId(actor.workspaceId()));
     return history(
-        periodParam, portfolio.getPortfolioCurrency(), accounts, actor, false, portfolioId);
+        periodParam,
+        portfolio.getPortfolioCurrency(),
+        accounts,
+        actor,
+        HistoryScope.PORTFOLIO,
+        portfolioId);
   }
 
   private ValueHistoryResponse history(
@@ -132,8 +187,9 @@ public class ValueHistoryService {
       String currency,
       List<Account> accounts,
       AuthenticatedUserPrincipal actor,
-      boolean withSections,
+      HistoryScope scope,
       @Nullable UUID portfolioId) {
+    boolean withSections = scope == HistoryScope.WORKSPACE;
     ValueHistoryPeriod period = ValueHistoryPeriod.parse(periodParam);
     LocalDate today = businessDateService.today();
     List<UUID> allIds = accounts.stream().map(Account::getId).toList();
@@ -141,13 +197,11 @@ public class ValueHistoryService {
     Map<UUID, List<AccountHistoryState>> historyStates =
         accountHistoryStateRepository.historyFor(allIds);
     ZoneId zone = businessDateService.zone();
-    // A portfolio's MAX window must follow dated membership, not the accounts' current
-    // portfolio ids. The workspace-wide earliest activity remains unchanged.
+    // Scoped MAX windows follow the eligible accounts and their dated membership.
     LocalDate firstActivity =
-        portfolioId == null
+        withSections
             ? historyStartRepository.firstActivity(actor.workspaceId(), null, today)
-            : firstPortfolioActivity(
-                accounts, portfolioId, firstEvidence, historyStates, zone, today);
+            : firstScopedActivity(accounts, portfolioId, firstEvidence, historyStates, zone, today);
     LocalDate from = period.start(today, firstActivity);
     Map<UUID, PortfolioPlacement> placements =
         withSections ? accountService.portfolioPlacementsOf(accounts) : Map.of();
@@ -246,7 +300,7 @@ public class ValueHistoryService {
     complete &= membership.complete();
     warnings.addAll(membership.warnings());
     Change change;
-    if (portfolioId == null) {
+    if (withSections) {
       CashFlowContribution contributions =
           cashFlowService.netContributions(accountIds, from.plusDays(1), today, currency);
       complete &= contributions.complete();
@@ -270,10 +324,12 @@ public class ValueHistoryService {
               currency,
               (accountId, date) -> {
                 Account account = accountsById.get(accountId);
-                return account != null
-                    && portfolioId.equals(
-                        portfolioOfOnDate(
-                            account, date, businessDateService.zone(), historyStates));
+                if (account == null) {
+                  return false;
+                }
+                return portfolioId == null
+                    ? includedOn(account, date, zone, historyStates, null)
+                    : portfolioId.equals(portfolioOfOnDate(account, date, zone, historyStates));
               });
       complete &= flows.complete();
       warnings.addAll(flows.warnings());
@@ -677,14 +733,14 @@ public class ValueHistoryService {
   }
 
   /**
-   * The first date this portfolio could have included an account. Account activity in another
-   * portfolio before a later reassignment must never pull this portfolio's MAX window backward. For
-   * migrated pre-tracking intervals, the baseline is our best available attribution and the normal
-   * history warning exposes any uncertainty.
+   * The first date an account could have been included in the scope. With a portfolio filter,
+   * activity before reassignment must not pull that portfolio's MAX window backward. For migrated
+   * pre-tracking intervals, the baseline is our best available attribution and the normal history
+   * warning exposes any uncertainty.
    */
-  private static LocalDate firstPortfolioActivity(
+  private static LocalDate firstScopedActivity(
       Collection<Account> accounts,
-      UUID portfolioId,
+      @Nullable UUID portfolioId,
       Map<UUID, LocalDate> firstEvidence,
       Map<UUID, List<AccountHistoryState>> historyStates,
       ZoneId zone,
@@ -695,14 +751,8 @@ public class ValueHistoryService {
       if (inception == null || inception.isAfter(today)) {
         continue;
       }
-      AccountHistoryState atInception = stateOn(account, inception, zone, historyStates);
-      boolean includedAtInception =
-          atInception == null
-              ? ACTIVE_STATUS.equals(account.getStatus())
-                  && portfolioId.equals(account.getPortfolio().getId())
-              : ACTIVE_STATUS.equals(atInception.status())
-                  && portfolioId.equals(atInception.portfolioId());
-      if (includedAtInception && inception.isBefore(earliest)) {
+      if (inception.isBefore(earliest)
+          && includedOn(account, inception, zone, historyStates, portfolioId)) {
         earliest = inception;
       }
       for (AccountHistoryState event : historyStates.getOrDefault(account.getId(), List.of())) {
@@ -710,7 +760,7 @@ public class ValueHistoryService {
         if (!date.isBefore(inception)
             && date.isBefore(earliest)
             && ACTIVE_STATUS.equals(event.status())
-            && portfolioId.equals(event.portfolioId())) {
+            && (portfolioId == null || portfolioId.equals(event.portfolioId()))) {
           earliest = date;
         }
       }

@@ -1020,6 +1020,93 @@ class NetWorthControllerTest {
     assertThat(rows[0].change().percent()).isNull();
   }
 
+  @Test
+  void depotHistoryIsAccountScopedAndShowsTransfersAsCapitalMovements() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Mixed", "CHF").id();
+    UUID depot = createAccount(token, depot("Depot", portfolio)).id();
+    UUID cash = createAccount(token, cash("Cash", portfolio)).id();
+    LocalDate start = today().minusDays(13);
+    seedOpeningBalance(depot, "1000", start);
+    seedOpeningBalance(cash, "5000", start.minusYears(1));
+    seedTransfer(cash, depot, "-400");
+    seedTransfer(depot, cash, "400");
+
+    ValueHistoryResponse history =
+        scopedHistory(token, "/api/v1/accounts/" + depot + "/history?period=MAX");
+
+    assertThat(history.currency()).isEqualTo("CHF");
+    assertThat(history.from()).isEqualTo(start);
+    assertThat(history.points().get(0).value()).isEqualByComparingTo("1000");
+    assertThat(valueOn(history, today())).isEqualByComparingTo("1400");
+    assertThat(history.change().amount()).isEqualByComparingTo("400");
+    assertThat(history.change().capitalMovements()).isEqualByComparingTo("400");
+    assertThat(history.change().marketAndFx()).isEqualByComparingTo("0");
+    assertThat(history.sections()).isEmpty();
+  }
+
+  @Test
+  void depotSectionHistoryMatchesScopedNetWorthAcrossPortfolios() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID first = createPortfolio(token, "First", "CHF").id();
+    UUID second = createPortfolio(token, "Second", "EUR").id();
+    LocalDate start = today().minusDays(21);
+    seedOpeningBalance(createAccount(token, depot("Depot A", first)).id(), "1000", start);
+    seedOpeningBalance(createAccount(token, depot("Depot B", second)).id(), "2000", start);
+    seedOpeningBalance(
+        createAccount(token, pillar3a("Pillar 3a", second)).id(), "4000", start.minusYears(1));
+    seedFxRateOn("CHF", "EUR", start, "0.80");
+    seedFxRateOn("CHF", "EUR", today(), "0.90");
+
+    String path = "/api/v1/net-worth/sections/DEPOT/history";
+    ValueHistoryResponse history = scopedHistory(token, path + "?period=MAX&currency=EUR");
+
+    assertThat(history.from()).isEqualTo(start);
+    assertThat(history.currency()).isEqualTo("EUR");
+    assertThat(history.points().get(0).value()).isEqualByComparingTo("2400");
+    assertThat(valueOn(history, today())).isEqualByComparingTo("2700");
+    assertThat(netWorth(token, "EUR").sections())
+        .filteredOn(section -> section.section() == PortfolioSection.DEPOT)
+        .singleElement()
+        .satisfies(section -> assertThat(section.subtotal()).isEqualByComparingTo("2700"));
+    assertThat(history.sections()).isEmpty();
+    assertThat(scopedHistory(token, path).currency()).isEqualTo("CHF");
+  }
+
+  @Test
+  void scopedHistoryUsesTheSamePeriodsAndRejectsAnUnknownAccountOrPeriod() {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Mixed", "CHF").id();
+    UUID depot = createAccount(token, depot("Depot", portfolio)).id();
+    String accountPath = "/api/v1/accounts/" + depot + "/history";
+    String sectionPath = "/api/v1/net-worth/sections/DEPOT/history";
+
+    for (String path : List.of(accountPath, sectionPath)) {
+      for (String period : List.of("1W", "1M", "YTD", "1Y", "5Y", "MAX")) {
+        assertThat(scopedHistory(token, path + "?period=" + period).period()).isEqualTo(period);
+      }
+      client(token).get().uri(path + "?period=2Y").exchange().expectStatus().isBadRequest();
+    }
+    client(token)
+        .get()
+        .uri("/api/v1/accounts/" + UUID.randomUUID() + "/history")
+        .exchange()
+        .expectStatus()
+        .isNotFound();
+  }
+
+  private ValueHistoryResponse scopedHistory(String token, String path) {
+    return client(token)
+        .get()
+        .uri(path)
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(ValueHistoryResponse.class)
+        .returnResult()
+        .getResponseBody();
+  }
+
   private ValueHistoryResponse portfolioHistory(String token, UUID portfolioId, String period) {
     return client(token)
         .get()
