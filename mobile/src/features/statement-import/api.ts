@@ -1,4 +1,6 @@
 import { File } from 'expo-file-system';
+
+import type { components } from '@/api/schema';
 import {
   useInfiniteQuery,
   useQuery,
@@ -128,9 +130,11 @@ export function uploadStatement(
   file: StatementFile,
   signal?: AbortSignal,
   idempotencyKey?: string,
+  templateId?: string,
 ): Promise<Batch> {
   return typedApi.upload('/api/v1/accounts/{accountId}/imports', {
     params: { accountId },
+    ...(templateId ? { query: { templateId } } : {}),
     body: statementForm(file),
     signal,
     ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
@@ -155,6 +159,28 @@ export function routeStatement(
     ...(templateId ? { query: { templateId } } : {}),
     ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
   });
+}
+
+export type TemplateDraft = components['schemas']['ImportTemplateRequest'];
+export type TemplatePreview = components['schemas']['ImportTemplateTestResponse'];
+
+export function testStatementTemplate(
+  file: StatementFile,
+  draft: TemplateDraft,
+  signal: AbortSignal,
+) {
+  const form = statementForm(file);
+  const json = new Blob([JSON.stringify(draft)], { type: 'application/json' });
+  form.append('template', json, 'template.json');
+  return typedApi.upload('/api/v1/import-templates/test', { body: form, signal });
+}
+
+export function createStatementTemplate(
+  draft: TemplateDraft,
+  idempotencyKey: string,
+  signal: AbortSignal,
+) {
+  return typedApi.post('/api/v1/import-templates', { body: draft, idempotencyKey, signal });
 }
 
 export function parseStatement(accountId: string, batch: Batch, templateId: string) {

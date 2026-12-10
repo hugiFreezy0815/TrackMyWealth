@@ -163,7 +163,7 @@ function Counts({ flow, batch }: { flow: StatementImport; batch: Batch }) {
           <Pressable
             key={filter}
             accessibilityRole="button"
-            accessibilityLabel={`${t(`statement.filter.${filter}`)} ${filterCount(batch, filter)}`}
+            aria-pressed={flow.filter === filter}
             onPress={() => flow.setFilter(filter)}
             style={{ flexGrow: 1, flexBasis: 0, minWidth: 96 }}
           >

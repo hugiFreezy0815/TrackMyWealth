@@ -14,10 +14,12 @@ export function DoneStep({
   flow,
   batch,
   onShowAccount,
+  onBackToQueue,
 }: {
   flow: StatementImport;
   batch: Batch;
   onShowAccount: (accountId: string) => void;
+  onBackToQueue?: () => void;
 }) {
   const t = useText();
   const theme = useTheme();
@@ -39,8 +41,8 @@ export function DoneStep({
       />
       <ActionButton
         variant="secondary"
-        label={t('statement.done.again')}
-        onPress={flow.startAgain}
+        label={t(onBackToQueue ? 'import.queue.back' : 'statement.done.again')}
+        onPress={onBackToQueue ?? flow.startAgain}
       />
     </SectionCard>
   );

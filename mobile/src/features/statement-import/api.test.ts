@@ -15,6 +15,7 @@ import {
   parseStatement,
   setStatementRowIncluded,
   statementForm,
+  testStatementTemplate,
   routeStatement,
   uploadStatement,
 } from './api';
@@ -133,6 +134,28 @@ describe('native statement part (#636)', () => {
 
   // Expo's native fetch encodes the body with this converter; React Native's { uri } part made it
   // throw "Unsupported FormDataPart implementation" before anything was sent.
+  it('encodes the mapping dry run as a statement and an application/json template', async () => {
+    const signal = new AbortController().signal;
+    const draft = {
+      name: 'Synthetic template',
+      columnMapping: { bookingDate: 'Date', amount: 'Amount' },
+    };
+    const fetchMock = jest.fn(async (_url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const { body } = await convertFormDataAsync(init?.body as FormData);
+      const multipart = new TextDecoder().decode(body);
+      expect(multipart).toContain('name="file"; filename="synthetic-dkb.csv"');
+      expect(multipart).toContain('name="template"; filename="template.json"');
+      expect(multipart).toContain('content-type: application/json');
+      expect(multipart).toContain(JSON.stringify(draft));
+      return new Response(JSON.stringify({ headerColumns: ['Date', 'Amount'] }), { status: 200 });
+    });
+    globalThis.fetch = fetchMock;
+    await expect(testStatementTemplate(file, draft, signal)).resolves.toMatchObject({
+      headerColumns: ['Date', 'Amount'],
+    });
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/v1\/import-templates\/test$/);
+  });
+
   it("is accepted by Expo's native multipart encoder", async () => {
     const { body, boundary } = await convertFormDataAsync(statementForm(file));
     const text = new TextDecoder().decode(body);

@@ -32,6 +32,7 @@ export type SelectFieldProps = {
   error?: string;
   hint?: string;
   testID?: string;
+  hideLabel?: boolean;
 };
 
 /**
@@ -47,6 +48,7 @@ export function SelectField({
   error,
   hint,
   testID,
+  hideLabel = false,
 }: SelectFieldProps) {
   const theme = useTheme();
   const intl = useIntl();
@@ -61,7 +63,9 @@ export function SelectField({
   };
   return (
     <View style={{ gap: Spacing.one }}>
-      <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>{label}</Text>
+      {hideLabel ? null : (
+        <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>{label}</Text>
+      )}
       <Pressable
         testID={testID}
         accessibilityRole="button"

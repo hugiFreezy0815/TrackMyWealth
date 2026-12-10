@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import {
   Alert,
@@ -27,7 +27,14 @@ import { useTheme } from '@/hooks/use-theme';
 
 import { useImportRows } from './api';
 import { DoneStep } from './done-step';
-import { CreateAccountPanel, DropZone, FileCard, HowItWorks, PrivacyLine } from './file-card';
+import {
+  CreateAccountPanel,
+  DropZone,
+  FileCard,
+  HowItWorks,
+  PrivacyLine,
+  WaitingFile,
+} from './file-card';
 import { usePageDropGuard } from './file-drop';
 import { AccountLine, FileStep } from './file-step';
 import { FlowError } from './flow-error';
@@ -37,9 +44,13 @@ import {
   isKnownRowStatus,
   isUnsupportedHoldings,
   reviewableBatch,
+  type StatementFile,
 } from './model';
+import { mappableStatement } from './column-mapping';
+import { MappingPanel } from './mapping-panel';
 import { NativeImportBackGuard } from './native-import-back-guard';
 import { OpenBatches } from './open-batches';
+import { QueueDetail } from './queue-detail';
 import { ReviewStep } from './review-step';
 import { useText } from './statement-text';
 import { useStatementImport } from './use-statement-import';
@@ -53,6 +64,23 @@ type Props = {
   guardNativeBack?: boolean;
   /** S7 v2 "Create account from this statement" when no portfolio fits yet. */
   onAddPortfolio?: () => void;
+  queued?: {
+    file: StatementFile;
+    waiting: boolean;
+    start: boolean;
+    otherFileBusy: boolean;
+    hideCard: boolean;
+    showDetails: boolean;
+    separated: boolean;
+    outlet: unknown;
+    openDetails: (mapping: boolean) => void;
+    closeDetails: () => void;
+    onStart: () => void;
+    onSettled: () => void;
+    onBusy: (busy: boolean) => void;
+    onDone: (done: boolean) => void;
+    onCreatePanel: (open: boolean) => void;
+  };
 };
 
 /**
@@ -66,6 +94,7 @@ export function StatementImportScreen({
   onExit,
   guardNativeBack = false,
   onAddPortfolio,
+  queued,
 }: Props) {
   const t = useText();
   const theme = useTheme();
@@ -77,7 +106,47 @@ export function StatementImportScreen({
   const [accountDraft, setAccountDraft] = useState<DraftState>('clean');
   const intl = useIntl();
   const exit = guarded ? () => setExitRequested(true) : onExit;
-  const flow = useStatementImport({ fixedAccountId, initialBatchId, onExit: exit });
+  const flow = useStatementImport({
+    fixedAccountId,
+    initialBatchId,
+    onExit: exit,
+    otherFileBusy: queued?.otherFileBusy,
+  });
+  const [mapping, setMapping] = useState(false);
+  const [mappingBusy, setMappingBusy] = useState(false);
+  const busy = flow.writing || accountDraft === 'saving' || mappingBusy;
+  const started = useRef(false);
+  const queuedWork = useRef({ queued, dropFile: flow.dropFile, busy });
+  useEffect(() => {
+    queuedWork.current = { queued, dropFile: flow.dropFile, busy };
+  });
+  const shouldStart = queued?.start === true;
+  useEffect(() => {
+    if (!shouldStart || started.current) return;
+    let canceled = false;
+    void Promise.resolve().then(async () => {
+      const current = queuedWork.current;
+      if (canceled || !current.queued?.start) return;
+      started.current = true;
+      current.queued.onStart();
+      try {
+        await current.dropFile(current.queued.file);
+      } finally {
+        current.queued.onSettled();
+      }
+    });
+    return () => {
+      canceled = true;
+    };
+  }, [shouldStart]);
+  const isQueued = queued !== undefined;
+  const creating = flow.panel === 'create';
+  useEffect(() => {
+    queuedWork.current.queued?.onCreatePanel(creating);
+  }, [creating]);
+  useEffect(() => {
+    queuedWork.current.queued?.onBusy(busy);
+  }, [busy, isQueued]);
   // A tap reaches a button with the keyboard open (the account panel's Add account, #804). When it
   // opens a question or moves to the next step, the keyboard closes, so it covers neither (#808).
   const batchStatus = flow.batch?.status;
@@ -122,16 +191,23 @@ export function StatementImportScreen({
       ],
       { cancelable: true },
     );
-  usePageDropGuard(flow.routed);
+  usePageDropGuard(flow.routed && !queued);
   const { batch } = flow;
   const reviewable = reviewableBatch(batch);
-  const rows = useImportRows(flow.accountId, reviewable ? flow.batchId : '', flow.filter);
+  const rows = useImportRows(
+    flow.accountId,
+    reviewable && (!queued || (queued.showDetails && flow.reviewing)) ? flow.batchId : '',
+    flow.filter,
+  );
   const loadedRows = rows.data?.pages.flatMap((page) => page.content) ?? [];
   const unknownRow = loadedRows.some((row) => !isKnownRowStatus(row.status));
   const unknownOutcome = flow.routing != null && !isKnownRoutingOutcome(flow.routing);
   const unknown = (batch != null && !isKnownBatchStatus(batch.status)) || unknownOutcome;
   const holdings = batch != null && isUnsupportedHoldings(batch);
   const isDone = batch?.status === 'COMMITTED';
+  useEffect(() => {
+    queuedWork.current.queued?.onDone(isDone);
+  }, [isDone]);
   const openBatch = batch != null && !isDone && batch.status !== 'DISCARDED';
   const unsavedAccount = guarded && batch == null && accountDraft !== 'clean';
   // M32/M34: the header × does what the bottom Cancel did: ask before an open import or a typed
@@ -148,6 +224,7 @@ export function StatementImportScreen({
         },
     // Greyed out like the old bottom Cancel while a save runs.
     !isDone && saving,
+    !queued,
   );
 
   // The review's own heading names the account (M34), so the line above it would repeat it.
@@ -174,7 +251,12 @@ export function StatementImportScreen({
         <ReviewStep flow={flow} batch={batch} rows={rows} unknownRow={unknownRow} />
       ) : null}
       {batch && isDone ? (
-        <DoneStep flow={flow} batch={batch} onShowAccount={onShowAccount} />
+        <DoneStep
+          flow={flow}
+          batch={batch}
+          onShowAccount={onShowAccount}
+          onBackToQueue={queued?.closeDetails}
+        />
       ) : null}
     </>
   );
@@ -199,7 +281,102 @@ export function StatementImportScreen({
   );
 
   let content: ReactNode;
-  if (!flow.routed) {
+  if (queued) {
+    const goBack = () => {
+      setMapping(false);
+      flow.backToFiles();
+      queued.closeDetails();
+    };
+    const matched = flow.file && mappableStatement(flow.file);
+    const card = flow.fileError ? (
+      <SectionCard title={queued.file.name}>
+        <ErrorBanner message={t(`statement.file.${flow.fileError}`)} />
+        <ActionButton variant="secondary" label={t('import.card.remove')} onPress={onExit} />
+      </SectionCard>
+    ) : flow.file || batch ? (
+      <FileCard
+        flow={{ ...flow, busy: flow.busy || busy, reviewing: queued.showDetails && flow.reviewing }}
+        queued
+        highlighted={queued.showDetails}
+        onReview={() => {
+          if (queued.showDetails && flow.reviewing) {
+            goBack();
+            return;
+          }
+          setMapping(false);
+          flow.review();
+          queued.openDetails(false);
+        }}
+        onRemove={onExit}
+        onMap={
+          matched && !mappingBusy
+            ? () => {
+                setMapping(true);
+                flow.backToFiles();
+                queued.openDetails(true);
+              }
+            : undefined
+        }
+      />
+    ) : (
+      <WaitingFile file={queued.file} queued={queued.waiting} onRemove={onExit} />
+    );
+    const details = queued.showDetails ? (
+      <>
+        {isDone || (desktop && Platform.OS === 'web') ? null : (
+          <ActionButton
+            variant="secondary"
+            label={t(mapping ? 'import.mapping.cancel' : 'import.queue.back')}
+            disabled={busy}
+            onPress={goBack}
+          />
+        )}
+        {mapping && flow.file ? (
+          <MappingPanel
+            file={flow.file}
+            disabled={!flow.canUpload}
+            onBusy={setMappingBusy}
+            onCancel={goBack}
+            onRead={async (id) => {
+              const read = await flow.chooseFormat(id);
+              if (read) goBack();
+              return read;
+            }}
+          />
+        ) : (
+          <>
+            {accountLine}
+            {batchSteps}
+            {openBatch && !holdings ? (
+              <ActionButton
+                variant="text"
+                label={t('statement.discard')}
+                disabled={!flow.online || flow.busy}
+                onPress={flow.askDiscard}
+              />
+            ) : null}
+          </>
+        )}
+      </>
+    ) : null;
+    content = (
+      <>
+        {!queued.hideCard ? (
+          <View
+            style={{ borderTopWidth: queued.separated ? 1 : 0, borderColor: theme.borderDefault }}
+          >
+            {card}
+            {createPanel}
+          </View>
+        ) : null}
+        {details ? (
+          <QueueDetail outlet={queued.outlet}>
+            <View style={{ gap: Spacing.three }}>{details}</View>
+          </QueueDetail>
+        ) : null}
+      </>
+    );
+  } else if (!flow.routed) {
     content = (
       <>
         {accountLine}
@@ -247,13 +424,14 @@ export function StatementImportScreen({
   return (
     <View
       style={{
+        display: queued?.hideCard && !queued.showDetails ? 'none' : 'flex',
         gap: Spacing.three,
         width: '100%',
         maxWidth: flow.routed && desktop ? 1200 : 900,
         alignSelf: 'center',
       }}
     >
-      {!flow.online ? <OfflineBanner /> : null}
+      {!queued && !flow.online ? <OfflineBanner /> : null}
       {flow.account.isPending && flow.accountId ? <LoadingSkeleton count={1} /> : null}
       {flow.account.isError ? (
         <ErrorBanner error={flow.account.error} onRetry={() => void flow.account.refetch()} />

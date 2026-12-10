@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useAccounts, usePortfolios } from '@/api/queries/resources';
@@ -29,6 +29,7 @@ import {
   type AccountCandidate,
   type AccountProposal,
   type FileCardStatus,
+  type StatementFile,
 } from './model';
 import { useText } from './statement-text';
 import type { StatementImport } from './use-statement-import';
@@ -58,13 +59,33 @@ function useStatusColor(status: FileCardStatus): string {
   }
 }
 
-/** S7 v2 (M32/W17): the drop zone. One file until #688; the web also takes a dropped file. */
 export function DropZone({ flow }: { flow: StatementImport }) {
+  return (
+    <StatementDropZone
+      enabled={flow.canUpload && !flow.uploading && !flow.holdsOpenBatch}
+      onPick={flow.chooseFile}
+      onFile={(file) => void flow.dropFile(file)}
+      fileError={flow.fileError}
+    />
+  );
+}
+
+export function StatementDropZone({
+  enabled,
+  onPick,
+  onFile,
+  onFiles,
+  fileError,
+}: {
+  enabled: boolean;
+  onPick: () => void;
+  onFile?: (file: StatementFile) => void;
+  onFiles?: (files: StatementFile[]) => void;
+  fileError?: StatementImport['fileError'];
+}) {
   const t = useText();
   const theme = useTheme();
-  // One file per import (#688 adds more): a new file only once the open batch has ended.
-  const enabled = flow.canUpload && !flow.uploading && !flow.holdsOpenBatch;
-  const { attach, hovering } = useFileDrop(enabled, flow.dropFile);
+  const { attach, hovering } = useFileDrop(enabled, onFile ?? (() => {}), onFiles);
   return (
     <View
       ref={attach as never}
@@ -81,7 +102,7 @@ export function DropZone({ flow }: { flow: StatementImport }) {
     >
       <Icon name="upload" size={24} color={theme.brandPrimary} />
       <Text style={{ ...TypeScale.headingSmall, color: theme.textPrimary, textAlign: 'center' }}>
-        {t('import.drop.title')}
+        {t(onFiles ? 'import.queue.drop' : 'import.drop.title')}
       </Text>
       <Text style={{ ...TypeScale.caption, color: theme.textSecondary, textAlign: 'center' }}>
         {t('import.drop.formats')}
@@ -89,17 +110,17 @@ export function DropZone({ flow }: { flow: StatementImport }) {
       {/* M32: outlined, so the screen's one primary action stays the review's import. */}
       <ActionButton
         variant="secondary"
-        label={t('import.drop.choose')}
+        label={t(onFiles ? 'import.queue.choose' : 'import.drop.choose')}
         disabled={!enabled}
-        onPress={() => void flow.chooseFile()}
+        onPress={onPick}
       />
-      {flow.fileError ? <ErrorBanner message={t(`statement.file.${flow.fileError}`)} /> : null}
+      {fileError ? <ErrorBanner message={t(`statement.file.${fileError}`)} /> : null}
     </View>
   );
 }
 
 /** "How it works" (M32): three static steps; step 3 states the PO rule. */
-export function HowItWorks() {
+export function HowItWorks({ multiple = false }: { multiple?: boolean }) {
   const t = useText();
   const theme = useTheme();
   return (
@@ -135,7 +156,7 @@ export function HowItWorks() {
               <Text style={{ ...TypeScale.labelSmall, color: theme.brandPrimary }}>{step}</Text>
             </View>
             <Text style={{ ...TypeScale.bodyMedium, color: theme.textPrimary, flex: 1 }}>
-              {t(`import.howItWorks.${step}`)}
+              {t(multiple && step === 1 ? 'import.queue.how' : `import.howItWorks.${step}`)}
             </Text>
           </View>
         ))}
@@ -231,7 +252,7 @@ function AccountChoice({
           label={title}
           selected={[]}
           options={options}
-          disabled={flow.busy || !flow.online}
+          disabled={!flow.canUpload}
           onSelect={(id) => void flow.chooseAccount(id)}
         />
       ) : null}
@@ -259,7 +280,7 @@ function NeedsAccount({ flow }: { flow: StatementImport }) {
       {routing.accountProposal ? (
         <LinkAction
           label={t('import.card.create')}
-          disabled={flow.busy || !flow.online}
+          disabled={!flow.canUpload}
           onPress={() => flow.openPanel('create')}
         />
       ) : null}
@@ -273,12 +294,22 @@ function NeedsAccount({ flow }: { flow: StatementImport }) {
 }
 
 /** "Needs format": the existing choose-format step, sent to the routing again (#365). */
-function NeedsFormat({ flow }: { flow: StatementImport }) {
+function NeedsFormat({ flow, onMap }: { flow: StatementImport; onMap?: () => void }) {
   const t = useText();
   const candidates = flow.routing?.templateCandidates ?? [];
+  const mappingAction = onMap ? (
+    <ActionButton
+      variant="secondary"
+      label={t(candidates.length ? 'import.mapping.none' : 'import.mapping.map')}
+      disabled={!flow.canUpload}
+      onPress={onMap}
+    />
+  ) : null;
   if (!candidates.length) {
     return (
-      <EmptyState title={t('statement.template.missing')} description={t('import.card.report')} />
+      mappingAction ?? (
+        <EmptyState title={t('statement.template.missing')} description={t('import.card.report')} />
+      )
     );
   }
   const selected = flow.selectedTemplate || candidates[0].template.id;
@@ -296,9 +327,10 @@ function NeedsFormat({ flow }: { flow: StatementImport }) {
       />
       <ActionButton
         label={t('statement.template.parse')}
-        disabled={!flow.online || flow.busy}
-        onPress={() => flow.chooseFormat(selected)}
+        disabled={!flow.canUpload}
+        onPress={() => void flow.chooseFormat(selected)}
       />
+      {mappingAction}
     </View>
   );
 }
@@ -323,13 +355,27 @@ function subtitleKey(flow: StatementImport, status: FileCardStatus): string | nu
 }
 
 /**
- * S7 v2 `FileCard` (M32/W17, #702): the file, where it goes and its next action. Single file
- * until #688.
+ * S7 v2 `FileCard` (M32/W17): the file, where it goes and its next action.
  */
-export function FileCard({ flow }: { flow: StatementImport }) {
+export function FileCard({
+  flow,
+  onReview = flow.review,
+  onRemove = flow.removeFile,
+  onMap,
+  queued = false,
+  highlighted = flow.reviewing,
+}: {
+  flow: StatementImport;
+  onReview?: () => void;
+  onRemove?: () => void;
+  onMap?: () => void;
+  queued?: boolean;
+  highlighted?: boolean;
+}) {
   const t = useText();
   const theme = useTheme();
   const accountTitle = useAccountTitle(flow);
+  const [showFormats, setShowFormats] = useState(false);
   const status = fileCardStatus({
     uploading: flow.uploading,
     batch: flow.batch,
@@ -339,6 +385,7 @@ export function FileCard({ flow }: { flow: StatementImport }) {
   const color = useStatusColor(status ?? 'READING');
   const name = flow.batch?.sourceFileName ?? flow.file?.name;
   if (!status || !name) return null;
+  const imported = queued && flow.batch?.status === 'COMMITTED';
   const proposal = flow.routing?.accountProposal ?? null;
   const key = subtitleKey(flow, status);
   const subtitle =
@@ -358,10 +405,10 @@ export function FileCard({ flow }: { flow: StatementImport }) {
       style={{
         gap: Spacing.compact,
         padding: Spacing.three,
-        borderRadius: Radii.card,
-        borderWidth: 1,
+        borderRadius: queued ? 0 : Radii.card,
+        borderWidth: queued ? 0 : 1,
         borderColor: theme.borderDefault,
-        backgroundColor: flow.reviewing ? theme.brandSubtle : theme.bgSurface,
+        backgroundColor: highlighted ? theme.brandSubtle : queued ? 'transparent' : theme.bgSurface,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.compact }}>
@@ -394,7 +441,7 @@ export function FileCard({ flow }: { flow: StatementImport }) {
               accessibilityLiveRegion="polite"
               style={{ ...TypeScale.labelSmall, color, flexShrink: 1 }}
             >
-              {t(`import.card.status.${status}`)}
+              {t(imported ? 'import.queue.imported' : `import.card.status.${status}`)}
             </Text>
           </View>
         </View>
@@ -402,22 +449,31 @@ export function FileCard({ flow }: { flow: StatementImport }) {
           {status === 'READING' ? (
             <LinkAction label={t('statement.file.cancelUpload')} onPress={flow.cancelUpload} />
           ) : null}
-          {(status === 'RECOGNISED' || status === 'HOLDINGS') && !flow.reviewing ? (
-            <LinkAction label={t('import.card.review')} onPress={flow.review} />
+          {(status === 'RECOGNISED' || status === 'HOLDINGS') && (!flow.reviewing || queued) ? (
+            <LinkAction
+              label={t(imported ? 'import.queue.summary' : 'import.card.review')}
+              disabled={flow.busy}
+              onPress={onReview}
+            />
           ) : null}
           {(status === 'RECOGNISED' || status === 'HOLDINGS') && open ? (
             <LinkAction
               label={t('import.card.change')}
-              disabled={flow.busy || !flow.online}
+              disabled={!flow.canUpload}
               onPress={() => flow.openPanel('change')}
             />
           ) : null}
-          {status === 'ERROR' || status === 'NEEDS_FORMAT' || status === 'NEEDS_ACCOUNT' ? (
+          {queued && status === 'NEEDS_FORMAT' ? (
             <LinkAction
-              label={t('import.card.remove')}
+              label={t('import.mapping.choose')}
               disabled={flow.busy}
-              onPress={flow.removeFile}
+              onPress={() => setShowFormats((value) => !value)}
             />
+          ) : null}
+          {status === 'ERROR' ||
+          status === 'NEEDS_ACCOUNT' ||
+          (status === 'NEEDS_FORMAT' && (!queued || showFormats)) ? (
+            <LinkAction label={t('import.card.remove')} disabled={flow.busy} onPress={onRemove} />
           ) : null}
         </View>
       </View>
@@ -427,7 +483,9 @@ export function FileCard({ flow }: { flow: StatementImport }) {
         </Text>
       ) : null}
       {status === 'ERROR' ? <FlowError flow={flow} /> : null}
-      {status === 'NEEDS_FORMAT' ? <NeedsFormat flow={flow} /> : null}
+      {status === 'NEEDS_FORMAT' && (!queued || showFormats) ? (
+        <NeedsFormat flow={flow} onMap={onMap} />
+      ) : null}
       {status === 'NEEDS_ACCOUNT' ? <NeedsAccount flow={flow} /> : null}
       {flow.panel === 'change' ? (
         <View style={{ gap: Spacing.two }}>
@@ -534,6 +592,27 @@ export function CreateAccountPanel({
       {chosen ? (
         <ProposalForm flow={flow} portfolioId={chosen} proposal={proposal} onDraft={onDraft} />
       ) : null}
+    </SectionCard>
+  );
+}
+
+export function WaitingFile({
+  file,
+  queued,
+  onRemove,
+}: {
+  file: StatementFile;
+  queued: boolean;
+  onRemove: () => void;
+}) {
+  const t = useText();
+  const theme = useTheme();
+  return (
+    <SectionCard title={file.name}>
+      <Text accessibilityLiveRegion="polite" style={{ color: theme.textSecondary }}>
+        {t(queued ? 'import.queue.waiting' : 'import.queue.canceled')}
+      </Text>
+      <ActionButton variant="secondary" label={t('import.card.remove')} onPress={onRemove} />
     </SectionCard>
   );
 }
