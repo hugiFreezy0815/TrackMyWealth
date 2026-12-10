@@ -257,10 +257,12 @@ function Commit({
   flow,
   batch,
   unknownRow,
+  blockCommit = false,
 }: {
   flow: StatementImport;
   batch: Batch;
   unknownRow: boolean;
+  blockCommit?: boolean;
 }) {
   const t = useText();
   const theme = useTheme();
@@ -268,7 +270,7 @@ function Commit({
   const button = (
     <ActionButton
       label={t('statement.commit', { count: batch.counts.included })}
-      disabled={!canCommit(batch, flow.busy, flow.online) || unknownRow}
+      disabled={!canCommit(batch, flow.busy, flow.online) || unknownRow || blockCommit}
       onPress={() => flow.commit(unknownRow)}
     />
   );
@@ -308,11 +310,13 @@ export function ReviewStep({
   batch,
   rows,
   unknownRow,
+  blockCommit = false,
 }: {
   flow: StatementImport;
   batch: Batch;
   rows: ReturnType<typeof useImportRows>;
   unknownRow: boolean;
+  blockCommit?: boolean;
 }) {
   return (
     <>
@@ -320,7 +324,7 @@ export function ReviewStep({
       <Notices flow={flow} batch={batch} />
       <Counts flow={flow} batch={batch} />
       <Rows flow={flow} batch={batch} rows={rows} />
-      <Commit flow={flow} batch={batch} unknownRow={unknownRow} />
+      <Commit flow={flow} batch={batch} unknownRow={unknownRow} blockCommit={blockCommit} />
     </>
   );
 }

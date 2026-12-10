@@ -79,6 +79,7 @@ type Props = {
     onSettled: () => void;
     onBusy: (busy: boolean) => void;
     onDone: (done: boolean) => void;
+    onBatch: (accountId: string, batchId: string) => void;
     onCreatePanel: (open: boolean) => void;
   };
 };
@@ -203,6 +204,10 @@ export function StatementImportScreen({
   const unknownRow = loadedRows.some((row) => !isKnownRowStatus(row.status));
   const unknownOutcome = flow.routing != null && !isKnownRoutingOutcome(flow.routing);
   const unknown = (batch != null && !isKnownBatchStatus(batch.status)) || unknownOutcome;
+  const { accountId, batchId } = flow;
+  useEffect(() => {
+    queuedWork.current.queued?.onBatch(accountId, batchId);
+  }, [accountId, batchId]);
   const holdings = batch != null && isUnsupportedHoldings(batch);
   const isDone = batch?.status === 'COMMITTED';
   useEffect(() => {
@@ -248,7 +253,20 @@ export function StatementImportScreen({
         <FileStep flow={flow} />
       ) : null}
       {batch && reviewable ? (
-        <ReviewStep flow={flow} batch={batch} rows={rows} unknownRow={unknownRow} />
+        <ReviewStep
+          flow={flow}
+          batch={batch}
+          rows={rows}
+          unknownRow={unknownRow}
+          blockCommit={
+            isQueued &&
+            (flow.loaded.isFetching ||
+              flow.loaded.isError ||
+              rows.isPending ||
+              rows.isError ||
+              (rows.isFetching && !rows.isFetchingNextPage))
+          }
+        />
       ) : null}
       {batch && isDone ? (
         <DoneStep
@@ -278,6 +296,23 @@ export function StatementImportScreen({
       <FileCard flow={flow} />
       <PrivacyLine />
     </View>
+  );
+
+  const statusBanners = (
+    <>
+      {flow.account.isPending && flow.accountId ? <LoadingSkeleton count={1} /> : null}
+      {flow.account.isError ? (
+        <ErrorBanner error={flow.account.error} onRetry={() => void flow.account.refetch()} />
+      ) : null}
+      {flow.account.data && !flow.account.data.hasTransactions ? (
+        <ErrorBanner message={t('statement.account.notSupported')} />
+      ) : null}
+      {flow.loaded.isError && (!batch || isQueued) ? (
+        <ErrorBanner error={flow.loaded.error} onRetry={() => void flow.loaded.refetch()} />
+      ) : null}
+      {!queued?.showDetails && !flow.fileFailed ? <FlowError flow={flow} /> : null}
+      {unknown || unknownRow ? <ErrorBanner message={t('statement.updateRequired')} /> : null}
+    </>
   );
 
   let content: ReactNode;
@@ -335,6 +370,8 @@ export function StatementImportScreen({
           <MappingPanel
             file={flow.file}
             disabled={!flow.canUpload}
+            readRetryAt={flow.retryAt}
+            readError={<FlowError flow={flow} showUploadRetry={false} />}
             onBusy={setMappingBusy}
             onCancel={goBack}
             onRead={async (id) => {
@@ -347,6 +384,7 @@ export function StatementImportScreen({
           <>
             {accountLine}
             {batchSteps}
+            <FlowError flow={flow} />
             {openBatch && !holdings ? (
               <ActionButton
                 variant="text"
@@ -371,7 +409,10 @@ export function StatementImportScreen({
         ) : null}
         {details ? (
           <QueueDetail outlet={queued.outlet}>
-            <View style={{ gap: Spacing.three }}>{details}</View>
+            <View style={{ gap: Spacing.three }}>
+              {statusBanners}
+              {details}
+            </View>
           </QueueDetail>
         ) : null}
       </>
@@ -432,18 +473,7 @@ export function StatementImportScreen({
       }}
     >
       {!queued && !flow.online ? <OfflineBanner /> : null}
-      {flow.account.isPending && flow.accountId ? <LoadingSkeleton count={1} /> : null}
-      {flow.account.isError ? (
-        <ErrorBanner error={flow.account.error} onRetry={() => void flow.account.refetch()} />
-      ) : null}
-      {flow.account.data && !flow.account.data.hasTransactions ? (
-        <ErrorBanner message={t('statement.account.notSupported')} />
-      ) : null}
-      {flow.loaded.isError && !batch ? (
-        <ErrorBanner error={flow.loaded.error} onRetry={() => void flow.loaded.refetch()} />
-      ) : null}
-      {flow.fileFailed ? null : <FlowError flow={flow} />}
-      {unknown || unknownRow ? <ErrorBanner message={t('statement.updateRequired')} /> : null}
+      {queued?.showDetails ? null : statusBanners}
       {content}
       {!flow.routed && flow.accountId && !batch && !flow.uploading ? (
         <ActionButton

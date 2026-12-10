@@ -251,6 +251,10 @@ How it works
 | Privacy line | `import.privacy` "Your files are read on the TrackMyWealth server only." | – |
 | Order of review | each card has its own "Review"; there is no merged review across files (each batch commits alone, so a failure in one file never blocks the others) | – |
 
+Confirming close discards each open batch with its current version. If a discard fails, the screen
+stays open with an error for that file. A retry skips batches already discarded. Committed imports
+remain in the account.
+
 No "AI fallback" toggle, no token counter.
 
 ### Step 1b: choose format / map columns (M33)

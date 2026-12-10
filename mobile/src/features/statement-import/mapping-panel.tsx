@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 
 import { useIdempotencyKeys } from '@/api/idempotency-key';
@@ -30,6 +30,7 @@ import {
   mappableStatement,
   type Assignments,
 } from './column-mapping';
+import { useSecondsUntil } from './flow-error';
 import { importErrorMessageKey, type StatementFile } from './model';
 import { useText } from './statement-text';
 
@@ -47,17 +48,22 @@ const ENCODINGS = ['UTF-8', 'ISO-8859-1', 'windows-1252'] as const;
 export function MappingPanel({
   file,
   disabled,
+  readRetryAt,
+  readError,
   onBusy,
   onCancel,
   onRead,
 }: {
   file: StatementFile;
   disabled: boolean;
+  readRetryAt: number | null;
+  readError: ReactNode;
   onBusy: (value: boolean) => void;
   onCancel: () => void;
   onRead: (templateId: string) => Promise<boolean | undefined>;
 }) {
   const t = useText();
+  const readWait = useSecondsUntil(readRetryAt);
   const theme = useTheme();
   const desktop = layoutFor(useWindowDimensions().width) === 'desktop';
   const [header, setHeader] = useState('1');
@@ -464,6 +470,7 @@ export function MappingPanel({
           />
         </>
       ) : null}
+      {saved ? readError : null}
       <View
         style={{
           flexDirection: desktop ? 'row' : 'column',
@@ -488,7 +495,7 @@ export function MappingPanel({
                   ? 'import.mapping.readAgain'
                   : 'import.mapping.save',
             )}
-            disabled={locked || (!saved && (!name.trim() || !tested?.parsedRowCount))}
+            disabled={locked || (saved ? readWait > 0 : !name.trim() || !tested?.parsedRowCount)}
             onPress={save}
           />
         ) : null}

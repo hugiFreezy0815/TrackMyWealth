@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { randomUUID } from 'expo-crypto';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { IntlProvider } from 'react-intl';
-import { Alert, Keyboard } from 'react-native';
+import { Alert, Keyboard, Platform } from 'react-native';
 
 import { invalidateFinancialData } from '@/api/queries/invalidation';
 import { useAccount, useAccounts, usePortfolios } from '@/api/queries/resources';
@@ -31,6 +31,8 @@ import { SLOW_UPLOAD_MS } from './use-statement-import';
 
 let mockHidden = false;
 const mockUseEffect = useEffect;
+const mockUseRef = useRef;
+let mockBack: (() => void) | undefined;
 let mockGuard: { blocked: boolean; busy: boolean } | null = null;
 
 jest.mock('@/global.css', () => ({}));
@@ -43,11 +45,17 @@ jest.mock('./native-import-back-guard', () => ({
     busy: boolean;
     exitRequested: boolean;
     onExit: () => void;
+    onConfirmNeeded: () => void;
   }) {
     const { exitRequested, onExit } = props;
+    const exited = mockUseRef(false);
+    mockBack = props.onConfirmNeeded;
     mockGuard = { blocked: props.blocked, busy: props.busy };
     mockUseEffect(() => {
-      if (exitRequested) onExit();
+      if (exitRequested && !exited.current) {
+        exited.current = true;
+        onExit();
+      }
     }, [exitRequested, onExit]);
     return null;
   },
@@ -1621,6 +1629,7 @@ describe('S7 step 3 and cancel (#492)', () => {
 });
 
 async function mountQueue(...names: string[]) {
+  const onExit = jest.fn();
   jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValue({
     canceled: false,
     assets: names.map((name) => ({
@@ -1635,7 +1644,7 @@ async function mountQueue(...names: string[]) {
     <QueryClientProvider client={client}>
       <IntlProvider locale="en" messages={en}>
         <StatementImportQueue
-          onExit={jest.fn()}
+          onExit={onExit}
           onShowAccount={jest.fn()}
           onAddPortfolio={jest.fn()}
         />
@@ -1643,9 +1652,161 @@ async function mountQueue(...names: string[]) {
     </QueryClientProvider>,
   );
   await fireEvent.press(screen.getByRole('button', { name: 'Choose files' }));
+  return { onExit };
+}
+
+const batchPath = '/api/v1/accounts/{accountId}/imports/{batchId}' as const;
+const discardPath = `${batchPath}/discard` as const;
+const commitPath = `${batchPath}/commit` as const;
+
+function serveQueue(...batches: Batch[]) {
+  const routing = new FakeImportServer(null);
+  routing.routeAnswers = batches.map((batch) =>
+    syntheticRouting({ outcome: 'BATCH_CREATED', batch }),
+  );
+  const servers = new Map(
+    batches.map((batch) => [batch.id, new FakeImportServer(batch, [syntheticRow(1, 'PARSED')])]),
+  );
+  jest.mocked(typedApi.upload).mockImplementation(routing.upload as never);
+  jest.mocked(typedApi.get).mockImplementation(((path, options) => {
+    const batchId =
+      options && 'params' in options && options.params && 'batchId' in options.params
+        ? String(options.params.batchId)
+        : '';
+    return (servers.get(batchId) ?? routing).get(path, {
+      ...options,
+      signal: options?.signal ?? undefined,
+    });
+  }) as typeof typedApi.get);
+  jest.mocked(typedApi.post).mockImplementation(((path, options) => {
+    const batchId =
+      options && 'params' in options && options.params && 'batchId' in options.params
+        ? String(options.params.batchId)
+        : '';
+    return (servers.get(batchId) ?? routing).post(path, {
+      ...options,
+      signal: options?.signal ?? undefined,
+    });
+  }) as typeof typedApi.post);
+  return { routing, servers };
 }
 
 describe('S9 statement-file queue (#688)', () => {
+  it.each(['header', 'native back'] as const)(
+    'discards every open batch on %s and stays open on failure',
+    async (entryPoint) => {
+      const os = jest.replaceProperty(Platform, 'OS', entryPoint === 'header' ? 'web' : 'android');
+      try {
+        const first = syntheticBatch({ id: 'one', sourceFileName: 'one.csv' });
+        const second = syntheticBatch({ id: 'two', sourceFileName: 'two.csv' });
+        const done = syntheticBatch({
+          id: 'done',
+          sourceFileName: 'done.csv',
+          status: 'COMMITTED',
+        });
+        const { servers } = serveQueue(first, second, done);
+        const one = servers.get('one');
+        const two = servers.get('two');
+        const committed = servers.get('done');
+        const { onExit } = await mountQueue('one.csv', 'two.csv', 'done.csv');
+        await screen.findByText('Imported');
+        if (!one || !two || !committed) throw Error('Missing mock batch');
+        one.batch = { ...first, version: 10 };
+        two.batch = { ...second, version: 12 };
+        two.failNext('post', discardPath, new NetworkError('offline'));
+        if (entryPoint === 'header') await pressHeaderClose();
+        else await act(async () => mockBack?.());
+
+        expect(one.callsOf('post', discardPath)).toHaveLength(0);
+        await fireEvent.press(await screen.findByRole('button', { name: 'Discard and leave' }));
+        expect(await screen.findByText('Could not discard two.csv.')).toBeTruthy();
+        expect(screen.getByText(en['statement.error.connection'])).toBeTruthy();
+        expect(onExit).not.toHaveBeenCalled();
+        expect(one.batch?.status).toBe('DISCARDED');
+        expect(one.callsOf('post', discardPath)[0].options.version).toBe(10);
+        expect(two.callsOf('post', discardPath)[0].options.version).toBe(12);
+        expect(committed.callsOf('post', discardPath)).toHaveLength(0);
+
+        two.batch = { ...second, version: 13 };
+        await fireEvent.press(screen.getByRole('button', { name: 'Discard and leave' }));
+        await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+        expect(two.callsOf('post', discardPath)[1].options.version).toBe(13);
+        expect(one.callsOf('post', discardPath)).toHaveLength(1);
+        expect(committed.batch?.status).toBe('COMMITTED');
+      } finally {
+        os.restore();
+      }
+    },
+  );
+
+  it('retries the queued file from its own card when a slot frees up', async () => {
+    const first = syntheticBatch({ id: 'one', sourceFileName: 'one.csv' });
+    const second = syntheticBatch({ id: 'two', sourceFileName: 'two.csv' });
+    const { routing, servers } = serveQueue(first, second);
+    jest
+      .mocked(typedApi.upload)
+      .mockImplementationOnce(routing.upload as never)
+      .mockImplementationOnce(async () => {
+        expect(servers.get('one')?.batch?.status).toBe('PARSED');
+        throw problem('IMPORT_TOO_MANY_OPEN_BATCHES', 409);
+      });
+    await mountQueue('one.csv', 'two.csv');
+    await screen.findByText(en['statement.error.IMPORT_TOO_MANY_OPEN_BATCHES']);
+    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+    const commit = await commitButton(41);
+    await waitFor(() => expect(commit).toBeEnabled());
+    await fireEvent.press(commit);
+    await screen.findByText('41 transactions imported into DKB account.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to files' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Recognised')).toBeTruthy();
+    expect(typedApi.upload).toHaveBeenCalledTimes(3);
+    expect(DocumentPicker.getDocumentAsync).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('two.csv')).toBeTruthy();
+  });
+
+  it('refreshes a cached overlapping preview after a different file commits', async () => {
+    const first = syntheticBatch({ id: 'one', sourceFileName: 'one.csv' });
+    const second = syntheticBatch({ id: 'two', sourceFileName: 'two.csv' });
+    const { servers } = serveQueue(first, second);
+    await mountQueue('one.csv', 'two.csv');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Review' })).toHaveLength(2));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Review' })[1]);
+    await screen.findByText('Synthetic shop 1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to files' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Review' })[0]);
+    const commit = await commitButton(41);
+    await waitFor(() => expect(commit).toBeEnabled());
+
+    // The server rechecks siblings against the ledger when their batch and rows are read.
+    const secondServer = servers.get('two');
+    if (!secondServer) throw Error('Missing second mock batch');
+    const firstServer = servers.get('one');
+    if (!firstServer) throw Error('Missing first mock batch');
+    jest.mocked(typedApi.post).mockImplementationOnce((async (path, options) => {
+      const result = await firstServer.post(path, {
+        ...options,
+        signal: options?.signal ?? undefined,
+      });
+      if (path === commitPath) {
+        secondServer.batch = {
+          ...second,
+          counts: { ...second.counts, newRows: 0, duplicates: 46, included: 0 },
+        };
+        secondServer.rows = [syntheticRow(1, 'DUPLICATE')];
+      }
+      return result;
+    }) as typeof typedApi.post);
+    await fireEvent.press(commit);
+    await screen.findByText('41 transactions imported into DKB account.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to files' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
+    expect(await screen.findAllByText('Possible duplicates 46')).not.toHaveLength(0);
+    expect(await screen.findByText(/ · Possible duplicates$/)).toBeTruthy();
+    expect(await commitButton(0)).toBeDisabled();
+    expect(secondServer.callsOf('get', `${batchPath}/rows`)).toHaveLength(2);
+  });
+
   it('routes one file at a time and lets the recognised file commit independently', async () => {
     const fake = reviewFixture();
     fake.routeAnswers = [
@@ -1685,7 +1846,9 @@ describe('S9 statement-file queue (#688)', () => {
     expect(screen.getByText('Recognised')).toBeTruthy();
     expect(uploads).toHaveBeenCalledTimes(3);
     await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
-    await fireEvent.press(await commitButton(41));
+    const commit = await commitButton(41);
+    await waitFor(() => expect(commit).toBeEnabled());
+    await fireEvent.press(commit);
     expect(await screen.findByText('41 transactions imported into DKB account.')).toBeTruthy();
     expect(
       fake.callsOf('post', '/api/v1/accounts/{accountId}/imports/{batchId}/commit'),
@@ -1759,7 +1922,14 @@ describe('S9 statement-file queue (#688)', () => {
     await fireEvent.changeText(screen.getByLabelText('Name of the format'), 'Workspace CSV');
     await fireEvent.press(screen.getByRole('button', { name: 'Test again' }));
     expect(await screen.findByText('Preview: 1 row read · 0 errors · 0 skipped')).toBeTruthy();
+    fake.failNext('upload', '/api/v1/imports', new NetworkError('dropped response'));
+    jest.mocked(supportsUploadReplay).mockReturnValue(true);
     await fireEvent.press(screen.getByRole('button', { name: 'Save and read file' }));
+    expect(await screen.findByText(en['statement.error.uploadConnection'])).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Read file again' }));
+    expect(
+      jest.mocked(typedApi.post).mock.calls.filter(([path]) => path === '/api/v1/import-templates'),
+    ).toHaveLength(1);
 
     expect(typedApi.post).toHaveBeenCalledWith(
       '/api/v1/import-templates',
@@ -1772,9 +1942,10 @@ describe('S9 statement-file queue (#688)', () => {
         idempotencyKey: expect.any(String),
       }),
     );
-    expect(fake.callsOf('upload', '/api/v1/imports')[1].options.query).toEqual({
-      templateId: 't-workspace',
-    });
+    const attempts = fake.callsOf('upload', '/api/v1/imports').slice(1);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1].options.query).toEqual({ templateId: 't-workspace' });
+    expect(attempts[1].options.headers).toEqual(attempts[0].options.headers);
     await fireEvent.press(await screen.findByRole('radio', { name: 'DKB · Giro · •••• 5512' }));
     expect(fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports')[0].options.query).toEqual(
       { templateId: 't-workspace' },

@@ -206,7 +206,7 @@ export function useStatementImport({
       const current = await cache.reload(id, onAccount).catch(() => null);
       if (current?.status === 'COMMITTED') {
         setError(null);
-        await cache.committed();
+        await cache.committed(current.id);
       }
     } else if (code === 'IMPORT_TOO_MANY_OPEN_BATCHES') {
       setShowOpen(true);
@@ -314,7 +314,9 @@ export function useStatementImport({
           }
           return;
         }
-        keepForRetry = isRetryableUploadError(failure);
+        keepForRetry =
+          isRetryableUploadError(failure) ||
+          (routed && importProblemCode(failure) === 'IMPORT_TOO_MANY_OPEN_BATCHES');
         // A v2 file the server refused stays on the card for another choice or Remove.
         keepFile = routed;
         setUploadFailure(
@@ -369,7 +371,9 @@ export function useStatementImport({
       file &&
       (retryAt === null || Date.now() >= retryAt)
     ) {
-      void upload(file, true, uploadFailure.target);
+      // A known capacity rejection never opened a batch. A new attempt can use the freed slot.
+      const replay = importProblemCode(uploadFailure.error) !== 'IMPORT_TOO_MANY_OPEN_BATCHES';
+      return upload(file, replay, uploadFailure.target);
     }
   }
 
@@ -413,6 +417,12 @@ export function useStatementImport({
   /** S7 v2 "Needs format": the file goes to the routing again, read with the chosen format. */
   async function chooseFormat(templateId: string) {
     if (!routed || !file || !templateId || !canUpload || lock.current) return;
+    if (
+      uploadFailure?.file === file &&
+      uploadFailure.target.kind === 'route' &&
+      uploadFailure.target.templateId === templateId
+    )
+      return retryUpload();
     chosenTemplate.current = templateId;
     return upload(file, false, { kind: 'route', templateId });
   }
@@ -472,7 +482,7 @@ export function useStatementImport({
         cache.store(next);
         if (next.status === 'COMMITTED') {
           releasePickedCopy();
-          await cache.committed();
+          await cache.committed(next.id);
         }
       },
     );

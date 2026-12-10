@@ -8,16 +8,30 @@ import { layoutFor } from '@/features/shell/navigation';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
+import { discardStatement, fetchBatch, useImportCache } from './api';
 import { deletePickedCopy } from './device-files';
 import { HowItWorks, PrivacyLine, StatementDropZone } from './file-card';
 import { usePageDropGuard } from './file-drop';
-import type { StatementFile } from './model';
+import {
+  importErrorMessageKey,
+  isKnownBatchStatus,
+  isOpenBatch,
+  type StatementFile,
+} from './model';
 import { NativeImportBackGuard } from './native-import-back-guard';
 import { pickStatementFiles } from './pick-files';
 import { StatementImportScreen } from './statement-screen';
 import { useText } from './statement-text';
 
-type Entry = { id: number; file: StatementFile; waiting: boolean; done: boolean };
+type Entry = {
+  id: number;
+  file: StatementFile;
+  waiting: boolean;
+  done: boolean;
+  target: BatchTarget | null;
+};
+type BatchTarget = { accountId: string; batchId: string };
+type DiscardFailure = { id: number; name: string; error?: unknown };
 
 export function StatementImportQueue({
   onExit,
@@ -32,6 +46,7 @@ export function StatementImportQueue({
   const theme = useTheme();
   const online = useOnline();
   const native = Platform.OS !== 'web';
+  const cache = useImportCache('');
   const desktop = layoutFor(useWindowDimensions().width) === 'desktop' && !native;
   const [entries, setEntries] = useState<Entry[]>([]);
   const [active, setActive] = useState<{ id: number; mapping: boolean } | null>(null);
@@ -43,6 +58,9 @@ export function StatementImportQueue({
   const [confirming, setConfirming] = useState(false);
   const [exitAccount, setExitAccount] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [discardFailures, setDiscardFailures] = useState<DiscardFailure[]>([]);
+  const discardLock = useRef(false);
   const nextId = useRef(0);
   const mounted = useRef(true);
   const pickerOpen = useRef(false);
@@ -64,7 +82,7 @@ export function StatementImportQueue({
     const next = files.map((file): Entry => {
       const id = ++nextId.current;
       if (!file.webFile && file.uri) waitingCopies.current.set(id, file.uri);
-      return { id, file, waiting: true, done: false };
+      return { id, file, waiting: true, done: false, target: null };
     });
     setEntries((current) => [...current, ...next]);
     setPickError(null);
@@ -97,9 +115,10 @@ export function StatementImportQueue({
   }
 
   const firstWaiting = online ? entries.find((entry) => entry.waiting)?.id : undefined;
-  const next = writers.length === 0 && creating === null ? firstWaiting : undefined;
-  const busy = picking || writers.length > 0 || next !== undefined;
+  const next = !confirming && writers.length === 0 && creating === null ? firstWaiting : undefined;
+  const busy = discarding || picking || writers.length > 0 || next !== undefined;
   const hasUnfinished = entries.some((entry) => !entry.done);
+  const hasOpenTargets = entries.some((entry) => !entry.done && entry.target !== null);
   function exit() {
     if (exitAccount) onShowAccount(exitAccount);
     else onExit();
@@ -108,15 +127,53 @@ export function StatementImportQueue({
     if (busy) return;
     if (hasUnfinished) {
       setExitAccount(accountId);
+      setDiscardFailures([]);
       setConfirming(true);
     } else if (accountId) onShowAccount(accountId);
     else onExit();
   }
   useFormClose(() => askLeave(), busy);
 
-  function leave() {
-    if (native) setLeaving(true);
-    else exit();
+  async function discardAndLeave() {
+    if (discardLock.current || busy || (!online && hasOpenTargets)) return;
+    discardLock.current = true;
+    setDiscarding(true);
+    setDiscardFailures([]);
+    const failures: DiscardFailure[] = [];
+    try {
+      for (const entry of entries) {
+        if (entry.done) continue;
+        const target = entry.target;
+        if (!target) continue;
+        const { accountId, batchId } = target;
+        try {
+          const current = await fetchBatch(accountId, batchId);
+          cache.store(current, accountId);
+          if (!isKnownBatchStatus(current.status)) {
+            failures.push({ id: entry.id, name: entry.file.name });
+          } else if (isOpenBatch(current)) {
+            const discarded = await discardStatement(accountId, current);
+            cache.store(discarded, accountId);
+            if (discarded.status !== 'DISCARDED') {
+              failures.push({ id: entry.id, name: entry.file.name });
+              continue;
+            }
+            remove(entry.id);
+            await cache.discarded(accountId);
+          } else if (current.status === 'DISCARDED') {
+            remove(entry.id);
+          }
+        } catch (error) {
+          failures.push({ id: entry.id, name: entry.file.name, error });
+        }
+      }
+      if (failures.length) setDiscardFailures(failures);
+      else if (native) setLeaving(true);
+      else exit();
+    } finally {
+      discardLock.current = false;
+      setDiscarding(false);
+    }
   }
 
   return (
@@ -150,7 +207,9 @@ export function StatementImportQueue({
             }}
           >
             <StatementDropZone
-              enabled={online && !picking && writers.length === 0 && creating === null}
+              enabled={
+                online && !confirming && !picking && writers.length === 0 && creating === null
+              }
               onPick={() => void choose()}
               onFiles={add}
             />
@@ -177,6 +236,7 @@ export function StatementImportQueue({
                     waiting,
                     start: next === id,
                     otherFileBusy:
+                      confirming ||
                       (creating !== null && creating !== id) ||
                       writers.some((writer) => writer !== id) ||
                       (firstWaiting !== undefined && firstWaiting !== id),
@@ -204,6 +264,17 @@ export function StatementImportQueue({
                       setEntries((current) =>
                         current.map((entry) =>
                           entry.id === id && entry.done !== done ? { ...entry, done } : entry,
+                        ),
+                      ),
+                    onBatch: (accountId, batchId) =>
+                      setEntries((current) =>
+                        current.map((entry) =>
+                          entry.id === id
+                            ? {
+                                ...entry,
+                                target: accountId && batchId ? { accountId, batchId } : null,
+                              }
+                            : entry,
                         ),
                       ),
                     onCreatePanel: (open) =>
@@ -246,14 +317,33 @@ export function StatementImportQueue({
       ) : null}
       <Dialog
         visible={confirming}
-        title={t('statement.leave.title')}
+        title={t('import.queue.discardTitle')}
+        closeDisabled={discarding}
         onClose={() => {
+          if (discardLock.current) return;
           setExitAccount(null);
           setConfirming(false);
         }}
       >
         <Text style={{ color: theme.textPrimary }}>{t('import.queue.leave')}</Text>
-        <ActionButton label={t('statement.leave.confirm')} onPress={leave} />
+        {!online && hasOpenTargets ? <OfflineBanner /> : null}
+        {discardFailures.map(({ id, name, error }) => {
+          const message = error ? importErrorMessageKey(error) : 'statement.updateRequired';
+          return (
+            <View key={id} style={{ gap: Spacing.one }}>
+              <Text style={{ color: theme.textPrimary }}>
+                {t('import.queue.discardFailed', { file: name })}
+              </Text>
+              <ErrorBanner error={error} message={message ? t(message) : undefined} />
+            </View>
+          );
+        })}
+        <ActionButton
+          variant="destructive"
+          disabled={busy || (!online && hasOpenTargets)}
+          label={t(discarding ? 'import.queue.discarding' : 'import.queue.discardAndLeave')}
+          onPress={() => void discardAndLeave()}
+        />
       </Dialog>
     </View>
   );
