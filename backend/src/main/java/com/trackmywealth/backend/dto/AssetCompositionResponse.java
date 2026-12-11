@@ -8,12 +8,12 @@ import java.util.List;
 public record AssetCompositionResponse(
     @Schema(
             description =
-                "Known asset values grouped by section, excluding section totals of zero"
+                "Known asset values and liability-account credits grouped by section, excluding section totals of zero"
                     + " or less. Ordered by gross value descending, then in Portfolio View order.")
         List<AssetShare> assets,
     @Schema(
             description =
-                "Same value and sign as totalLiabilities, in the effective net-worth currency.")
+                "Same nonnegative amount as totalLiabilities, in the effective net-worth currency.")
         BigDecimal liabilities,
     @Schema(description = "False when at least one account's value is unknown and excluded.")
         boolean complete) {
@@ -27,7 +27,7 @@ public record AssetCompositionResponse(
       PortfolioSection section,
       @Schema(
               description =
-                  "Sum of known asset values in this section in the effective net-worth currency.")
+                  "Asset values and liability-account credits in this section, in the effective net-worth currency.")
           BigDecimal grossValue,
       @Schema(
               description =

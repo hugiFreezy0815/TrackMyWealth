@@ -14,6 +14,7 @@ import { InfoText, msg } from './overview-text';
 
 const LABELS = {
   ...SECTION_LABELS,
+  CARDS: 'overview.composition.cardCredit',
   CASH_AND_SAVINGS: 'overview.composition.cash',
   DEPOT: 'overview.composition.investments',
   PROPERTY_AND_MORTGAGE: 'overview.composition.property',

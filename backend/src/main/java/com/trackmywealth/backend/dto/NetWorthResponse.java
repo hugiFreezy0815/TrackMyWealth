@@ -1,5 +1,6 @@
 package com.trackmywealth.backend.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -33,8 +34,14 @@ import java.util.List;
 public record NetWorthResponse(
     String currency,
     LocalDate asOf,
-    BigDecimal totalAssets,
-    BigDecimal totalLiabilities,
+    @Schema(
+            description =
+                "Sum of known asset values, including the magnitude of credit balances on liability accounts.")
+        BigDecimal totalAssets,
+    @Schema(
+            description =
+                "Sum of positive amounts owed on liability accounts, excluding credit balances.")
+        BigDecimal totalLiabilities,
     BigDecimal netWorth,
     boolean complete,
     boolean approximate,

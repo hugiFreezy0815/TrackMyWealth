@@ -24029,15 +24029,15 @@ components:
       properties:
         assets:
           type: array
-          description: "Known asset values grouped by section, excluding section totals\
-            \ of zero or less. Ordered by gross value descending, then in Portfolio\
-            \ View order."
+          description: "Known asset values and liability-account credits grouped by\
+            \ section, excluding section totals of zero or less. Ordered by gross\
+            \ value descending, then in Portfolio View order."
           items:
             $ref: "#/components/schemas/AssetShare"
         liabilities:
           type: string
           format: decimal
-          description: "Same value and sign as totalLiabilities, in the effective\
+          description: "Same nonnegative amount as totalLiabilities, in the effective\
             \ net-worth currency."
         complete:
           type: boolean
@@ -24063,8 +24063,8 @@ components:
         grossValue:
           type: string
           format: decimal
-          description: Sum of known asset values in this section in the effective
-            net-worth currency.
+          description: "Asset values and liability-account credits in this section,\
+            \ in the effective net-worth currency."
         share:
           type: string
           format: decimal
@@ -27142,13 +27142,13 @@ components:
         totalAssets:
           type: string
           format: decimal
-          description: Exact decimal encoded as a plain JSON string. Strings are canonical
-            on requests; JSON numbers remain accepted for compatibility.
+          description: "Sum of known asset values, including the magnitude of credit\
+            \ balances on liability accounts."
         totalLiabilities:
           type: string
           format: decimal
-          description: Exact decimal encoded as a plain JSON string. Strings are canonical
-            on requests; JSON numbers remain accepted for compatibility.
+          description: "Sum of positive amounts owed on liability accounts, excluding\
+            \ credit balances."
         netWorth:
           type: string
           format: decimal

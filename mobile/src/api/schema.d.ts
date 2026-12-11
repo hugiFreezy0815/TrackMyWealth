@@ -2129,11 +2129,11 @@ export interface components {
       }[];
     };
     AssetCompositionResponse: {
-      /** @description Known asset values grouped by section, excluding section totals of zero or less. Ordered by gross value descending, then in Portfolio View order. */
+      /** @description Known asset values and liability-account credits grouped by section, excluding section totals of zero or less. Ordered by gross value descending, then in Portfolio View order. */
       assets: components['schemas']['AssetShare'][];
       /**
        * Format: decimal
-       * @description Same value and sign as totalLiabilities, in the effective net-worth currency.
+       * @description Same nonnegative amount as totalLiabilities, in the effective net-worth currency.
        */
       liabilities: DecimalString;
       /** @description False when at least one account's value is unknown and excluded. */
@@ -2152,7 +2152,7 @@ export interface components {
         | 'OTHER';
       /**
        * Format: decimal
-       * @description Sum of known asset values in this section in the effective net-worth currency.
+       * @description Asset values and liability-account credits in this section, in the effective net-worth currency.
        */
       grossValue: DecimalString;
       /**
@@ -3367,12 +3367,12 @@ export interface components {
       asOf: string;
       /**
        * Format: decimal
-       * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
+       * @description Sum of known asset values, including the magnitude of credit balances on liability accounts.
        */
       totalAssets: DecimalString;
       /**
        * Format: decimal
-       * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
+       * @description Sum of positive amounts owed on liability accounts, excluding credit balances.
        */
       totalLiabilities: DecimalString;
       /**

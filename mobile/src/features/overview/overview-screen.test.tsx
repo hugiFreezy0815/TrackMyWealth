@@ -760,6 +760,54 @@ describe('Overview S1 (#489)', () => {
     }
   });
 
+  it.each([
+    ['0.00', '50.00', []],
+    ['600000.00', '-599950.00', [{ ...accountValuation, value: '600000.00' }]],
+  ] as const)(
+    'shows CHF %s in debts when a card is CHF 50 in credit',
+    async (debt, equity, others) => {
+      const originalPlatform = Platform.OS;
+      Platform.OS = 'web';
+      try {
+        mockWindow.width = 1440;
+        mockNetWorth({
+          accounts: [
+            {
+              ...accountValuation,
+              accountId: 'card-credit',
+              name: 'Refunded card',
+              value: '-50.00',
+            },
+            ...others,
+          ],
+          totalAssets: '50.00',
+          totalLiabilities: debt,
+          netWorth: equity,
+          composition: {
+            assets: [{ section: 'CARDS', grossValue: '50.00', share: '100.00' }],
+            liabilities: debt,
+            complete: true,
+          },
+        });
+        await renderOverview();
+        const card = within(screen.getByTestId('overview-composition'));
+        expect(card.getByText('Card credit')).toBeTruthy();
+        expect(card.getByText('100.0%')).toBeTruthy();
+        const amount = debt === '0.00' ? '0.00' : "600'000.00";
+        expect(card.getByTestId('overview-composition-liabilities').props.children).toBe(
+          `CHF ${amount}`,
+        );
+        const totals = within(screen.getByTestId('overview-assets-liabilities'));
+        expect(
+          totals.getByRole('button', { name: `Liabilities, ${debt} Swiss francs` }),
+        ).toBeTruthy();
+        expect(totals.queryByText(/Refunded card/)).toBeNull();
+      } finally {
+        Platform.OS = originalPlatform;
+      }
+    },
+  );
+
   it('omits composition on desktop web when an older server omits the field', async () => {
     const originalPlatform = Platform.OS;
     Platform.OS = 'web';

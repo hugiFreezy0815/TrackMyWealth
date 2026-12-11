@@ -207,6 +207,7 @@
   "overview.dataWarning.other": "Einige Kontodaten solltest du prüfen.",
   "overview.composition.title": "Zusammensetzung",
   "overview.composition.byType": "Nach Art",
+  "overview.composition.cardCredit": "Kreditkartenguthaben",
   "overview.composition.cash": "Liquidität",
   "overview.composition.investments": "Anlagen",
   "overview.composition.property": "Immobilien",
