@@ -3,6 +3,7 @@ package com.trackmywealth.backend.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trackmywealth.backend.dto.AccountSummaryResponse;
+import com.trackmywealth.backend.dto.AssetCompositionResponse.AssetShare;
 import com.trackmywealth.backend.dto.CreateAccountRequest;
 import com.trackmywealth.backend.dto.CreateCustomAssetValuationRequest;
 import com.trackmywealth.backend.dto.CreatePortfolioRequest;
@@ -30,6 +31,7 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -181,6 +183,11 @@ class NetWorthControllerTest {
     assertThat(depotSection.complete()).isFalse();
     assertThat(depotSection.valueStatus()).isEqualTo(ValueStatus.UNKNOWN);
     assertThat(response.complete()).isFalse();
+    assertThat(response.composition().complete()).isFalse();
+    assertThat(response.composition().assets())
+        .extracting(AssetShare::grossValue)
+        .usingElementComparator(BigDecimal::compareTo)
+        .containsExactly(new BigDecimal("50000"), new BigDecimal("10000"));
     assertSectionsAddUpToNetWorth(response);
   }
 
@@ -240,7 +247,44 @@ class NetWorthControllerTest {
     assertThat(propertySection.subtotal()).isEqualByComparingTo("-100000");
     assertThat(propertySection.accountCount()).isEqualTo(2);
     assertThat(propertySection.complete()).isTrue();
+    assertThat(response.composition().assets())
+        .singleElement()
+        .satisfies(
+            asset -> {
+              assertThat(asset.section()).isEqualTo(PortfolioSection.PROPERTY_AND_MORTGAGE);
+              assertThat(asset.grossValue()).isEqualByComparingTo("500000");
+              assertThat(asset.share()).isEqualByComparingTo("100.00");
+            });
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("600000");
     assertSectionsAddUpToNetWorth(response);
+  }
+
+  @Test
+  void compositionRoundsSharesToExactlyOneHundredPercentAndExcludesOverdrawnSections()
+      throws Exception {
+    String token = bootstrapStandardUser();
+    PortfolioResponse portfolio = createPortfolio(token, "PostFinance", "CHF");
+    UUID depot = createAccount(token, depot("Depot", portfolio.id())).id();
+    UUID pillar = createAccount(token, pillar3a("Pillar 3a", portfolio.id())).id();
+    UUID cash = createAccount(token, cash("Cash", portfolio.id())).id();
+    UUID gold = createAccount(token, customAsset("Gold", "PRECIOUS_METAL")).id();
+    seedOpeningBalance(depot, "10000");
+    seedOpeningBalance(pillar, "10000");
+    seedOpeningBalance(cash, "-1000");
+    recordValuation(token, gold, today(), "10000");
+
+    NetWorthResponse response = netWorth(token, null);
+
+    assertThat(response.totalAssets()).isEqualByComparingTo("29000");
+    assertThat(response.composition().complete()).isTrue();
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("0");
+    assertThat(response.composition().assets())
+        .extracting(AssetShare::section)
+        .containsExactly(
+            PortfolioSection.PILLAR_3A, PortfolioSection.DEPOT, PortfolioSection.OTHER);
+    assertThat(response.composition().assets())
+        .extracting(AssetShare::share)
+        .containsExactly(new BigDecimal("33.34"), new BigDecimal("33.33"), new BigDecimal("33.33"));
   }
 
   // FR-CC-003: a card's outstanding balance is subtracted, in its own section as in netWorth.
@@ -266,6 +310,75 @@ class NetWorthControllerTest {
         .containsExactly(PortfolioSection.CASH_AND_SAVINGS, PortfolioSection.CARDS);
     assertThat(response.sections().get(1).subtotal()).isEqualByComparingTo("-1500");
     assertThat(response.netWorth()).isEqualByComparingTo("8500");
+    assertThat(response.composition().assets())
+        .extracting(AssetShare::section)
+        .containsExactly(PortfolioSection.CASH_AND_SAVINGS);
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("1500");
+    assertSectionsAddUpToNetWorth(response);
+  }
+
+  @Test
+  void cardCreditOnItsOwnIsAnAssetWithNoDebt() {
+    String token = bootstrapStandardUser();
+    UUID card = createCard(token);
+    refundCard(token, card);
+
+    NetWorthResponse response = netWorth(token, null);
+
+    assertCardCredit(response, card);
+    assertThat(response.totalLiabilities()).isEqualByComparingTo("0");
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("0");
+    assertThat(response.netWorth()).isEqualByComparingTo("50");
+    assertSectionsAddUpToNetWorth(response);
+  }
+
+  @Test
+  void cardCreditAlongsideAMortgageDoesNotReduceReportedDebt() {
+    String token = bootstrapStandardUser();
+    UUID card = createCard(token);
+    refundCard(token, card);
+    createMortgage(token);
+
+    NetWorthResponse response = netWorth(token, null);
+
+    assertCardCredit(response, card);
+    assertThat(response.totalLiabilities()).isEqualByComparingTo("600000");
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("600000");
+    assertThat(response.netWorth()).isEqualByComparingTo("-599950");
+    assertSectionsAddUpToNetWorth(response);
+  }
+
+  @Test
+  void compositionMatchesTheFullOverviewFixture() throws Exception {
+    String token = bootstrapStandardUser();
+    PortfolioResponse portfolio = createPortfolio(token, "PostFinance", "CHF");
+    UUID depot = createAccount(token, depot("Depot", portfolio.id())).id();
+    UUID pillar = createAccount(token, pillar3a("Pillar 3a", portfolio.id())).id();
+    UUID cash = createAccount(token, cash("Cash", portfolio.id())).id();
+    UUID property = createAccount(token, customAsset("Home", "REAL_ESTATE")).id();
+    seedOpeningBalance(depot, "94582.15");
+    seedOpeningBalance(pillar, "83879.60");
+    seedOpeningBalance(cash, "50901.17");
+    seedOpeningBalance(createCard(token), "1202.36");
+    recordValuation(token, property, today(), "850000");
+    createMortgage(token);
+
+    NetWorthResponse response = netWorth(token, null);
+
+    assertThat(response.totalAssets()).isEqualByComparingTo("1079362.92");
+    assertThat(response.netWorth()).isEqualByComparingTo("478160.56");
+    assertThat(response.totalLiabilities()).isEqualByComparingTo("601202.36");
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("601202.36");
+    List<AssetShare> assets = response.composition().assets();
+    assertThat(assets)
+        .extracting(AssetShare::section)
+        .containsExactly(
+            PortfolioSection.PROPERTY_AND_MORTGAGE, PortfolioSection.DEPOT,
+            PortfolioSection.PILLAR_3A, PortfolioSection.CASH_AND_SAVINGS);
+    assertThat(assets.get(0).grossValue()).isEqualByComparingTo("850000");
+    assertThat(assets.get(0).share()).isEqualByComparingTo("78.75");
+    assertThat(assets.stream().map(AssetShare::share).reduce(BigDecimal.ZERO, BigDecimal::add))
+        .isEqualByComparingTo("100.00");
     assertSectionsAddUpToNetWorth(response);
   }
 
@@ -298,6 +411,7 @@ class NetWorthControllerTest {
     NetWorthResponse response = netWorth(token, null);
 
     assertThat(response.sections()).isEmpty();
+    assertThat(response.composition().assets()).isEmpty();
     assertThat(response.netWorth()).isEqualByComparingTo("0");
     assertThat(response.complete()).isTrue();
   }
@@ -1053,6 +1167,63 @@ class NetWorthControllerTest {
   }
 
   // --- Helpers ---------------------------------------------------------------------------------
+
+  private UUID createCard(String token) {
+    PortfolioResponse bank = createPortfolio(token, "Card issuer", "CHF");
+    return createAccount(
+            token,
+            AccountRequests.account("Card", "CREDIT_CARD", "CHF").portfolioId(bank.id()).build())
+        .id();
+  }
+
+  private void refundCard(String token, UUID card) {
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + card + "/transactions")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            Map.of(
+                "transactionType",
+                "REFUND",
+                "amount",
+                "50.00",
+                "currency",
+                "CHF",
+                "bookingDate",
+                today().toString()))
+        .exchange()
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED);
+  }
+
+  private void createMortgage(String token) {
+    createAccount(
+        token,
+        AccountRequests.account("Mortgage", "MORTGAGE", "CHF")
+            .originalPrincipal(new BigDecimal("600000"))
+            .interestRatePercent(new BigDecimal("1.2"))
+            .build());
+  }
+
+  private static void assertCardCredit(NetWorthResponse response, UUID card) {
+    assertThat(response.totalAssets()).isEqualByComparingTo("50");
+    assertThat(response.accounts())
+        .filteredOn(account -> account.accountId().equals(card))
+        .singleElement()
+        .satisfies(
+            account -> {
+              assertThat(account.nature()).isEqualTo("LIABILITY");
+              assertThat(account.value()).isEqualByComparingTo("-50");
+            });
+    assertThat(response.composition().assets())
+        .singleElement()
+        .satisfies(
+            asset -> {
+              assertThat(asset.section()).isEqualTo(PortfolioSection.CARDS);
+              assertThat(asset.grossValue()).isEqualByComparingTo("50");
+              assertThat(asset.share()).isEqualByComparingTo("100.00");
+            });
+  }
 
   private static void assertSectionsAddUpToNetWorth(NetWorthResponse response) {
     assertThat(

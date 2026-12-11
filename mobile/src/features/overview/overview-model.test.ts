@@ -46,6 +46,7 @@ const netWorth = (accounts: NetWorth['accounts'] = []): NetWorth => ({
   netWorth: '0',
   complete: true,
   approximate: false,
+  composition: { assets: [], liabilities: '0', complete: true },
   warnings: [],
   sections: [],
   accounts,
@@ -69,10 +70,12 @@ describe('overview server-driven selectors (#489)', () => {
     expect(compareMagnitude('9.9', '10')).toBeLessThan(0);
     expect(compareMagnitude('-0008.500', '8.5')).toBe(0);
     const data = netWorth([
-      valuation('small', '-50'),
+      valuation('small', '50'),
       valuation('unknown', null, false),
-      valuation('large', '-12345678901234567890.45'),
-      valuation('medium', '-600'),
+      valuation('large', '12345678901234567890.45'),
+      valuation('medium', '600'),
+      valuation('credit', '-2000'),
+      valuation('paid', '0.00'),
     ]);
     expect(largestLiabilities(data).map((row) => row.accountId)).toEqual([
       'large',

@@ -2128,6 +2128,39 @@ export interface components {
         message?: string;
       }[];
     };
+    AssetCompositionResponse: {
+      /** @description Known asset values and liability-account credits grouped by section, excluding section totals of zero or less. Ordered by gross value descending, then in Portfolio View order. */
+      assets: components['schemas']['AssetShare'][];
+      /**
+       * Format: decimal
+       * @description Same nonnegative amount as totalLiabilities, in the effective net-worth currency.
+       */
+      liabilities: DecimalString;
+      /** @description False when at least one account's value is unknown and excluded. */
+      complete: boolean;
+    };
+    AssetShare: {
+      /** @enum {string} */
+      section:
+        | 'CASH_AND_SAVINGS'
+        | 'PILLAR_3A'
+        | 'PENSION'
+        | 'DEPOT'
+        | 'CRYPTO'
+        | 'CARDS'
+        | 'PROPERTY_AND_MORTGAGE'
+        | 'OTHER';
+      /**
+       * Format: decimal
+       * @description Asset values and liability-account credits in this section, in the effective net-worth currency.
+       */
+      grossValue: DecimalString;
+      /**
+       * Format: decimal
+       * @description Percent of the sum of included gross values. Shares are rounded down to two decimals, then the leftover hundredths go to the largest remainders, breaking ties in legend order. An occupied composition sums to 100.00.
+       */
+      share: DecimalString;
+    };
     AuthTokensResponse: {
       accessToken: string;
       refreshToken: string;
@@ -3334,12 +3367,12 @@ export interface components {
       asOf: string;
       /**
        * Format: decimal
-       * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
+       * @description Sum of known asset values, including the magnitude of credit balances on liability accounts.
        */
       totalAssets: DecimalString;
       /**
        * Format: decimal
-       * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
+       * @description Sum of positive amounts owed on liability accounts, excluding credit balances.
        */
       totalLiabilities: DecimalString;
       /**
@@ -3351,6 +3384,7 @@ export interface components {
       approximate: boolean;
       warnings: string[];
       sections: components['schemas']['NetWorthSectionResponse'][];
+      composition: components['schemas']['AssetCompositionResponse'];
       accounts: components['schemas']['AccountValuation'][];
     };
     NetWorthSectionResponse: {

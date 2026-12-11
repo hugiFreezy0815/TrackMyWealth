@@ -24024,6 +24024,58 @@ components:
       - code
       - status
       - title
+    AssetCompositionResponse:
+      type: object
+      properties:
+        assets:
+          type: array
+          description: "Known asset values and liability-account credits grouped by\
+            \ section, excluding section totals of zero or less. Ordered by gross\
+            \ value descending, then in Portfolio View order."
+          items:
+            $ref: "#/components/schemas/AssetShare"
+        liabilities:
+          type: string
+          format: decimal
+          description: "Same nonnegative amount as totalLiabilities, in the effective\
+            \ net-worth currency."
+        complete:
+          type: boolean
+          description: False when at least one account's value is unknown and excluded.
+      required:
+      - assets
+      - complete
+      - liabilities
+    AssetShare:
+      type: object
+      properties:
+        section:
+          type: string
+          enum:
+          - CASH_AND_SAVINGS
+          - PILLAR_3A
+          - PENSION
+          - DEPOT
+          - CRYPTO
+          - CARDS
+          - PROPERTY_AND_MORTGAGE
+          - OTHER
+        grossValue:
+          type: string
+          format: decimal
+          description: "Asset values and liability-account credits in this section,\
+            \ in the effective net-worth currency."
+        share:
+          type: string
+          format: decimal
+          description: "Percent of the sum of included gross values. Shares are rounded\
+            \ down to two decimals, then the leftover hundredths go to the largest\
+            \ remainders, breaking ties in legend order. An occupied composition sums\
+            \ to 100.00."
+      required:
+      - grossValue
+      - section
+      - share
     AuthTokensResponse:
       type: object
       properties:
@@ -27090,13 +27142,13 @@ components:
         totalAssets:
           type: string
           format: decimal
-          description: Exact decimal encoded as a plain JSON string. Strings are canonical
-            on requests; JSON numbers remain accepted for compatibility.
+          description: "Sum of known asset values, including the magnitude of credit\
+            \ balances on liability accounts."
         totalLiabilities:
           type: string
           format: decimal
-          description: Exact decimal encoded as a plain JSON string. Strings are canonical
-            on requests; JSON numbers remain accepted for compatibility.
+          description: "Sum of positive amounts owed on liability accounts, excluding\
+            \ credit balances."
         netWorth:
           type: string
           format: decimal
@@ -27114,6 +27166,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NetWorthSectionResponse"
+        composition:
+          $ref: "#/components/schemas/AssetCompositionResponse"
         accounts:
           type: array
           items:
@@ -27123,6 +27177,7 @@ components:
       - approximate
       - asOf
       - complete
+      - composition
       - currency
       - netWorth
       - sections

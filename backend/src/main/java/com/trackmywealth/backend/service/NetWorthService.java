@@ -42,8 +42,9 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>Signs come from each account's {@code nature} (the DB {@code GENERATED ALWAYS AS} column,
  * DB-12), never from application-side type logic: an {@code ASSET}'s value adds, a {@code
- * LIABILITY}'s value subtracts. Every active account of the caller's workspace takes part
- * (US-03-06): all of them belong to the workspace, not to one member.
+ * LIABILITY}'s value subtracts. A liability with a credit balance contributes its magnitude to
+ * assets; this preserves its signed net-worth contribution. Every active account of the caller's
+ * workspace takes part (US-03-06).
  */
 @Service
 public class NetWorthService {
@@ -113,17 +114,13 @@ public class NetWorthService {
       // valueKnown: the value is there.
       BigDecimal value = Objects.requireNonNull(valuation.value(), "value");
       approximate |= ValueBasisValues.isApproximate(valuation.valueBasis());
-      // Explicit on both natures: one this code has never heard of must fail loudly rather than
-      // be silently counted as a liability.
-      if (ASSET.equals(valuation.nature())) {
-        totalAssets = totalAssets.add(value);
-      } else if (LIABILITY.equals(valuation.nature())) {
-        totalLiabilities = totalLiabilities.add(value);
-      } else {
-        throw new IllegalStateException("Unexpected account nature '" + valuation.nature() + "'");
+      totalAssets = totalAssets.add(assetContribution(valuation.nature(), value));
+      if (LIABILITY.equals(valuation.nature())) {
+        totalLiabilities = totalLiabilities.add(value.max(BigDecimal.ZERO));
       }
     }
 
+    Map<PortfolioSection, List<AccountValuation>> bySection = groupBySection(visible, valuations);
     return new NetWorthResponse(
         currency,
         asOf,
@@ -133,15 +130,42 @@ public class NetWorthService {
         complete,
         approximate,
         List.copyOf(warnings),
-        sectionsOf(visible, valuations),
+        sectionsOf(bySection),
+        AssetComposition.of(grossAssetsBySection(bySection), totalLiabilities, complete),
         valuations);
+  }
+
+  private static BigDecimal assetContribution(String nature, BigDecimal value) {
+    return switch (nature) {
+      case ASSET -> value;
+      case LIABILITY -> value.min(BigDecimal.ZERO).negate();
+      default -> throw new IllegalStateException("Unexpected account nature '" + nature + "'");
+    };
+  }
+
+  private static Map<PortfolioSection, BigDecimal> grossAssetsBySection(
+      Map<PortfolioSection, List<AccountValuation>> bySection) {
+    Map<PortfolioSection, BigDecimal> grossAssets = new EnumMap<>(PortfolioSection.class);
+    bySection.forEach(
+        (section, valuations) ->
+            grossAssets.put(
+                section,
+                valuations.stream()
+                    .filter(AccountValuation::valueKnown)
+                    .map(
+                        valuation ->
+                            assetContribution(
+                                valuation.nature(),
+                                Objects.requireNonNull(valuation.value(), "value")))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)));
+    return grossAssets;
   }
 
   // US-11-05: the Portfolio View's placement (AccountService#portfolioPlacementsOf, the only place
   // allowed to read account_type) and its signed subtotal (PortfolioTotals), over the valuations
   // getNetWorth already has - no account is valued again or queried per section. The EnumMap
   // keeps PortfolioSection's order; a section without accounts is never added.
-  private List<NetWorthSectionResponse> sectionsOf(
+  private Map<PortfolioSection, List<AccountValuation>> groupBySection(
       List<Account> visible, List<AccountValuation> valuations) {
     Map<UUID, PortfolioPlacement> placements = accountService.portfolioPlacementsOf(visible);
     Map<UUID, AccountValuation> valuationsById =
@@ -156,6 +180,11 @@ public class NetWorthService {
           .computeIfAbsent(section, ignored -> new ArrayList<>())
           .add(Objects.requireNonNull(valuationsById.get(id), "account valuation"));
     }
+    return bySection;
+  }
+
+  private static List<NetWorthSectionResponse> sectionsOf(
+      Map<PortfolioSection, List<AccountValuation>> bySection) {
     List<NetWorthSectionResponse> sections = new ArrayList<>(bySection.size());
     bySection.forEach(
         (section, sectionValuations) -> {

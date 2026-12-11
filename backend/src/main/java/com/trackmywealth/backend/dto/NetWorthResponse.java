@@ -1,5 +1,6 @@
 package com.trackmywealth.backend.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -26,19 +27,27 @@ import java.util.List;
  *     account they come from (PR-011, FR-CON-007)
  * @param sections only occupied {@link PortfolioSection} values in Portfolio View order,
  *     aggregating the same valuations as {@code netWorth} (US-11-05)
+ * @param composition gross asset mix with liabilities reported separately (US-11-14)
  * @param accounts every active account of the caller's workspace, present even when its value is
  *     unknown so a caller can see which accounts are excluded from the totals
  */
 public record NetWorthResponse(
     String currency,
     LocalDate asOf,
-    BigDecimal totalAssets,
-    BigDecimal totalLiabilities,
+    @Schema(
+            description =
+                "Sum of known asset values, including the magnitude of credit balances on liability accounts.")
+        BigDecimal totalAssets,
+    @Schema(
+            description =
+                "Sum of positive amounts owed on liability accounts, excluding credit balances.")
+        BigDecimal totalLiabilities,
     BigDecimal netWorth,
     boolean complete,
     boolean approximate,
     List<String> warnings,
     List<NetWorthSectionResponse> sections,
+    AssetCompositionResponse composition,
     List<AccountValuation> accounts) {
 
   public NetWorthResponse {

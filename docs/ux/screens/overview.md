@@ -79,14 +79,41 @@ October cash flow                              Details
 
 - Sidebar on the left. The header holds the greeting above the title, then the scope menu,
   **Refresh overview** (icon button; Figma EN [241:5367](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=241-5367), DE `241:5375`, dark `241:5383` and `241:5391`) and **Import** (→ S7).
-- First row: the net-worth card, with Assets & liabilities beside it (360 px). The net-worth card also holds
-  the data-status banner, the as-of chip, the eye and the period switch. Its chart has value and date labels.
+- First row: the net-worth card, with Assets & liabilities and Composition in the right column (360 px).
+  The net-worth card also holds the data-status banner, the as-of chip, the eye and the period switch.
+  Its chart has value and date labels.
 - Second row: the section tiles, four in a row.
 - Third row: the Portfolios table (Portfolio, Type, Accounts, Value, return), with the cash-flow
   card beside it (360 px).
 - From 1024 to 1279 px the same cards stand in one column, because two columns would squeeze the
   table. Below 1024 px the layout falls back to the phone order, and the portfolios are a list.
   Larger text moves both limits up.
+
+## Composition (W01, desktop web)
+
+Figma card nodes are EN light `29:309`, DE light `66:6804`, EN dark `206:8936`
+and DE dark `206:11242`. The card sits below Assets & liabilities. At single-column
+desktop widths it follows that card in the page order. See the [1440 px comparison](../evidence/747-web-check/README.md).
+
+| Element | Data and presentation |
+|---|---|
+| Decorative donut and accessible legend | `/net-worth → composition.assets[]` supplies `section`, `grossValue` in the selected currency, and `share` in percentage points. The legend displays the asset class and share to one decimal (#440). |
+| Liabilities | `composition.liabilities` uses the same nonnegative amount as `totalLiabilities` (DM-12). |
+| Incomplete status | `composition.complete=false` shows “Not all values are included”. |
+| No positive asset classes | Show the empty status without a donut. |
+| Hide amounts | Mask the liability amount. The allocation shares remain visible (#747). |
+| Older server | When it omits `composition`, omit the card. |
+
+The server rolls up known asset values within each class. A liability account in credit
+contributes the credit's magnitude to total assets and to its section in the allocation.
+For example, a card CHF 50 in credit contributes CHF 50 to Cards. Total liabilities sum
+only debt, so the credit has the same effect on overall net worth. The individual account
+valuations and the signed section subtotals retain their existing meaning. Classes with zero or
+negative gross values stay out of the allocation, and the remaining positive
+classes are the denominator. The headline still includes the original signed
+asset values. Shares sum to exactly 100.00% when there are positive classes.
+The server assigns the leftover hundredths in largest-remainder order, with ties
+following the legend order (gross value descending, then Portfolio View order).
 
 ## Fields
 
@@ -107,7 +134,7 @@ workspace currency (`GET /api/v1/workspace` → `currency`).
 | 10 | Value chart | text alternative `history.chartSummary` with dates, values and change | filled line chart, estimated stretches dashed; a dashed line marks the value at the period start. Desktop web: rounded value labels ("468k") and dates | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `points[]` (`date`, `value`, `estimated`) |
 | 11 | Period switch | `history.period.*` | segmented control; default 1M; W01 also offers 5Y (DE: 5J); the choice is remembered on the device | `GET /api/v1/net-worth/history` → `period` parameter |
 | 12 | Assets | `overview.assets` "Assets" / "Vermögen" | `Amount` | `/net-worth` → `totalAssets` |
-| 13 | Liabilities | `overview.liabilities` "Liabilities" / "Verbindlichkeiten" | `Amount`, loss colour, shown as sent (no sign added) | `/net-worth` → `totalLiabilities`: the server sends the **magnitude** of what is owed (positive; PO 2026-11-09, `AccountValuation`/DM-12). The label "Liabilities" carries the meaning, so the app adds no minus. Only an overpaid liability makes it negative, and then the server's minus shows |
+| 13 | Liabilities | `overview.liabilities` "Liabilities" / "Verbindlichkeiten" | `Amount`, loss colour, shown as sent (no sign added) | `/net-worth` → `totalLiabilities`: the server sends the **magnitude** of what is owed (positive; PO 2026-11-09, `AccountValuation`/DM-12). The label "Liabilities" carries the meaning, so the app adds no minus. An overpaid liability contributes to assets as a credit balance |
 | 14 | Assets/liabilities bar | decorative (`aria-hidden`), the amounts above carry the meaning | bar split in the ratio of the two amounts | 12, 13. Visual proportion only; no figure is shown from it |
 | 15 | "Includes …" line | `overview.liabilities.includesOne` (`first`), `overview.liabilities.includes` (`first`, `second`), or `overview.liabilities.includesMore` (`first`, `second`, `count`) | names + `Amount` in the account's `currency`, shown as sent (magnitudes, like #13) | `/net-worth` → `accounts[]` with `nature = LIABILITY` and `valueKnown`, the two largest by absolute `value` first. Hidden when there are no liabilities |
 | 16 | Section tiles | `overview.sections.*` (same section terminology as the Portfolio View) (Cash & savings, Pillar 3a, Pension, Depot, Crypto, Credit card, Property & mortgage, Other) | `Amount` + change for the selected period | **Delivered (#481)** → `/net-worth` `sections[]` (`section`, `subtotal`, `valueStatus`, `complete`) in server order; change from **HISTORY API (#477)** `sections[].change`. The section subtotal is available with #481. Only sections the server sends are shown. Phone: 2 columns (M03, PO 2026-11-09); web: 4 per row when each tile gets at least 160 px, else 2. Large system text: 1 per row. The figure stays on one line: when it would not fit at 16 px it steps down in size (to 11 px at least), it never wraps or truncates |
@@ -257,7 +284,7 @@ saved; "Clear name" sends `{ "name": null }`.
 | Scope "All accounts · CHF" with an account filter | Currency only | `/net-worth` has no account scope |
 | Bell, Search and Add (W01) | Hidden | No stories yet (PO 2026-12-02) |
 | Refresh button on the phone (M03 has none) | Shown in narrow browser windows | The web has no pull-to-refresh |
-| Composition card (W01) | Hidden | Needs #747 |
+| Composition (W01) | The card uses the shared spacing and chart colours. Shares have one decimal, Pillar 3a stays distinct from other pensions, and the line is labelled “Liabilities” | #747, #440 and DM-12. The amount is the server’s total debt. Credits contribute to assets |
 | Pillar 3a card (W01) | Hidden | #748 |
 | "Saved · 36.9%", income minus spending | "Saved" with the API's `saving` amount, no percentage | The app computes no figures. The total (income minus spending, PO 2026-12-03) and the rate come with #761 |
 | "See all", "View all", "Details" | Hidden | Their screens do not exist yet |
