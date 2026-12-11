@@ -79,14 +79,37 @@ October cash flow                              Details
 
 - Sidebar on the left. The header holds the greeting above the title, then the scope menu,
   **Refresh overview** (icon button; Figma EN [241:5367](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=241-5367), DE `241:5375`, dark `241:5383` and `241:5391`) and **Import** (→ S7).
-- First row: the net-worth card, with Assets & liabilities beside it (360 px). The net-worth card also holds
-  the data-status banner, the as-of chip, the eye and the period switch. Its chart has value and date labels.
+- First row: the net-worth card, with Assets & liabilities and Composition in the right column (360 px).
+  The net-worth card also holds the data-status banner, the as-of chip, the eye and the period switch.
+  Its chart has value and date labels.
 - Second row: the section tiles, four in a row.
 - Third row: the Portfolios table (Portfolio, Type, Accounts, Value, return), with the cash-flow
   card beside it (360 px).
 - From 1024 to 1279 px the same cards stand in one column, because two columns would squeeze the
   table. Below 1024 px the layout falls back to the phone order, and the portfolios are a list.
   Larger text moves both limits up.
+
+## Composition (W01, desktop web)
+
+Figma card nodes are EN light `29:309`, DE light `66:6804`, EN dark `206:8936`
+and DE dark `206:11242`. The card sits below Assets & liabilities. At single-column
+desktop widths it follows that card in the page order.
+
+| Element | Data and presentation |
+|---|---|
+| Decorative donut and accessible legend | `/net-worth → composition.assets[]` supplies `section`, `grossValue` in the selected currency, and `share` in percentage points. The legend displays the asset class and share to one decimal (#440). |
+| Liabilities | `composition.liabilities` uses the same value and sign as `totalLiabilities` (DM-12). |
+| Incomplete status | `composition.complete=false` shows “Not all values are included”. |
+| No positive asset classes | Show the empty status without a donut. |
+| Hide amounts | Mask the liability amount. The allocation shares remain visible (#747). |
+| Older server | When it omits `composition`, omit the card. |
+
+The server rolls up known asset values within each class. Classes with zero or
+negative gross values stay out of the allocation, and the remaining positive
+classes are the denominator. The headline still includes the original signed
+asset values. Shares sum to exactly 100.00% when there are positive classes.
+The server assigns the leftover hundredths in largest-remainder order, with ties
+following the legend order (gross value descending, then Portfolio View order).
 
 ## Fields
 
@@ -257,7 +280,7 @@ saved; "Clear name" sends `{ "name": null }`.
 | Scope "All accounts · CHF" with an account filter | Currency only | `/net-worth` has no account scope |
 | Bell, Search and Add (W01) | Hidden | No stories yet (PO 2026-12-02) |
 | Refresh button on the phone (M03 has none) | Shown in narrow browser windows | The web has no pull-to-refresh |
-| Composition card (W01) | Hidden | Needs #747 |
+| Composition (W01) | The card uses the shared spacing and chart colours. Shares have one decimal, Pillar 3a stays distinct from other pensions, and the line is labelled “Liabilities” | #747, #440 and DM-12. The amount includes all liability accounts and uses the sign sent by the server |
 | Pillar 3a card (W01) | Hidden | #748 |
 | "Saved · 36.9%", income minus spending | "Saved" with the API's `saving` amount, no percentage | The app computes no figures. The total (income minus spending, PO 2026-12-03) and the rate come with #761 |
 | "See all", "View all", "Details" | Hidden | Their screens do not exist yet |

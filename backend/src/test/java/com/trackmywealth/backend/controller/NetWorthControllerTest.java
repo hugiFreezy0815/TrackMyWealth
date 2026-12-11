@@ -3,6 +3,7 @@ package com.trackmywealth.backend.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trackmywealth.backend.dto.AccountSummaryResponse;
+import com.trackmywealth.backend.dto.AssetCompositionResponse.AssetShare;
 import com.trackmywealth.backend.dto.CreateAccountRequest;
 import com.trackmywealth.backend.dto.CreateCustomAssetValuationRequest;
 import com.trackmywealth.backend.dto.CreatePortfolioRequest;
@@ -181,6 +182,11 @@ class NetWorthControllerTest {
     assertThat(depotSection.complete()).isFalse();
     assertThat(depotSection.valueStatus()).isEqualTo(ValueStatus.UNKNOWN);
     assertThat(response.complete()).isFalse();
+    assertThat(response.composition().complete()).isFalse();
+    assertThat(response.composition().assets())
+        .extracting(AssetShare::grossValue)
+        .usingElementComparator(BigDecimal::compareTo)
+        .containsExactly(new BigDecimal("50000"), new BigDecimal("10000"));
     assertSectionsAddUpToNetWorth(response);
   }
 
@@ -240,7 +246,43 @@ class NetWorthControllerTest {
     assertThat(propertySection.subtotal()).isEqualByComparingTo("-100000");
     assertThat(propertySection.accountCount()).isEqualTo(2);
     assertThat(propertySection.complete()).isTrue();
+    assertThat(response.composition().assets())
+        .singleElement()
+        .satisfies(asset -> {
+          assertThat(asset.section()).isEqualTo(PortfolioSection.PROPERTY_AND_MORTGAGE);
+          assertThat(asset.grossValue()).isEqualByComparingTo("500000");
+          assertThat(asset.share()).isEqualByComparingTo("100.00");
+        });
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("600000");
     assertSectionsAddUpToNetWorth(response);
+  }
+
+  @Test
+  void compositionRoundsSharesToExactlyOneHundredPercentAndExcludesOverdrawnSections()
+      throws Exception {
+    String token = bootstrapStandardUser();
+    PortfolioResponse portfolio = createPortfolio(token, "PostFinance", "CHF");
+    UUID depot = createAccount(token, depot("Depot", portfolio.id())).id();
+    UUID pillar = createAccount(token, pillar3a("Pillar 3a", portfolio.id())).id();
+    UUID cash = createAccount(token, cash("Cash", portfolio.id())).id();
+    UUID gold = createAccount(token, customAsset("Gold", "PRECIOUS_METAL")).id();
+    seedOpeningBalance(depot, "10000");
+    seedOpeningBalance(pillar, "10000");
+    seedOpeningBalance(cash, "-1000");
+    recordValuation(token, gold, today(), "10000");
+
+    NetWorthResponse response = netWorth(token, null);
+
+    assertThat(response.totalAssets()).isEqualByComparingTo("29000");
+    assertThat(response.composition().complete()).isTrue();
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("0");
+    assertThat(response.composition().assets())
+        .extracting(AssetShare::section)
+        .containsExactly(
+            PortfolioSection.PILLAR_3A, PortfolioSection.DEPOT, PortfolioSection.OTHER);
+    assertThat(response.composition().assets())
+        .extracting(AssetShare::share)
+        .containsExactly(new BigDecimal("33.34"), new BigDecimal("33.33"), new BigDecimal("33.33"));
   }
 
   // FR-CC-003: a card's outstanding balance is subtracted, in its own section as in netWorth.
@@ -266,6 +308,10 @@ class NetWorthControllerTest {
         .containsExactly(PortfolioSection.CASH_AND_SAVINGS, PortfolioSection.CARDS);
     assertThat(response.sections().get(1).subtotal()).isEqualByComparingTo("-1500");
     assertThat(response.netWorth()).isEqualByComparingTo("8500");
+    assertThat(response.composition().assets())
+        .extracting(AssetShare::section)
+        .containsExactly(PortfolioSection.CASH_AND_SAVINGS);
+    assertThat(response.composition().liabilities()).isEqualByComparingTo("1500");
     assertSectionsAddUpToNetWorth(response);
   }
 
@@ -298,6 +344,7 @@ class NetWorthControllerTest {
     NetWorthResponse response = netWorth(token, null);
 
     assertThat(response.sections()).isEmpty();
+    assertThat(response.composition().assets()).isEmpty();
     assertThat(response.netWorth()).isEqualByComparingTo("0");
     assertThat(response.complete()).isTrue();
   }

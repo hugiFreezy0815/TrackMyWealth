@@ -123,6 +123,7 @@ const netWorth: NetWorth = {
   totalLiabilities: '0',
   complete: true,
   approximate: false,
+  composition: { assets: [], liabilities: '0', complete: true },
   warnings: [],
   accounts: [],
   sections: [

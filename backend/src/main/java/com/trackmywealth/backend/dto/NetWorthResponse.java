@@ -26,6 +26,7 @@ import java.util.List;
  *     account they come from (PR-011, FR-CON-007)
  * @param sections only occupied {@link PortfolioSection} values in Portfolio View order,
  *     aggregating the same valuations as {@code netWorth} (US-11-05)
+ * @param composition gross asset mix with liabilities reported separately (US-11-14)
  * @param accounts every active account of the caller's workspace, present even when its value is
  *     unknown so a caller can see which accounts are excluded from the totals
  */
@@ -39,6 +40,7 @@ public record NetWorthResponse(
     boolean approximate,
     List<String> warnings,
     List<NetWorthSectionResponse> sections,
+    AssetCompositionResponse composition,
     List<AccountValuation> accounts) {
 
   public NetWorthResponse {

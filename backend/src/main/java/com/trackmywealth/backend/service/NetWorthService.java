@@ -124,6 +124,7 @@ public class NetWorthService {
       }
     }
 
+    Map<PortfolioSection, List<AccountValuation>> bySection = groupBySection(visible, valuations);
     return new NetWorthResponse(
         currency,
         asOf,
@@ -133,7 +134,8 @@ public class NetWorthService {
         complete,
         approximate,
         List.copyOf(warnings),
-        sectionsOf(visible, valuations),
+        sectionsOf(bySection),
+        AssetComposition.of(bySection, totalLiabilities, complete),
         valuations);
   }
 
@@ -141,7 +143,7 @@ public class NetWorthService {
   // allowed to read account_type) and its signed subtotal (PortfolioTotals), over the valuations
   // getNetWorth already has - no account is valued again or queried per section. The EnumMap
   // keeps PortfolioSection's order; a section without accounts is never added.
-  private List<NetWorthSectionResponse> sectionsOf(
+  private Map<PortfolioSection, List<AccountValuation>> groupBySection(
       List<Account> visible, List<AccountValuation> valuations) {
     Map<UUID, PortfolioPlacement> placements = accountService.portfolioPlacementsOf(visible);
     Map<UUID, AccountValuation> valuationsById =
@@ -156,21 +158,25 @@ public class NetWorthService {
           .computeIfAbsent(section, ignored -> new ArrayList<>())
           .add(Objects.requireNonNull(valuationsById.get(id), "account valuation"));
     }
+    return bySection;
+  }
+
+  private static List<NetWorthSectionResponse> sectionsOf(
+      Map<PortfolioSection, List<AccountValuation>> bySection) {
     List<NetWorthSectionResponse> sections = new ArrayList<>(bySection.size());
-    bySection.forEach(
-        (section, sectionValuations) -> {
-          // The one-currency variant: every valuation is already in the net worth's currency,
-          // which is all that overload needs (its Javadoc's "workspace currency" is the common
-          // case, not a requirement), so total() is the subtotal in that currency.
-          PortfolioTotals totals = PortfolioTotals.of(sectionValuations);
-          sections.add(
-              new NetWorthSectionResponse(
-                  section,
-                  totals.total(),
-                  totals.complete(),
-                  totals.valueStatus(),
-                  sectionValuations.size()));
-        });
+    bySection.forEach((section, sectionValuations) -> {
+      // The one-currency variant: every valuation is already in the net worth's currency,
+      // which is all that overload needs (its Javadoc's "workspace currency" is the common
+      // case, not a requirement), so total() is the subtotal in that currency.
+      PortfolioTotals totals = PortfolioTotals.of(sectionValuations);
+      sections.add(
+          new NetWorthSectionResponse(
+              section,
+              totals.total(),
+              totals.complete(),
+              totals.valueStatus(),
+              sectionValuations.size()));
+    });
     return sections;
   }
 }
