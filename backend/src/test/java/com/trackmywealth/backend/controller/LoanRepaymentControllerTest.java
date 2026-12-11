@@ -16,9 +16,11 @@ import com.trackmywealth.backend.dto.LoanRepaymentYearlyTotalsResponse;
 import com.trackmywealth.backend.dto.LoginRequest;
 import com.trackmywealth.backend.dto.LoginResponse;
 import com.trackmywealth.backend.dto.NetWorthResponse;
+import com.trackmywealth.backend.dto.OpeningBalanceRequest;
 import com.trackmywealth.backend.dto.PageResponse;
 import com.trackmywealth.backend.dto.SetSettlementSourceRequest;
 import com.trackmywealth.backend.dto.SettlementMatchResponse;
+import com.trackmywealth.backend.dto.TransactionCorrectionResponse;
 import com.trackmywealth.backend.dto.TransactionRemovalResponse;
 import com.trackmywealth.backend.dto.TransactionResponse;
 import com.trackmywealth.backend.dto.ValueBasisValues;
@@ -41,6 +43,8 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -104,6 +108,7 @@ class LoanRepaymentControllerTest {
               "DELETE FROM account_credit_card",
               "DELETE FROM account_mortgage",
               "DELETE FROM account_loan",
+              "DELETE FROM account_snapshot",
               "DELETE FROM account",
               "DELETE FROM admin_audit_log",
               "DELETE FROM user_session",
@@ -500,27 +505,47 @@ class LoanRepaymentControllerTest {
         .containsExactly(payment.id());
   }
 
-  @Test
-  void loanPaymentTextChangesWithFinancialEchoesEditTheSameRows() {
+  @ParameterizedTest(name = "echo optional financial fields: {0}")
+  @ValueSource(booleans = {true, false})
+  void loanPaymentTextChangesEditTheSameRows(boolean echoFinancialFields) throws Exception {
     String token = bootstrapStandardUser();
     AccountSummaryResponse current = createAccount(token, "CASH", "CHF");
     AccountSummaryResponse mortgage = createMortgage(token, "500000.00", "2.0");
-    LoanRepaymentResponse payment =
-        repay(token, mortgage.id(), payment(current.id(), "2000.00", "800.00", null));
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + current.id() + "/opening-balance")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            new OpeningBalanceRequest(
+                today().minusDays(1), new BigDecimal("10000.00"), "CHF", null))
+        .exchange()
+        .expectStatus()
+        .isCreated();
+    repay(token, mortgage.id(), payment(current.id(), "2000.00", "800.00", null));
+    LoanRepaymentResponse payment = repayments(token, mortgage.id()).get(0);
+    BigDecimal payingBalance = balance(token, current.id()).value();
+    BigDecimal loanBalance = balance(token, mortgage.id()).value();
+    Map<String, Object> textChanges =
+        Map.of(
+            "merchantDescription", "Mortgage payment Q1",
+            "counterpartyName", "Mortgage servicer",
+            "notes", "First quarter");
 
     for (TransactionResponse leg : payment.transactions()) {
-      correct(
-              token,
-              leg,
-              Map.of(
-                  "merchantDescription", "Mortgage payment Q1",
-                  "counterpartyName", "Mortgage servicer",
-                  "notes", "First quarter"))
+      assertThat(leg.counterpartyAccountId())
+          .isEqualTo(leg.accountId().equals(current.id()) ? mortgage.id() : current.id());
+      Map<String, Object> body =
+          echoFinancialFields ? financialEcho(leg) : requiredCorrectionFields(leg);
+      body.putAll(textChanges);
+      submitCorrection(token, leg, body)
           .expectStatus()
           .isOk()
-          .expectBody()
-          .jsonPath("$.transaction.id")
-          .isEqualTo(leg.id().toString());
+          .expectBody(TransactionCorrectionResponse.class)
+          .value(
+              result -> {
+                assertThat(result.transaction().id()).isEqualTo(leg.id());
+                assertThat(result.removal()).isNull();
+              });
     }
 
     List<TransactionResponse> stored = repayments(token, mortgage.id()).get(0).transactions();
@@ -533,25 +558,32 @@ class LoanRepaymentControllerTest {
       assertThat(leg.merchantDescription()).isEqualTo("Mortgage payment Q1");
       assertThat(leg.counterpartyName()).isEqualTo("Mortgage servicer");
       assertThat(leg.notes()).isEqualTo("First quarter");
-      assertThat(leg.amount()).isEqualByComparingTo(original.amount());
-      assertThat(leg.relatedTransactionId()).isEqualTo(original.relatedTransactionId());
-      assertThat(leg.counterpartyAccountId()).isEqualTo(original.counterpartyAccountId());
-      assertThat(leg.correctsTransactionId()).isNull();
+      // Description edits can also trigger automatic categorization.
+      assertThat(leg)
+          .usingRecursiveComparison()
+          .ignoringFields(
+              "merchantDescription",
+              "counterpartyName",
+              "notes",
+              "version",
+              "categoryId",
+              "categoryAssignedBy")
+          .isEqualTo(original);
     }
-    assertThat(list(token, current.id())).hasSize(2);
-    assertThat(list(token, mortgage.id())).hasSize(1);
-    assertThat(balance(token, mortgage.id()).value()).isEqualByComparingTo("498800.00");
-
-    TransactionResponse interest = row(payment, current.id(), EXPENSE);
-    client(token)
-        .put()
-        .uri(rowUri(current.id(), interest.id()))
-        .headers(CurrentVersion.ifMatch(dataSource, "transaction", interest.id()))
-        .contentType(MediaType.APPLICATION_JSON)
-        .body(correction(interest, "-800.00", "Legacy client edit"))
-        .exchange()
-        .expectStatus()
-        .isOk();
+    assertThat(balance(token, current.id()).value()).isEqualByComparingTo(payingBalance);
+    assertThat(balance(token, mortgage.id()).value()).isEqualByComparingTo(loanBalance);
+    // Count stored rows as well, including entries hidden by the default ledger view.
+    try (Connection connection = dataSource.getConnection();
+        PreparedStatement statement =
+            connection.prepareStatement(
+                "SELECT count(*) FROM transaction WHERE account_id IN (?, ?)")) {
+      statement.setObject(1, current.id());
+      statement.setObject(2, mortgage.id());
+      try (ResultSet result = statement.executeQuery()) {
+        assertThat(result.next()).isTrue();
+        assertThat(result.getInt(1)).isEqualTo(3);
+      }
+    }
   }
 
   // --- idempotency, listing
@@ -1092,11 +1124,23 @@ class LoanRepaymentControllerTest {
 
   private RestTestClient.ResponseSpec correct(
       String token, TransactionResponse original, Map<String, Object> changes) {
+    Map<String, Object> body = financialEcho(original);
+    body.putAll(changes);
+    return submitCorrection(token, original, body);
+  }
+
+  private static Map<String, Object> requiredCorrectionFields(TransactionResponse original) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("transactionType", original.transactionType());
     body.put("bookingDate", original.bookingDate());
     body.put("amount", original.amount());
     body.put("currency", original.currency());
+    body.put("clearExecutedAt", false);
+    return body;
+  }
+
+  private static Map<String, Object> financialEcho(TransactionResponse original) {
+    Map<String, Object> body = requiredCorrectionFields(original);
     body.put("mcc", original.mcc());
     body.put("fxRateToAccountCurrency", original.fxRateToAccountCurrency());
     body.put("feeAmount", original.feeAmount());
@@ -1106,11 +1150,14 @@ class LoanRepaymentControllerTest {
     body.put("tradeDate", original.tradeDate());
     body.put("settlementDate", original.settlementDate());
     body.put("executedAt", original.executedAt());
-    body.put("clearExecutedAt", false);
     body.put("grossAmount", original.grossAmount());
     body.put("taxWithheldAmount", original.taxWithheldAmount());
     body.put("counterpartyAccountId", original.counterpartyAccountId());
-    body.putAll(changes);
+    return body;
+  }
+
+  private RestTestClient.ResponseSpec submitCorrection(
+      String token, TransactionResponse original, Map<String, Object> body) {
     return client(token)
         .put()
         .uri(rowUri(original.accountId(), original.id()))
