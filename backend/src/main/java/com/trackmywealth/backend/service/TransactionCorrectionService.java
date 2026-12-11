@@ -181,19 +181,8 @@ public class TransactionCorrectionService {
       UUID targetAccountId,
       CreateTransactionRequest replacementRequest,
       CorrectTransactionRequest desired) {
-    // A loan payment's rows are never trades, so an execution time is invalid here as on any other
-    // non-trade (#743 review), not dropped by the text-only edit below.
-    if (replacementRequest.executedAt() != null) {
-      throw new ResponseStatusException(
-          HttpStatus.UNPROCESSABLE_CONTENT, "executedAt is only valid for a BUY or SELL.");
-    }
-    boolean sameFinancialState =
-        original.getAccount().getId().equals(targetAccountId)
-            && original.getTransactionType().equals(replacementRequest.transactionType())
-            && original.getBookingDate().equals(replacementRequest.bookingDate())
-            && original.getAmount().compareTo(replacementRequest.amount()) == 0
-            && original.getCurrency().equals(replacementRequest.currency());
-    if (!sameFinancialState) {
+    if (!transactionService.loanPaymentFinancialStateMatches(
+        original, targetAccountId, replacementRequest)) {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT,
           "This transaction is part of a loan payment, split into interest and principal as one"

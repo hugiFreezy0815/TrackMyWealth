@@ -32,10 +32,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -401,61 +402,156 @@ class LoanRepaymentControllerTest {
   }
 
   @Test
-  void aLoanPaymentRowTakesTextEditsButNoFinancialCorrection() {
+  void investmentFieldsOnLoanPaymentsGetTheOrdinaryExpenseValidation() {
     String token = bootstrapStandardUser();
     AccountSummaryResponse current = createAccount(token, "CASH", "CHF");
     AccountSummaryResponse mortgage = createMortgage(token, "500000.00", "2.0");
     LoanRepaymentResponse payment =
-        repay(token, mortgage.id(), payment(current.id(), "800.00", "800.00", null));
-    TransactionResponse interest = payment.transactions().get(0);
+        repay(token, mortgage.id(), payment(current.id(), "2000.00", "800.00", null));
+    TransactionResponse interest = row(payment, current.id(), EXPENSE);
+    TransactionResponse expense = record(token, current.id(), EXPENSE, "-800.00", today());
+    List<TransactionResponse> payingBefore = list(token, current.id());
+    List<TransactionResponse> loanBefore = list(token, mortgage.id());
+    Map<String, Object> investmentFields =
+        Map.of(
+            "securityId",
+            UUID.randomUUID(),
+            "quantity",
+            new BigDecimal("2"),
+            "unitPrice",
+            new BigDecimal("4"),
+            "tradeDate",
+            today(),
+            "settlementDate",
+            today(),
+            "executedAt",
+            "2026-03-02T09:15:42Z",
+            "grossAmount",
+            new BigDecimal("8"),
+            "taxWithheldAmount",
+            new BigDecimal("1"));
+    String investmentError =
+        "securityId, quantity, unitPrice, tradeDate, settlementDate, executedAt, grossAmount"
+            + " and taxWithheldAmount are only valid for BUY, DIVIDEND, SELL.";
 
-    client(token)
-        .put()
-        .uri(rowUri(current.id(), interest.id()))
-        .headers(CurrentVersion.ifMatch(dataSource, "transaction", interest.id()))
-        .contentType(MediaType.APPLICATION_JSON)
-        .body(correction(interest, "-700.00", "Mortgage interest Q1"))
-        .exchange()
-        .expectStatus()
-        .isEqualTo(HttpStatus.CONFLICT);
-
-    // #743 review: an execution time is a 422 here as on any non-trade, not silently dropped.
-    client(token)
-        .put()
-        .uri(rowUri(current.id(), interest.id()))
-        .headers(CurrentVersion.ifMatch(dataSource, "transaction", interest.id()))
-        .contentType(MediaType.APPLICATION_JSON)
-        .body(
-            correction(
-                interest,
-                "-800.00",
-                "Mortgage interest Q1",
-                OffsetDateTime.parse("2026-03-02T09:15:42Z")))
-        .exchange()
+    correct(token, expense, Map.of("securityId", investmentFields.get("securityId")))
         .expectStatus()
         .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
         .expectBody()
         .jsonPath("$.detail")
-        .isEqualTo("executedAt is only valid for a BUY or SELL.");
+        .isEqualTo(investmentError);
 
+    for (var field : investmentFields.entrySet()) {
+      correct(
+              token,
+              interest,
+              Map.of(field.getKey(), field.getValue(), "merchantDescription", "Rejected edit"))
+          .expectStatus()
+          .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+          .expectBody()
+          .jsonPath("$.detail")
+          .isEqualTo(investmentError);
+    }
+
+    assertThat(list(token, current.id())).containsExactlyInAnyOrderElementsOf(payingBefore);
+    assertThat(list(token, mortgage.id())).containsExactlyInAnyOrderElementsOf(loanBefore);
+  }
+
+  @Test
+  void loanPaymentFinancialChangesConflictAndLeaveTheWholePaymentIntact() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse current = createAccount(token, "CASH", "CHF");
+    AccountSummaryResponse mortgage = createMortgage(token, "500000.00", "2.0");
+    LoanRepaymentResponse payment =
+        repay(token, mortgage.id(), payment(current.id(), "2000.00", "800.00", null));
+    List<TransactionResponse> payingBefore = list(token, current.id());
+    List<TransactionResponse> loanBefore = list(token, mortgage.id());
+    Map<String, Object> changedFields =
+        Map.of(
+            "amount", new BigDecimal("1"),
+            "feeAmount", new BigDecimal("4"),
+            "fxRateToAccountCurrency", new BigDecimal("1.2"),
+            "billedAmount", new BigDecimal("-801"),
+            "counterpartyAccountId", UUID.randomUUID(),
+            "counterpartyAmount", new BigDecimal("801"),
+            "mcc", "5411");
+
+    for (TransactionResponse leg : payment.transactions()) {
+      for (var field : changedFields.entrySet()) {
+        correct(
+                token,
+                leg,
+                Map.of(field.getKey(), field.getValue(), "merchantDescription", "Rejected edit"))
+            .expectStatus()
+            .isEqualTo(HttpStatus.CONFLICT)
+            .expectBody()
+            .jsonPath("$.detail")
+            .value(
+                detail ->
+                    assertThat(detail.toString())
+                        .contains("remove the payment and record it again"));
+      }
+    }
+
+    assertThat(list(token, current.id())).containsExactlyInAnyOrderElementsOf(payingBefore);
+    assertThat(list(token, mortgage.id())).containsExactlyInAnyOrderElementsOf(loanBefore);
+    assertThat(repayments(token, mortgage.id()))
+        .extracting(LoanRepaymentResponse::id)
+        .containsExactly(payment.id());
+  }
+
+  @Test
+  void loanPaymentTextChangesWithFinancialEchoesEditTheSameRows() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse current = createAccount(token, "CASH", "CHF");
+    AccountSummaryResponse mortgage = createMortgage(token, "500000.00", "2.0");
+    LoanRepaymentResponse payment =
+        repay(token, mortgage.id(), payment(current.id(), "2000.00", "800.00", null));
+
+    for (TransactionResponse leg : payment.transactions()) {
+      correct(
+              token,
+              leg,
+              Map.of(
+                  "merchantDescription", "Mortgage payment Q1",
+                  "counterpartyName", "Mortgage servicer",
+                  "notes", "First quarter"))
+          .expectStatus()
+          .isOk()
+          .expectBody()
+          .jsonPath("$.transaction.id")
+          .isEqualTo(leg.id().toString());
+    }
+
+    List<TransactionResponse> stored = repayments(token, mortgage.id()).get(0).transactions();
+    assertThat(stored)
+        .extracting(TransactionResponse::id)
+        .containsExactlyInAnyOrderElementsOf(
+            payment.transactions().stream().map(TransactionResponse::id).toList());
+    for (TransactionResponse leg : stored) {
+      TransactionResponse original = row(payment, leg.accountId(), leg.transactionType());
+      assertThat(leg.merchantDescription()).isEqualTo("Mortgage payment Q1");
+      assertThat(leg.counterpartyName()).isEqualTo("Mortgage servicer");
+      assertThat(leg.notes()).isEqualTo("First quarter");
+      assertThat(leg.amount()).isEqualByComparingTo(original.amount());
+      assertThat(leg.relatedTransactionId()).isEqualTo(original.relatedTransactionId());
+      assertThat(leg.counterpartyAccountId()).isEqualTo(original.counterpartyAccountId());
+      assertThat(leg.correctsTransactionId()).isNull();
+    }
+    assertThat(list(token, current.id())).hasSize(2);
+    assertThat(list(token, mortgage.id())).hasSize(1);
+    assertThat(balance(token, mortgage.id()).value()).isEqualByComparingTo("498800.00");
+
+    TransactionResponse interest = row(payment, current.id(), EXPENSE);
     client(token)
         .put()
         .uri(rowUri(current.id(), interest.id()))
         .headers(CurrentVersion.ifMatch(dataSource, "transaction", interest.id()))
         .contentType(MediaType.APPLICATION_JSON)
-        .body(correction(interest, "-800.00", "Mortgage interest Q1"))
+        .body(correction(interest, "-800.00", "Legacy client edit"))
         .exchange()
         .expectStatus()
         .isOk();
-
-    assertThat(list(token, current.id()))
-        .singleElement()
-        .satisfies(
-            row -> {
-              assertThat(row.merchantDescription()).isEqualTo("Mortgage interest Q1");
-              assertThat(row.amount()).isEqualByComparingTo("-800.00");
-              assertThat(row.counterpartyAccountId()).isEqualTo(mortgage.id());
-            });
   }
 
   // --- idempotency, listing
@@ -967,11 +1063,6 @@ class LoanRepaymentControllerTest {
 
   private static CorrectTransactionRequest correction(
       TransactionResponse original, String amount, String merchant) {
-    return correction(original, amount, merchant, null);
-  }
-
-  private static CorrectTransactionRequest correction(
-      TransactionResponse original, String amount, String merchant, OffsetDateTime executedAt) {
     return new CorrectTransactionRequest(
         null,
         original.transactionType(),
@@ -995,8 +1086,38 @@ class LoanRepaymentControllerTest {
         null,
         "typo",
         null,
-        executedAt,
+        null,
         false);
+  }
+
+  private RestTestClient.ResponseSpec correct(
+      String token, TransactionResponse original, Map<String, Object> changes) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("transactionType", original.transactionType());
+    body.put("bookingDate", original.bookingDate());
+    body.put("amount", original.amount());
+    body.put("currency", original.currency());
+    body.put("mcc", original.mcc());
+    body.put("fxRateToAccountCurrency", original.fxRateToAccountCurrency());
+    body.put("feeAmount", original.feeAmount());
+    body.put("securityId", original.securityId());
+    body.put("quantity", original.quantity());
+    body.put("unitPrice", original.unitPrice());
+    body.put("tradeDate", original.tradeDate());
+    body.put("settlementDate", original.settlementDate());
+    body.put("executedAt", original.executedAt());
+    body.put("clearExecutedAt", false);
+    body.put("grossAmount", original.grossAmount());
+    body.put("taxWithheldAmount", original.taxWithheldAmount());
+    body.put("counterpartyAccountId", original.counterpartyAccountId());
+    body.putAll(changes);
+    return client(token)
+        .put()
+        .uri(rowUri(original.accountId(), original.id()))
+        .headers(CurrentVersion.ifMatch(dataSource, "transaction", original.id()))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .exchange();
   }
 
   private static TransactionResponse row(
