@@ -136,9 +136,9 @@ it('starts from 0 when enabled again after the keyboard closed meanwhile (#808)'
   restore();
 });
 
-describe('the navigation bar under the Android keyboard (#812)', () => {
-  // React Native reports the Android keyboard without the navigation bar under it, so its top
-  // comes out the bar's height too low; the safe area's bottom inset is that bar.
+describe('the navigation bar under the keyboard (#812)', () => {
+  // Measured on Android with gesture (24 dp) and 3-button (48 dp) navigation: the reported top is
+  // the one drawn, so the bar, the safe area's bottom inset, must not change the padding.
   const insets = (bottom: number) =>
     function Insets({ children }: { children: ReactNode }) {
       return (
@@ -149,12 +149,10 @@ describe('the navigation bar under the Android keyboard (#812)', () => {
     };
 
   it.each([
-    // The view ends at 800. Reported top 520: the keyboard really starts 48 above it.
-    ['android', 48, 520, 328],
-    // Reported below the view's bottom, yet the keyboard covers its last 18 dp.
-    ['android', 48, 830, 18],
-    ['android', 0, 520, 280],
-    // iOS reports the keyboard's real top: the inset is the home indicator and is not taken off.
+    // The view ends at 800.
+    ['android', 24, 520, 280],
+    ['android', 48, 520, 280],
+    ['android', 48, 830, 0],
     ['ios', 34, 500, 300],
   ] as const)(
     'on %s with a %d bar and the top reported at %d pads %d',

@@ -1,6 +1,5 @@
-import { useContext, useEffect, useState, type ComponentRef, type RefObject } from 'react';
+import { useEffect, useState, type ComponentRef, type RefObject } from 'react';
 import { Dimensions, Keyboard, Platform, View, type KeyboardMetrics } from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 type ViewRef = RefObject<ComponentRef<typeof View> | null>;
 
@@ -13,10 +12,8 @@ type ViewRef = RefObject<ComponentRef<typeof View> | null>;
  * Android draws edge-to-edge (RN 0.88, target SDK 35+), so its window is the screen and no longer
  * shrinks for the keyboard either: it measures against the window and needs no root, which may end
  * above the screen bottom (a 3-button navigation bar, #808). Android only reports the keyboard
- * after it moved, and without the navigation bar under it: its top comes out the bar's height too
- * low (24 dp with gesture navigation on the Medium Phone emulator: reported 577.9 dp, drawn from
- * 553.9 dp), so the bar, the safe area's bottom inset, is taken off again (#812). The web has no
- * such keyboard: 0 there.
+ * after it moved. Its reported top is the one drawn, with gesture and with 3-button navigation
+ * alike, so no navigation bar is added or taken off (#812). The web has no such keyboard: 0 there.
  *
  * `enabled: false` (a page under another screen, or a platform that does not need the padding)
  * stops listening and reports 0. Enabled again while the keyboard is still open, it measures at
@@ -29,12 +26,11 @@ export function useKeyboardOverlap(
 ): number {
   const [overlap, setOverlap] = useState(0);
   const active = enabled && (Platform.OS === 'ios' || Platform.OS === 'android');
-  const navigationBar = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   useEffect(() => {
     if (!active) return;
     const ios = Platform.OS === 'ios';
     const measure = (keyboard: Pick<KeyboardMetrics, 'screenY'>) => {
-      const keyboardTop = ios ? keyboard.screenY : keyboard.screenY - navigationBar;
+      const keyboardTop = keyboard.screenY;
       ref.current?.measureInWindow((_x, y, _width, height) => {
         const bottom = y + height;
         const container = ios ? root?.current : null;
@@ -65,6 +61,6 @@ export function useKeyboardOverlap(
       // Not listening any more: start from 0 when enabled again.
       setOverlap(0);
     };
-  }, [ref, root, active, navigationBar]);
+  }, [ref, root, active]);
   return active ? overlap : 0;
 }
