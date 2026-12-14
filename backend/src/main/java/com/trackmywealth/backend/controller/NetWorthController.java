@@ -57,7 +57,10 @@ public class NetWorthController {
   @GetMapping("/sections/{section}/history")
   public ValueHistoryResponse getSectionHistory(
       @PathVariable PortfolioSection section,
-      @Parameter(description = "The history window: 1W, 1M, YTD, 1Y, 5Y or MAX.")
+      @Parameter(
+              description =
+                  "The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value is a 400"
+                      + " VALIDATION_FAILED.")
           @RequestParam(defaultValue = "1M")
           String period,
       @Parameter(description = "Display currency. Defaults to the workspace currency.")

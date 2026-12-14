@@ -32,8 +32,11 @@ import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import com.trackmywealth.backend.validation.CurrencyCodes;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -131,7 +134,7 @@ public class ValueHistoryService {
     String currency =
         CurrencyCodes.requestedOrDefault(
             requestedCurrency, accountCurrencyService.ownCurrency(account));
-    return history(periodParam, currency, List.of(account), actor, HistoryScope.ACCOUNTS, null);
+    return history(periodParam, currency, List.of(account), actor, HistoryScope.ACCOUNT, null);
   }
 
   @Transactional(readOnly = true)
@@ -190,7 +193,9 @@ public class ValueHistoryService {
     List<UUID> allIds = accounts.stream().map(Account::getId).toList();
     Map<UUID, LocalDate> firstEvidence = historyStartRepository.firstEvidence(allIds);
     Map<UUID, List<AccountHistoryState>> historyStates =
-        accountHistoryStateRepository.historyFor(allIds);
+        scope == HistoryScope.ACCOUNT
+            ? wholeLife(accounts)
+            : accountHistoryStateRepository.historyFor(allIds);
     ZoneId zone = businessDateService.zone();
     // Scoped MAX windows follow the eligible accounts and their dated membership.
     LocalDate firstActivity =
@@ -323,7 +328,7 @@ public class ValueHistoryService {
                   return false;
                 }
                 return portfolioId == null
-                    ? includedOn(account, date, zone, historyStates, null)
+                    ? inScopeBefore(account, date, zone, firstEvidence, historyStates)
                     : portfolioId.equals(portfolioOfOnDate(account, date, zone, historyStates));
               });
       complete &= flows.complete();
@@ -342,7 +347,9 @@ public class ValueHistoryService {
         warnings.add(
             new HistoryWarning(
                 ValueHistoryWarningValues.CAPITAL_MOVEMENTS_UNAVAILABLE,
-                "Portfolio capital movement attribution unavailable."));
+                scope == HistoryScope.PORTFOLIO
+                    ? "Portfolio capital movement attribution unavailable."
+                    : "Capital movement attribution unavailable."));
       }
       change =
           change(
@@ -442,6 +449,45 @@ public class ValueHistoryService {
               .toList());
     }
     return changeDays;
+  }
+
+  /**
+   * A single account's own history covers its whole life: one active state, in its current
+   * portfolio, replaces its dated lifecycle, so archiving never drops its value to zero there.
+   */
+  private static Map<UUID, List<AccountHistoryState>> wholeLife(List<Account> accounts) {
+    Map<UUID, List<AccountHistoryState>> states = new HashMap<>();
+    for (Account account : accounts) {
+      states.put(
+          account.getId(),
+          List.of(
+              new AccountHistoryState(
+                  account.getId(),
+                  account.getPortfolio().getId(),
+                  ACTIVE_STATUS,
+                  OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
+                  true)));
+    }
+    return states;
+  }
+
+  /**
+   * An account's booking on {@code date} moves capital in or out of an account scope when the
+   * account was in it at the end of the day before. The value at an entry or exit is read at the
+   * end of that day (see {@link #membershipMovements}), so it already holds that day's bookings: a
+   * booking on the exit day counts as a flow, one on the entry or inception day does not.
+   */
+  private static boolean inScopeBefore(
+      Account account,
+      LocalDate date,
+      ZoneId zone,
+      Map<UUID, LocalDate> firstEvidence,
+      Map<UUID, List<AccountHistoryState>> historyStates) {
+    LocalDate dayBefore = date.minusDays(1);
+    LocalDate inception = inceptionDate(account, zone, firstEvidence.get(account.getId()));
+    return inception != null
+        && !dayBefore.isBefore(inception)
+        && includedOn(account, dayBefore, zone, historyStates, null);
   }
 
   // In the scope on a day by its effective state then; the current state for pre-tracking data.

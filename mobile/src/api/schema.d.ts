@@ -5827,7 +5827,7 @@ export interface operations {
   getAccountHistory: {
     parameters: {
       query?: {
-        /** @description The history window: 1W, 1M, YTD, 1Y, 5Y or MAX. */
+        /** @description The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value is a 400 VALIDATION_FAILED. */
         period?: string;
         /** @description Display currency. Defaults to the account currency. */
         currency?: string;
@@ -19810,7 +19810,7 @@ export interface operations {
   getNetWorthSectionHistory: {
     parameters: {
       query?: {
-        /** @description The history window: 1W, 1M, YTD, 1Y, 5Y or MAX. */
+        /** @description The history window: 1W, 1M, YTD, 1Y, 5Y or MAX; any other value is a 400 VALIDATION_FAILED. */
         period?: string;
         /** @description Display currency. Defaults to the workspace currency. */
         currency?: string;
