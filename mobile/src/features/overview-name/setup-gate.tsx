@@ -1,11 +1,10 @@
-import { useEffect, useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, ScrollView, View } from 'react-native';
 
 import { usePortfolios, useWorkspace } from '@/api/queries/resources';
 import { LoadingSkeleton } from '@/components/shared';
 import { Spacing } from '@/constants/theme';
-import { androidKeyboardPadding, useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
+import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useOnline } from '@/hooks/use-online';
 
 import { completeOverviewStep, hasCompletedOverviewStep, setupStepKey } from './device-step';
@@ -37,10 +36,8 @@ export function OverviewSetupGate({ userId, children }: { userId: string; childr
   const online = useOnline();
   // The step's frame, measured against the keyboard (Android, below).
   const frame = useRef<ComponentRef<typeof View>>(null);
-  const keyboardPadding = androidKeyboardPadding(
-    useKeyboardOverlap(frame),
-    useContext(SafeAreaInsetsContext)?.bottom ?? 0,
-  );
+  // iOS: the scroll view moves the focused field above the keyboard; Android measures (#756).
+  const keyboardPadding = useKeyboardOverlap(frame, null, { enabled: Platform.OS === 'android' });
   const [record, setRecord] = useState<{ key: string; complete: boolean } | null>(null);
   const workspaceId = workspace.data?.id;
   const key = workspaceId ? setupStepKey(userId, workspaceId) : null;

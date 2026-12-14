@@ -2,6 +2,10 @@
 # Needs mock-api.mjs on 127.0.0.1:8099, `adb reverse tcp:8099 tcp:8099` and a release build with
 # EXPO_PUBLIC_API_URL=http://localhost:8099.
 # Run: maestro --device <serial> test -e PREFIX=<name> auth-android.yaml
+# Checks the Return keys, so it signs in with `pressKey: Enter`. That is a hardware key event and
+# takes Android out of touch mode: the code step then gets focus without the number pad. That is a
+# test artefact, not an app bug (#811). To check the number pad, sign in by taps:
+# ../811-812-native-check/code-step-touch.yaml.
 appId: com.anonymous.trackmywealth
 ---
 - launchApp:
@@ -27,7 +31,8 @@ appId: com.anonymous.trackmywealth
 - inputText: 'secret-password'
 - waitForAnimationToEnd
 - takeScreenshot: ${PREFIX}-4-password-focused
-# Return in Password submits; mock-api.mjs logs the body (password length only) and answers with MFA
+# Return in Password submits (and leaves touch mode, see the header); mock-api.mjs logs the body
+# (password length only) and answers with MFA
 - pressKey: Enter
 - extendedWaitUntil:
     visible: 'Verify sign-in'
