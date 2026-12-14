@@ -115,7 +115,10 @@ describe('first-run overview name gate', () => {
     'adds the keyboard overlap below the step on %s, so Continue scrolls above it',
     async (os, padding) => {
       jest.replaceProperty(Platform, 'OS', os);
-      jest.mocked(useKeyboardOverlap).mockReturnValue(300);
+      // As the real hook: a 300 overlap while enabled, 0 while not (#812).
+      jest
+        .mocked(useKeyboardOverlap)
+        .mockImplementation((_frame, _root, options) => (options?.enabled === false ? 0 : 300));
       await mounted();
       await screen.findByText('Name your overview');
       // iOS moves its scroll insets itself; Android draws edge to edge and needs the padding.
