@@ -399,6 +399,9 @@ export function FileCard({
         : null;
   const extension = name.split('.').pop()?.toUpperCase().slice(0, 4) ?? '';
   const open = flow.batch !== null && isOpenBatch(flow.batch);
+  // In the queue the format choice folds away; a file with nothing to choose shows its message.
+  const formatChoice = (flow.routing?.templateCandidates.length ?? 0) > 0 || onMap !== undefined;
+  const showFormat = !queued || showFormats || !formatChoice;
 
   return (
     <View
@@ -463,16 +466,14 @@ export function FileCard({
               onPress={() => flow.openPanel('change')}
             />
           ) : null}
-          {queued && status === 'NEEDS_FORMAT' ? (
+          {queued && status === 'NEEDS_FORMAT' && formatChoice ? (
             <LinkAction
               label={t('import.mapping.choose')}
               disabled={flow.busy}
               onPress={() => setShowFormats((value) => !value)}
             />
           ) : null}
-          {status === 'ERROR' ||
-          status === 'NEEDS_ACCOUNT' ||
-          (status === 'NEEDS_FORMAT' && (!queued || showFormats)) ? (
+          {status === 'ERROR' || status === 'NEEDS_ACCOUNT' || status === 'NEEDS_FORMAT' ? (
             <LinkAction label={t('import.card.remove')} disabled={flow.busy} onPress={onRemove} />
           ) : null}
         </View>
@@ -483,9 +484,7 @@ export function FileCard({
         </Text>
       ) : null}
       {status === 'ERROR' ? <FlowError flow={flow} /> : null}
-      {status === 'NEEDS_FORMAT' && (!queued || showFormats) ? (
-        <NeedsFormat flow={flow} onMap={onMap} />
-      ) : null}
+      {status === 'NEEDS_FORMAT' && showFormat ? <NeedsFormat flow={flow} onMap={onMap} /> : null}
       {status === 'NEEDS_ACCOUNT' ? <NeedsAccount flow={flow} /> : null}
       {flow.panel === 'change' ? (
         <View style={{ gap: Spacing.two }}>

@@ -281,6 +281,8 @@ export function useStatementImport({
     // v2 keeps the file for "Change account" and "Create account" until the import ends.
     let keepFile = false;
     let created: Batch | null = null;
+    // A routing that still asks for a format has not read the file.
+    let needsFormat = false;
     // v2: a cancelled read of a new file ends it; a cancelled choice of format or account keeps it.
     const freshFile = target.kind === 'route' && !target.templateId;
     const uploaded = await write<Batch | Routing>(
@@ -289,8 +291,10 @@ export function useStatementImport({
           ? routeStatement(chosen, abort.signal, key, target.templateId)
           : uploadStatement(targetAccount, chosen, abort.signal, key, target.templateId),
       (next) => {
-        if (target.kind === 'route') applyRouting(next as Routing);
-        else {
+        if (target.kind === 'route') {
+          needsFormat = (next as Routing).outcome === 'NO_TEMPLATE';
+          applyRouting(next as Routing);
+        } else {
           created = next as Batch;
           setRouting(null);
           show(created);
@@ -337,18 +341,21 @@ export function useStatementImport({
     // The format chosen before the account was known: read the new batch with it.
     const batchToParse = created as Batch | null;
     const templateId = chosenTemplate.current;
+    let read = uploaded && !needsFormat;
     if (
+      read &&
       routed &&
       batchToParse?.status === 'UPLOADED' &&
       batchToParse.templateCandidates.some((candidate) => candidate.template.id === templateId)
     ) {
-      await write(
+      read = await write(
         () => parseStatement(batchToParse.accountId, batchToParse, templateId),
         show,
         (failure) => recoverOn(failure, batchToParse.id, batchToParse.accountId),
       );
     }
-    return uploaded;
+    // True only when the file was read, including the parse with the chosen format.
+    return read;
   }
 
   async function chooseFile() {
@@ -377,12 +384,17 @@ export function useStatementImport({
     }
   }
 
-  /** A file dropped on the web drop zone (S7 v2): as if it had been chosen. */
-  async function dropFile(dropped: StatementFile) {
-    if (!canUpload || !routed || lock.current || holdsOpenBatch) return;
+  /**
+   * A file dropped on the web drop zone (S7 v2): as if it had been chosen. False when the file was
+   * not taken; `onAccepted` runs once it is, before its upload starts (the queue hands over its copy).
+   */
+  async function dropFile(dropped: StatementFile, onAccepted?: () => void): Promise<boolean> {
+    if (!canUpload || !routed || lock.current || holdsOpenBatch) return false;
+    onAccepted?.();
     // A finished import (committed or discarded) gives way to the new file.
     startAgain();
     await upload(dropped);
+    return true;
   }
 
   /**

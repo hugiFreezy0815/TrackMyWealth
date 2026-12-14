@@ -117,7 +117,10 @@ export function StatementImportQueue({
   const firstWaiting = online ? entries.find((entry) => entry.waiting)?.id : undefined;
   const next = !confirming && writers.length === 0 && creating === null ? firstWaiting : undefined;
   const busy = discarding || picking || writers.length > 0 || next !== undefined;
-  const hasUnfinished = entries.some((entry) => !entry.done);
+  // Only an open batch or a file still waiting to be read is lost by leaving.
+  const hasUnfinished = entries.some(
+    (entry) => !entry.done && (entry.target !== null || entry.waiting),
+  );
   const hasOpenTargets = entries.some((entry) => !entry.done && entry.target !== null);
   function exit() {
     if (exitAccount) onShowAccount(exitAccount);

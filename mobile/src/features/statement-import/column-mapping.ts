@@ -24,7 +24,10 @@ export function mappableStatement(file: StatementFile): 'CSV' | 'SPREADSHEET' | 
   return null;
 }
 
-/** The parser resolves unique header names before it treats a numeric string as an index. */
+/**
+ * The parser resolves unique header names before it treats a numeric string as an index. Mirrors
+ * the backend's `ImportFileParserService.columnIndex`: names compare trimmed and ignoring case.
+ */
 export function columnSource(headers: string[], index: number): string | undefined {
   const name = headers[index]?.trim();
   const occurrences = (label: string) =>
@@ -34,7 +37,12 @@ export function columnSource(headers: string[], index: number): string | undefin
   return occurrences(position) === 0 ? position : undefined;
 }
 
-/** Mirrors the dry run's raw cell keys, including repeated or blank headers. */
+/**
+ * Mirrors the dry run's raw cell keys, including repeated or blank headers: the backend's
+ * `ImportFileParserService.rawDataKeys`, which compares trimmed names case-sensitively. The two
+ * rules differ on purpose, so a header pair like 'Total' / 'total' is saved by position but keyed
+ * by name.
+ */
 export function columnExamples(preview: TemplatePreview): string[] {
   const seen = new Set<string>();
   return preview.headerColumns.map((header, index) => {

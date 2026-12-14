@@ -122,24 +122,32 @@ export function StatementImportScreen({
     queuedWork.current = { queued, dropFile: flow.dropFile, busy };
   });
   const shouldStart = queued?.start === true;
+  // A file the flow does not take yet stays waiting with the queue's copy; it starts again once
+  // the flow can upload.
+  const canStart = flow.canUpload;
   useEffect(() => {
-    if (!shouldStart || started.current) return;
+    if (!shouldStart || !canStart || started.current) return;
     let canceled = false;
     void Promise.resolve().then(async () => {
       const current = queuedWork.current;
       if (canceled || !current.queued?.start) return;
       started.current = true;
-      current.queued.onStart();
+      const entry = current.queued;
+      let accepted = false;
       try {
-        await current.dropFile(current.queued.file);
+        await current.dropFile(entry.file, () => {
+          accepted = true;
+          entry.onStart();
+        });
       } finally {
-        current.queued.onSettled();
+        if (accepted) entry.onSettled();
+        else started.current = false;
       }
     });
     return () => {
       canceled = true;
     };
-  }, [shouldStart]);
+  }, [shouldStart, canStart]);
   const isQueued = queued !== undefined;
   const creating = flow.panel === 'create';
   useEffect(() => {
@@ -330,7 +338,13 @@ export function StatementImportScreen({
       </SectionCard>
     ) : flow.file || batch ? (
       <FileCard
-        flow={{ ...flow, busy: flow.busy || busy, reviewing: queued.showDetails && flow.reviewing }}
+        flow={{
+          ...flow,
+          busy: flow.busy || busy,
+          // A dry run or save in the mapping panel: the card's own reads and changes wait.
+          canUpload: flow.canUpload && !mappingBusy,
+          reviewing: queued.showDetails && flow.reviewing,
+        }}
         queued
         highlighted={queued.showDetails}
         onReview={() => {
@@ -384,7 +398,8 @@ export function StatementImportScreen({
           <>
             {accountLine}
             {batchSteps}
-            <FlowError flow={flow} />
+            {/* A refused file shows its error on its card, when the card is on screen beside this. */}
+            {flow.fileFailed && !queued.hideCard ? null : <FlowError flow={flow} />}
             {openBatch && !holdings ? (
               <ActionButton
                 variant="text"

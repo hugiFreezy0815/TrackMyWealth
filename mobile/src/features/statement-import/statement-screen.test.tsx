@@ -1953,4 +1953,69 @@ describe('S9 statement-file queue (#688)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Review' }));
     expect(await commitButton(41)).toBeTruthy();
   });
+
+  it('keeps the mapping open with its saved format when the routing still needs a format', async () => {
+    const fake = reviewFixture();
+    fake.routeAnswers = [
+      syntheticRouting({ outcome: 'NO_TEMPLATE' }),
+      syntheticRouting({ outcome: 'NO_TEMPLATE' }),
+    ];
+    const preview = {
+      headerColumns: ['Datum', 'Betrag'],
+      parsedRowCount: 1,
+      errorRowCount: 0,
+      skippedRowCount: 0,
+      rows: [{ rawData: { Datum: '2026-11-08', Betrag: '-12.50' } }],
+    };
+    jest.mocked(typedApi.upload).mockImplementation((async (path, options) =>
+      path === '/api/v1/import-templates/test'
+        ? preview
+        : fake.upload(path, {
+            ...options,
+            signal: options.signal ?? undefined,
+          })) as typeof typedApi.upload);
+    jest.mocked(typedApi.post).mockResolvedValueOnce({ id: 't-workspace' } as never);
+
+    await mountQueue('unknown.csv');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Choose format' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Map columns' }));
+    await screen.findByText('Example: 2026-11-08');
+    await fireEvent.press(screen.getByRole('button', { name: 'Datum: Booking date *' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Betrag: Amount (signed) *' }));
+    await fireEvent.changeText(screen.getByLabelText('Name of the format'), 'Workspace CSV');
+    await fireEvent.press(screen.getByRole('button', { name: 'Test again' }));
+    await screen.findByText('Preview: 1 row read · 0 errors · 0 skipped');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save and read file' }));
+
+    // Not read: the panel stays, and reading again reuses the saved format.
+    expect(await screen.findByRole('button', { name: 'Read file again' })).toBeTruthy();
+    expect(
+      jest.mocked(typedApi.post).mock.calls.filter(([path]) => path === '/api/v1/import-templates'),
+    ).toHaveLength(1);
+    expect(fake.callsOf('upload', '/api/v1/imports')[1].options.query).toEqual({
+      templateId: 't-workspace',
+    });
+  });
+
+  it('shows Remove and why an unknown PDF cannot be read without opening the format choice', async () => {
+    const fake = reviewFixture();
+    fake.routeAnswers = [syntheticRouting({ outcome: 'NO_TEMPLATE' })];
+    await mountQueue('scanned.pdf');
+
+    expect(await screen.findByText("We can't read this file yet.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: en['import.card.remove'] })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Choose format' })).toBeNull();
+  });
+
+  it('leaves without asking when no file holds an open import or waits to be read', async () => {
+    const fake = reviewFixture();
+    fake.routeAnswers = [syntheticRouting({ outcome: 'NO_TEMPLATE' })];
+    const { onExit } = await mountQueue('scanned.pdf');
+    await screen.findByText('Needs format');
+
+    await pressHeaderClose();
+
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(en['import.queue.discardTitle'])).toBeNull();
+  });
 });
