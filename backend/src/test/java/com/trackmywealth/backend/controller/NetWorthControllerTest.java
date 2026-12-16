@@ -1020,6 +1020,317 @@ class NetWorthControllerTest {
     assertThat(rows[0].change().percent()).isNull();
   }
 
+  @Test
+  void depotHistoryIsAccountScopedAndShowsTransfersAsCapitalMovements() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Mixed", "CHF").id();
+    UUID depot = createAccount(token, depot("Depot", portfolio)).id();
+    UUID cash = createAccount(token, cash("Cash", portfolio)).id();
+    LocalDate start = today().minusDays(13);
+    seedOpeningBalance(depot, "1000", start);
+    seedOpeningBalance(cash, "5000", start.minusYears(1));
+    seedTransfer(cash, depot, "-400");
+    seedTransfer(depot, cash, "400");
+
+    ValueHistoryResponse history =
+        scopedHistory(token, "/api/v1/accounts/" + depot + "/history?period=MAX");
+
+    assertThat(history.currency()).isEqualTo("CHF");
+    assertThat(history.from()).isEqualTo(start);
+    assertThat(history.points().get(0).value()).isEqualByComparingTo("1000");
+    assertThat(valueOn(history, today())).isEqualByComparingTo("1400");
+    assertThat(history.change().amount()).isEqualByComparingTo("400");
+    assertThat(history.change().capitalMovements()).isEqualByComparingTo("400");
+    assertThat(history.change().marketAndFx()).isEqualByComparingTo("0");
+    assertThat(history.sections()).isEmpty();
+  }
+
+  @Test
+  void transfersBetweenDepotsCancelInSectionHistoryWithoutCreatingMarketPerformance()
+      throws Exception {
+    String token = bootstrapStandardUser();
+    UUID first = createPortfolio(token, "First", "CHF").id();
+    UUID second = createPortfolio(token, "Second", "CHF").id();
+    UUID source = createAccount(token, depot("Source depot", first)).id();
+    UUID destination = createAccount(token, depot("Destination depot", second)).id();
+    LocalDate start = today().minusDays(14);
+    seedOpeningBalance(source, "1000", start);
+    seedOpeningBalance(destination, "2000", start);
+    seedTransfer(source, destination, "-400");
+    seedTransfer(destination, source, "400");
+
+    ValueHistoryResponse.Change sourceChange =
+        scopedHistory(token, "/api/v1/accounts/" + source + "/history?period=1W").change();
+    ValueHistoryResponse.Change destinationChange =
+        scopedHistory(token, "/api/v1/accounts/" + destination + "/history?period=1W").change();
+    ValueHistoryResponse.Change sectionChange =
+        scopedHistory(token, "/api/v1/net-worth/sections/DEPOT/history?period=1W").change();
+
+    assertThat(sourceChange.amount()).isEqualByComparingTo("-400");
+    assertThat(sourceChange.capitalMovements()).isEqualByComparingTo("-400");
+    assertThat(destinationChange.amount()).isEqualByComparingTo("400");
+    assertThat(destinationChange.capitalMovements()).isEqualByComparingTo("400");
+    assertThat(sectionChange.amount()).isEqualByComparingTo("0");
+    assertThat(sectionChange.capitalMovements()).isEqualByComparingTo("0");
+    assertThat(sectionChange.marketAndFx()).isEqualByComparingTo("0");
+    assertThat(sectionChange.returnPercent()).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void depotSectionHistoryMatchesScopedNetWorthAcrossPortfolios() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID first = createPortfolio(token, "First", "CHF").id();
+    UUID second = createPortfolio(token, "Second", "EUR").id();
+    LocalDate start = today().minusDays(21);
+    seedOpeningBalance(createAccount(token, depot("Depot A", first)).id(), "1000", start);
+    seedOpeningBalance(createAccount(token, depot("Depot B", second)).id(), "2000", start);
+    seedOpeningBalance(
+        createAccount(token, pillar3a("Pillar 3a", second)).id(), "4000", start.minusYears(1));
+    seedFxRateOn("CHF", "EUR", start, "0.80");
+    seedFxRateOn("CHF", "EUR", today(), "0.90");
+
+    String path = "/api/v1/net-worth/sections/DEPOT/history";
+    ValueHistoryResponse history = scopedHistory(token, path + "?period=MAX&currency=EUR");
+
+    assertThat(history.from()).isEqualTo(start);
+    assertThat(history.currency()).isEqualTo("EUR");
+    assertThat(history.points().get(0).value()).isEqualByComparingTo("2400");
+    assertThat(valueOn(history, today())).isEqualByComparingTo("2700");
+    assertThat(netWorth(token, "EUR").sections())
+        .filteredOn(section -> section.section() == PortfolioSection.DEPOT)
+        .singleElement()
+        .satisfies(section -> assertThat(section.subtotal()).isEqualByComparingTo("2700"));
+    assertThat(history.sections()).isEmpty();
+    assertThat(scopedHistory(token, path).currency()).isEqualTo("CHF");
+  }
+
+  @Test
+  void transferOnAnAccountsFirstDayIsCountedOnceInPortfolioHistory() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "New depot", "CHF").id();
+    UUID other = createPortfolio(token, "Savings", "CHF").id();
+    UUID depot = createAccount(token, depot("Depot", portfolio)).id();
+    UUID cash = createAccount(token, cash("Cash", other)).id();
+    LocalDate firstDay = today().minusDays(3);
+    seedOpeningBalance(cash, "5000", today().minusYears(1));
+    // The opening balance is the end-of-day balance, so it already holds the 400 booked that day.
+    seedOpeningBalance(depot, "1000", firstDay);
+    seedTransfer(cash, depot, "-400", firstDay);
+    seedTransfer(depot, cash, "400", firstDay);
+
+    ValueHistoryResponse.Change portfolioChange = portfolioHistory(token, portfolio, "1W").change();
+    ValueHistoryResponse.Change sectionChange =
+        scopedHistory(token, "/api/v1/net-worth/sections/DEPOT/history?period=1W").change();
+
+    // The depot enters with its opening value 1000; the 400 inside it is no second movement.
+    assertThat(sectionChange.amount()).isEqualByComparingTo("1000");
+    assertThat(sectionChange.capitalMovements()).isEqualByComparingTo("1000");
+    assertThat(sectionChange.marketAndFx()).isEqualByComparingTo("0");
+    assertThat(portfolioChange.amount()).isEqualByComparingTo("1000");
+    assertThat(portfolioChange.capitalMovements()).isEqualByComparingTo("1000");
+    assertThat(portfolioChange.marketAndFx()).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void transferOnTheReassignmentDayBelongsToThePortfolioTheAccountLeaves() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID source = createPortfolio(token, "Source", "CHF").id();
+    UUID destination = createPortfolio(token, "Destination", "CHF").id();
+    UUID other = createPortfolio(token, "Savings", "CHF").id();
+    AccountSummaryResponse account = createAccount(token, cash("Moving account", source));
+    UUID cash = createAccount(token, cash("Cash", other)).id();
+    LocalDate start = today().minusDays(9);
+    seedOpeningBalance(account.id(), "1000", start);
+    seedOpeningBalance(cash, "5000", start);
+    // 400 arrives on the day the account moves; its end-of-day value of 1400 moves with it.
+    seedTransfer(cash, account.id(), "-400");
+    seedTransfer(account.id(), cash, "400");
+    reassign(token, account, destination);
+    backdateAccountState(account.id(), 0, start);
+    backdateAccountState(account.id(), 1, today().minusDays(1));
+
+    ValueHistoryResponse.Change left = portfolioHistory(token, source, "1W").change();
+    ValueHistoryResponse.Change joined = portfolioHistory(token, destination, "1W").change();
+
+    assertThat(left.amount()).isEqualByComparingTo("-1000");
+    assertThat(left.capitalMovements()).isEqualByComparingTo("-1000");
+    assertThat(left.marketAndFx()).isEqualByComparingTo("0");
+    assertThat(joined.amount()).isEqualByComparingTo("1400");
+    assertThat(joined.capitalMovements()).isEqualByComparingTo("1400");
+    assertThat(joined.marketAndFx()).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void pendingRowOnTheReassignmentDayKeepsBothPortfolioHistoriesIncomplete() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID source = createPortfolio(token, "Source", "CHF").id();
+    UUID destination = createPortfolio(token, "Destination", "CHF").id();
+    AccountSummaryResponse account = createAccount(token, cash("Moving account", source));
+    LocalDate start = today().minusDays(9);
+    seedOpeningBalance(account.id(), "1000", start);
+    // Pending review on the day the account moves: its entry value may still change.
+    seedUnresolvedTransfer(account.id());
+    reassign(token, account, destination);
+    backdateAccountState(account.id(), 0, start);
+    backdateAccountState(account.id(), 1, today().minusDays(1));
+
+    for (UUID portfolio : List.of(source, destination)) {
+      ValueHistoryResponse history = portfolioHistory(token, portfolio, "1W");
+      assertThat(history.complete()).isFalse();
+      assertThat(history.warningCodes())
+          .contains(ValueHistoryWarningValues.ATTRIBUTION_PENDING_REVIEW);
+    }
+  }
+
+  @Test
+  void bookingsAfterTheArchiveDayAreNoCapitalMovementOfThePortfolio() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Closing", "CHF").id();
+    UUID other = createPortfolio(token, "Savings", "CHF").id();
+    AccountSummaryResponse account = createAccount(token, cash("Closed account", portfolio));
+    UUID cash = createAccount(token, cash("Cash", other)).id();
+    LocalDate start = today().minusDays(9);
+    seedOpeningBalance(account.id(), "1000", start);
+    seedOpeningBalance(cash, "5000", start);
+    // Booked on the archive day: inside the value that leaves, so it counts.
+    seedTransfer(account.id(), cash, "-400");
+    seedTransfer(cash, account.id(), "400");
+    // Booked after the archive day: the account no longer counts in the portfolio.
+    seedTransfer(account.id(), cash, "-100", today());
+    seedTransfer(cash, account.id(), "100", today());
+    archive(token, account);
+    backdateAccountState(account.id(), 0, start);
+    backdateAccountState(account.id(), 1, today().minusDays(1));
+
+    ValueHistoryResponse.Change change = portfolioHistory(token, portfolio, "1W").change();
+
+    assertThat(change.amount()).isEqualByComparingTo("-1000");
+    assertThat(change.capitalMovements()).isEqualByComparingTo("-1000");
+    assertThat(change.marketAndFx()).isEqualByComparingTo("0");
+  }
+
+  private void reassign(String token, AccountSummaryResponse account, UUID portfolio) {
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + account.id() + "/reassign-portfolio")
+        .header("If-Match", "\"" + account.version() + "\"")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new ReassignAccountPortfolioRequest(portfolio))
+        .exchange()
+        .expectStatus()
+        .isOk();
+  }
+
+  @Test
+  void archivedDepotKeepsItsValueInItsOwnHistory() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Mixed", "CHF").id();
+    AccountSummaryResponse depot = createAccount(token, depot("Archived depot", portfolio));
+    LocalDate start = today().minusDays(9);
+    seedOpeningBalance(depot.id(), "1000", start);
+    archive(token, depot);
+    backdateAccountState(depot.id(), 0, start);
+    backdateAccountState(depot.id(), 1, today().minusDays(5));
+
+    String path = "/api/v1/accounts/" + depot.id() + "/history";
+    ValueHistoryResponse week = scopedHistory(token, path + "?period=1W");
+    ValueHistoryResponse max = scopedHistory(token, path + "?period=MAX");
+
+    assertThat(week.points())
+        .allSatisfy(point -> assertThat(point.value()).isEqualByComparingTo("1000"));
+    assertThat(week.change().amount()).isEqualByComparingTo("0");
+    assertThat(week.change().capitalMovements()).isEqualByComparingTo("0");
+    assertThat(week.complete()).isTrue();
+    assertThat(max.from()).isEqualTo(start);
+    assertThat(valueOn(max, today())).isEqualByComparingTo("1000");
+  }
+
+  @Test
+  void transferOnTheArchiveDayIsACapitalMovementOfTheSection() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Mixed", "CHF").id();
+    AccountSummaryResponse depot = createAccount(token, depot("Closed depot", portfolio));
+    UUID cash = createAccount(token, cash("Cash", portfolio)).id();
+    LocalDate start = today().minusDays(9);
+    seedOpeningBalance(depot.id(), "1000", start);
+    seedOpeningBalance(cash, "5000", start);
+    seedTransfer(depot.id(), cash, "-400");
+    seedTransfer(cash, depot.id(), "400");
+    archive(token, depot);
+    backdateAccountState(depot.id(), 0, start);
+    // The transfer is booked on the archive day.
+    backdateAccountState(depot.id(), 1, today().minusDays(1));
+
+    ValueHistoryResponse.Change change =
+        scopedHistory(token, "/api/v1/net-worth/sections/DEPOT/history?period=1W").change();
+
+    assertThat(change.amount()).isEqualByComparingTo("-1000");
+    assertThat(change.capitalMovements()).isEqualByComparingTo("-1000");
+    assertThat(change.marketAndFx()).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void scopedCapitalMovementWarningDoesNotNameAPortfolio() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Mixed", "CHF").id();
+    UUID depot = createAccount(token, depot("Depot", portfolio)).id();
+    seedOpeningBalance(depot, "1000", today().minusDays(9));
+    seedUnresolvedTransfer(depot);
+
+    ValueHistoryResponse history =
+        scopedHistory(token, "/api/v1/accounts/" + depot + "/history?period=1W");
+
+    assertThat(history.warningCodes())
+        .contains(ValueHistoryWarningValues.CAPITAL_MOVEMENTS_UNAVAILABLE);
+    assertThat(history.warnings())
+        .contains("Capital movement attribution unavailable.")
+        .noneMatch(warning -> warning.startsWith("Portfolio"));
+  }
+
+  private void archive(String token, AccountSummaryResponse account) {
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + account.id() + "/archive")
+        .header("If-Match", "\"" + account.version() + "\"")
+        .exchange()
+        .expectStatus()
+        .isOk();
+  }
+
+  @Test
+  void scopedHistoryUsesTheSamePeriodsAndRejectsAnUnknownAccountOrPeriod() {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Mixed", "CHF").id();
+    UUID depot = createAccount(token, depot("Depot", portfolio)).id();
+    String accountPath = "/api/v1/accounts/" + depot + "/history";
+    String sectionPath = "/api/v1/net-worth/sections/DEPOT/history";
+
+    for (String path : List.of(accountPath, sectionPath)) {
+      for (String period : List.of("1W", "1M", "YTD", "1Y", "5Y", "MAX")) {
+        assertThat(scopedHistory(token, path + "?period=" + period).period()).isEqualTo(period);
+      }
+      client(token).get().uri(path + "?period=2Y").exchange().expectStatus().isBadRequest();
+    }
+    client(token)
+        .get()
+        .uri("/api/v1/accounts/" + UUID.randomUUID() + "/history")
+        .exchange()
+        .expectStatus()
+        .isNotFound();
+  }
+
+  private ValueHistoryResponse scopedHistory(String token, String path) {
+    return client(token)
+        .get()
+        .uri(path)
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(ValueHistoryResponse.class)
+        .returnResult()
+        .getResponseBody();
+  }
+
   private ValueHistoryResponse portfolioHistory(String token, UUID portfolioId, String period) {
     return client(token)
         .get()
@@ -1190,6 +1501,11 @@ class NetWorthControllerTest {
   }
 
   private void seedTransfer(UUID accountId, UUID counterparty, String amount) throws Exception {
+    seedTransfer(accountId, counterparty, amount, today().minusDays(1));
+  }
+
+  private void seedTransfer(UUID accountId, UUID counterparty, String amount, LocalDate date)
+      throws Exception {
     try (Connection connection = dataSource.getConnection();
         PreparedStatement statement =
             connection.prepareStatement(
@@ -1197,7 +1513,7 @@ class NetWorthControllerTest {
                     + " booking_date, amount, currency, is_internal_transfer, counterparty_account_id)"
                     + " SELECT workspace_id, id, 'TRANSFER', ?, ?, native_currency, TRUE, ?"
                     + " FROM account WHERE id = ?")) {
-      statement.setObject(1, today().minusDays(1));
+      statement.setObject(1, date);
       statement.setBigDecimal(2, new BigDecimal(amount));
       statement.setObject(3, counterparty);
       statement.setObject(4, accountId);
