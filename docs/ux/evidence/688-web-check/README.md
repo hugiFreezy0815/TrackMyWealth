@@ -30,6 +30,11 @@ at e9c17936, because the original captures were not kept. `capture-688.mjs` sign
 Compose stack seeded with `scripts/seed_demo.py`, so the sign-in, shell and account are real. It
 mocks only the import endpoints with synthetic data: the routing answers by call order
 (recognised, unknown, scanned PDF), and the row errors use the backend's own message texts.
-`compose.mjs` places each Figma frame beside its capture. The files in `fixtures/` are synthetic.
-Unlike the German mapping comparison, these captures are not cropped to the Figma frame height, so
-the commit bar and the full mapping form stay visible.
+The script stops if an answer reached the wrong file. `compose.mjs` places each Figma frame beside
+its capture. The files in `fixtures/` are synthetic.
+
+The page is captured as the app renders it, with no CSS changes. Because the web app scrolls
+inside its own container, the script enlarges the browser window until nothing scrolls. The
+captures are therefore taller than the Figma frames, and the commit bar and the full mapping form
+stay visible. The German mapping comparison is the earlier, cropped capture: the script's mapping
+steps use English labels only.

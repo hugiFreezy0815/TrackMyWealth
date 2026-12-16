@@ -1,11 +1,20 @@
 // #688: desktop (1440 px) captures of the import queue, review and column mapping.
 // Sign-in, shell and account are real (seeded compose stack); the import endpoints are mocked
-// with synthetic data. Usage: node capture-688.mjs <creds.json> <fixtures> <out> <lang> <state>
+// with synthetic data. Usage: node capture-688.mjs <creds.json> <fixtures> <out> <en|de> <review|mapping>
+// <creds.json> is the credentials file of scripts/seed_demo.py. Like the seed script, this script
+// writes the last used TOTP step back into it and keeps it private (chmod 600).
+// The mapping steps use English labels: `de mapping` is not supported.
 import { chromium } from 'playwright-core';
 import { createHmac } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const [credsFile, fixtures, out, lang, state] = process.argv.slice(2);
+if (!['en', 'de'].includes(lang) || !['review', 'mapping'].includes(state)) {
+  throw new Error('Usage: node capture-688.mjs <creds.json> <fixtures> <out> <en|de> <review|mapping>');
+}
+if (lang === 'de' && state === 'mapping') {
+  throw new Error('The mapping steps use English labels; the German mapping is not supported.');
+}
 mkdirSync(out, { recursive: true });
 const APP = 'http://localhost:8747';
 const API = 'http://localhost:8091';
@@ -29,6 +38,8 @@ async function totp() {
   }
   member.lastStep = step;
   writeFileSync(credsFile, JSON.stringify(creds, null, 2), { mode: 0o600 });
+  // `mode` applies only when the file is created: keep an existing file private as well.
+  chmodSync(credsFile, 0o600);
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(step));
   const h = createHmac('sha1', base32(member.totpSecret)).update(counter).digest();
@@ -50,7 +61,11 @@ async function realAccount(auth) {
   if (account) return account;
   const res = await fetch(`${API}/api/v1/accounts?size=100`, { headers: { authorization: auth } });
   const body = await res.json();
-  account = (body.content ?? body).find((a) => a.accountType === 'CASH' && !a.archived) ?? (body.content ?? body)[0];
+  const accounts = body.content ?? body;
+  if (!Array.isArray(accounts) || accounts.length === 0) {
+    throw new Error(`The member has no accounts (GET /accounts answered ${res.status}); seed the stack first.`);
+  }
+  account = accounts.find((a) => a.accountType === 'CASH' && !a.archived) ?? accounts[0];
   console.log('account', account.accountType, account.currency);
   return account;
 }
@@ -173,14 +188,36 @@ await chooseFiles.click();
 await (await chooser).setFiles(['2026-10_privatkonto.csv', 'export(3).csv', 'scan.pdf'].map((n) => `${fixtures}/${n}`));
 await page.getByText(de ? /keinen lesbaren Text/ : /no readable text/).first().waitFor({ timeout: 30000 });
 await page.waitForTimeout(800);
+// The routing mock answers by call order (Chromium does not expose the uploaded file to the route),
+// and the queue reads the files one at a time in the order chosen. Check that each answer reached
+// its file: the batch's card is named 2026-10_privatkonto.csv, the others keep their own names.
+if (routed !== 3) throw new Error(`Expected 3 routing calls, got ${routed}.`);
+for (const name of ['2026-10_privatkonto.csv', 'export(3).csv', 'scan.pdf']) {
+  const count = await page.getByText(name, { exact: true }).count();
+  if (count !== 1) throw new Error(`Expected one card named ${name}, found ${count}: answers reached the wrong files.`);
+}
+await page.getByText(de ? 'Erkannt' : 'Recognised', { exact: true }).first().waitFor({ timeout: 5000 });
+await page.getByText(de ? 'Format nicht erkannt' : 'Format not recognised', { exact: true }).waitFor({ timeout: 5000 });
 
 async function shot(name) {
+  // RN-web scrolls inside its own container, so a full-page screenshot stops at the window. Grow
+  // the window until nothing scrolls any more, then capture the page as rendered (no CSS changes).
   await page.waitForTimeout(1200);
-  await page.addStyleTag({
-    content: '* { overflow: visible !important; } html, body, #root { height: auto !important; }',
-  });
-  await page.waitForTimeout(600);
-  await page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
+  for (let round = 0; round < 5; round++) {
+    const needed = await page.evaluate(() => {
+      let height = window.innerHeight;
+      for (const el of document.querySelectorAll('*')) {
+        const style = getComputedStyle(el);
+        if (!/(auto|scroll)/.test(style.overflowY) || el.scrollHeight <= el.clientHeight + 1) continue;
+        height = Math.max(height, window.innerHeight + el.scrollHeight - el.clientHeight);
+      }
+      return Math.ceil(height);
+    });
+    if (needed <= page.viewportSize().height) break;
+    await page.setViewportSize({ width: 1440, height: needed });
+    await page.waitForTimeout(800);
+  }
+  await page.screenshot({ path: `${out}/${name}.png` });
   console.log('saved', name);
 }
 
