@@ -7,7 +7,7 @@ before the code.
 
 ## Patterns
 
-Boards are on the Figma page "📐 Platform patterns (#749)". The links open the English light boards.
+Boards are in the section "📐 Platform patterns (#749)" at the bottom of the Figma page "📱 Mobile (EN | DE)" (moved there on 2026-12-16; node IDs unchanged). The links open the English light boards.
 The same boards, in the same order, are in the sections DE · Light [230:274](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=230-274),
 EN · Dark [230:756](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=230-756) and DE · Dark [230:1123](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=230-1123).
 
