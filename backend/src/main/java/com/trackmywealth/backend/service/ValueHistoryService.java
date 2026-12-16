@@ -327,6 +327,13 @@ public class ValueHistoryService {
                 return account != null
                     && inScopeBefore(
                         account, date, zone, firstEvidence, historyStates, portfolioId);
+              },
+              (accountId, date) -> {
+                Account account = accountsById.get(accountId);
+                return account != null
+                    && (inScopeBefore(
+                            account, date, zone, firstEvidence, historyStates, portfolioId)
+                        || includedOn(account, date, zone, historyStates, portfolioId));
               });
       complete &= flows.complete();
       warnings.addAll(flows.warnings());

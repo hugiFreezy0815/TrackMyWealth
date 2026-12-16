@@ -1145,15 +1145,7 @@ class NetWorthControllerTest {
     // 400 arrives on the day the account moves; its end-of-day value of 1400 moves with it.
     seedTransfer(cash, account.id(), "-400");
     seedTransfer(account.id(), cash, "400");
-    client(token)
-        .post()
-        .uri("/api/v1/accounts/" + account.id() + "/reassign-portfolio")
-        .header("If-Match", "\"" + account.version() + "\"")
-        .contentType(MediaType.APPLICATION_JSON)
-        .body(new ReassignAccountPortfolioRequest(destination))
-        .exchange()
-        .expectStatus()
-        .isOk();
+    reassign(token, account, destination);
     backdateAccountState(account.id(), 0, start);
     backdateAccountState(account.id(), 1, today().minusDays(1));
 
@@ -1166,6 +1158,67 @@ class NetWorthControllerTest {
     assertThat(joined.amount()).isEqualByComparingTo("1400");
     assertThat(joined.capitalMovements()).isEqualByComparingTo("1400");
     assertThat(joined.marketAndFx()).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void pendingRowOnTheReassignmentDayKeepsBothPortfolioHistoriesIncomplete() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID source = createPortfolio(token, "Source", "CHF").id();
+    UUID destination = createPortfolio(token, "Destination", "CHF").id();
+    AccountSummaryResponse account = createAccount(token, cash("Moving account", source));
+    LocalDate start = today().minusDays(9);
+    seedOpeningBalance(account.id(), "1000", start);
+    // Pending review on the day the account moves: its entry value may still change.
+    seedUnresolvedTransfer(account.id());
+    reassign(token, account, destination);
+    backdateAccountState(account.id(), 0, start);
+    backdateAccountState(account.id(), 1, today().minusDays(1));
+
+    for (UUID portfolio : List.of(source, destination)) {
+      ValueHistoryResponse history = portfolioHistory(token, portfolio, "1W");
+      assertThat(history.complete()).isFalse();
+      assertThat(history.warningCodes())
+          .contains(ValueHistoryWarningValues.ATTRIBUTION_PENDING_REVIEW);
+    }
+  }
+
+  @Test
+  void bookingsAfterTheArchiveDayAreNoCapitalMovementOfThePortfolio() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "Closing", "CHF").id();
+    UUID other = createPortfolio(token, "Savings", "CHF").id();
+    AccountSummaryResponse account = createAccount(token, cash("Closed account", portfolio));
+    UUID cash = createAccount(token, cash("Cash", other)).id();
+    LocalDate start = today().minusDays(9);
+    seedOpeningBalance(account.id(), "1000", start);
+    seedOpeningBalance(cash, "5000", start);
+    // Booked on the archive day: inside the value that leaves, so it counts.
+    seedTransfer(account.id(), cash, "-400");
+    seedTransfer(cash, account.id(), "400");
+    // Booked after the archive day: the account no longer counts in the portfolio.
+    seedTransfer(account.id(), cash, "-100", today());
+    seedTransfer(cash, account.id(), "100", today());
+    archive(token, account);
+    backdateAccountState(account.id(), 0, start);
+    backdateAccountState(account.id(), 1, today().minusDays(1));
+
+    ValueHistoryResponse.Change change = portfolioHistory(token, portfolio, "1W").change();
+
+    assertThat(change.amount()).isEqualByComparingTo("-1000");
+    assertThat(change.capitalMovements()).isEqualByComparingTo("-1000");
+    assertThat(change.marketAndFx()).isEqualByComparingTo("0");
+  }
+
+  private void reassign(String token, AccountSummaryResponse account, UUID portfolio) {
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + account.id() + "/reassign-portfolio")
+        .header("If-Match", "\"" + account.version() + "\"")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new ReassignAccountPortfolioRequest(portfolio))
+        .exchange()
+        .expectStatus()
+        .isOk();
   }
 
   @Test
