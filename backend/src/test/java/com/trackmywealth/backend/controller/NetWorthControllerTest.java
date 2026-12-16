@@ -1105,6 +1105,70 @@ class NetWorthControllerTest {
   }
 
   @Test
+  void transferOnAnAccountsFirstDayIsCountedOnceInPortfolioHistory() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID portfolio = createPortfolio(token, "New depot", "CHF").id();
+    UUID other = createPortfolio(token, "Savings", "CHF").id();
+    UUID depot = createAccount(token, depot("Depot", portfolio)).id();
+    UUID cash = createAccount(token, cash("Cash", other)).id();
+    LocalDate firstDay = today().minusDays(3);
+    seedOpeningBalance(cash, "5000", today().minusYears(1));
+    // The opening balance is the end-of-day balance, so it already holds the 400 booked that day.
+    seedOpeningBalance(depot, "1000", firstDay);
+    seedTransfer(cash, depot, "-400", firstDay);
+    seedTransfer(depot, cash, "400", firstDay);
+
+    ValueHistoryResponse.Change portfolioChange = portfolioHistory(token, portfolio, "1W").change();
+    ValueHistoryResponse.Change sectionChange =
+        scopedHistory(token, "/api/v1/net-worth/sections/DEPOT/history?period=1W").change();
+
+    // The depot enters with its opening value 1000; the 400 inside it is no second movement.
+    assertThat(sectionChange.amount()).isEqualByComparingTo("1000");
+    assertThat(sectionChange.capitalMovements()).isEqualByComparingTo("1000");
+    assertThat(sectionChange.marketAndFx()).isEqualByComparingTo("0");
+    assertThat(portfolioChange.amount()).isEqualByComparingTo("1000");
+    assertThat(portfolioChange.capitalMovements()).isEqualByComparingTo("1000");
+    assertThat(portfolioChange.marketAndFx()).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void transferOnTheReassignmentDayBelongsToThePortfolioTheAccountLeaves() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID source = createPortfolio(token, "Source", "CHF").id();
+    UUID destination = createPortfolio(token, "Destination", "CHF").id();
+    UUID other = createPortfolio(token, "Savings", "CHF").id();
+    AccountSummaryResponse account = createAccount(token, cash("Moving account", source));
+    UUID cash = createAccount(token, cash("Cash", other)).id();
+    LocalDate start = today().minusDays(9);
+    seedOpeningBalance(account.id(), "1000", start);
+    seedOpeningBalance(cash, "5000", start);
+    // 400 arrives on the day the account moves; its end-of-day value of 1400 moves with it.
+    seedTransfer(cash, account.id(), "-400");
+    seedTransfer(account.id(), cash, "400");
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + account.id() + "/reassign-portfolio")
+        .header("If-Match", "\"" + account.version() + "\"")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new ReassignAccountPortfolioRequest(destination))
+        .exchange()
+        .expectStatus()
+        .isOk();
+    backdateAccountState(account.id(), 0, start);
+    backdateAccountState(account.id(), 1, today().minusDays(1));
+
+    ValueHistoryResponse.Change left = portfolioHistory(token, source, "1W").change();
+    ValueHistoryResponse.Change joined = portfolioHistory(token, destination, "1W").change();
+
+    assertThat(left.amount()).isEqualByComparingTo("-1000");
+    assertThat(left.capitalMovements()).isEqualByComparingTo("-1000");
+    assertThat(left.marketAndFx()).isEqualByComparingTo("0");
+    assertThat(joined.amount()).isEqualByComparingTo("1400");
+    assertThat(joined.capitalMovements()).isEqualByComparingTo("1400");
+    assertThat(joined.marketAndFx()).isEqualByComparingTo("0");
+  }
+
+  @Test
   void archivedDepotKeepsItsValueInItsOwnHistory() throws Exception {
     String token = bootstrapStandardUser();
     UUID portfolio = createPortfolio(token, "Mixed", "CHF").id();
@@ -1384,6 +1448,11 @@ class NetWorthControllerTest {
   }
 
   private void seedTransfer(UUID accountId, UUID counterparty, String amount) throws Exception {
+    seedTransfer(accountId, counterparty, amount, today().minusDays(1));
+  }
+
+  private void seedTransfer(UUID accountId, UUID counterparty, String amount, LocalDate date)
+      throws Exception {
     try (Connection connection = dataSource.getConnection();
         PreparedStatement statement =
             connection.prepareStatement(
@@ -1391,7 +1460,7 @@ class NetWorthControllerTest {
                     + " booking_date, amount, currency, is_internal_transfer, counterparty_account_id)"
                     + " SELECT workspace_id, id, 'TRANSFER', ?, ?, native_currency, TRUE, ?"
                     + " FROM account WHERE id = ?")) {
-      statement.setObject(1, today().minusDays(1));
+      statement.setObject(1, date);
       statement.setBigDecimal(2, new BigDecimal(amount));
       statement.setObject(3, counterparty);
       statement.setObject(4, accountId);

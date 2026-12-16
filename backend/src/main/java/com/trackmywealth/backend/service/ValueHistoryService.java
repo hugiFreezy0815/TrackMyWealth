@@ -324,12 +324,9 @@ public class ValueHistoryService {
               currency,
               (accountId, date) -> {
                 Account account = accountsById.get(accountId);
-                if (account == null) {
-                  return false;
-                }
-                return portfolioId == null
-                    ? inScopeBefore(account, date, zone, firstEvidence, historyStates)
-                    : portfolioId.equals(portfolioOfOnDate(account, date, zone, historyStates));
+                return account != null
+                    && inScopeBefore(
+                        account, date, zone, firstEvidence, historyStates, portfolioId);
               });
       complete &= flows.complete();
       warnings.addAll(flows.warnings());
@@ -472,22 +469,24 @@ public class ValueHistoryService {
   }
 
   /**
-   * An account's booking on {@code date} moves capital in or out of an account scope when the
-   * account was in it at the end of the day before. The value at an entry or exit is read at the
-   * end of that day (see {@link #membershipMovements}), so it already holds that day's bookings: a
-   * booking on the exit day counts as a flow, one on the entry or inception day does not.
+   * An account's booking on {@code date} moves capital in or out of a portfolio or account scope
+   * when the account was in it at the end of the day before. The value at an entry or exit is read
+   * at the end of that day (see {@link #membershipMovements}), so it already holds that day's
+   * bookings: a booking on the exit day counts as a flow, one on the entry or inception day does
+   * not.
    */
   private static boolean inScopeBefore(
       Account account,
       LocalDate date,
       ZoneId zone,
       Map<UUID, LocalDate> firstEvidence,
-      Map<UUID, List<AccountHistoryState>> historyStates) {
+      Map<UUID, List<AccountHistoryState>> historyStates,
+      @Nullable UUID portfolioId) {
     LocalDate dayBefore = date.minusDays(1);
     LocalDate inception = inceptionDate(account, zone, firstEvidence.get(account.getId()));
     return inception != null
         && !dayBefore.isBefore(inception)
-        && includedOn(account, dayBefore, zone, historyStates, null);
+        && includedOn(account, dayBefore, zone, historyStates, portfolioId);
   }
 
   // In the scope on a day by its effective state then; the current state for pre-tracking data.
