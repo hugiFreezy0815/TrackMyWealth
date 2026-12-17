@@ -283,17 +283,42 @@ public class TransactionService {
    */
   boolean financialStateMatches(
       Transaction transaction, UUID targetAccountId, CreateTransactionRequest request) {
-    return transaction.getAccount().getId().equals(targetAccountId)
-        && transaction.getTransactionType().equals(request.transactionType())
-        && transaction.getBookingDate().equals(request.bookingDate())
-        && transaction.getAmount().compareTo(request.amount()) == 0
-        && transaction.getCurrency().equals(request.currency())
+    return sameBooking(transaction, targetAccountId, request)
         && sameCorrectionFx(transaction, request)
         && sameCorrectionFee(transaction, request)
         && sameInvestment(transaction, request)
         && sameCorrectionCounterparty(transaction, request)
-        && (request.mcc() == null
-            || request.mcc().equals(extractMcc(transaction.getRawSourceData())));
+        && sameMcc(transaction, request);
+  }
+
+  boolean loanPaymentFinancialStateMatches(
+      Transaction row, UUID targetAccountId, CreateTransactionRequest request) {
+    validateInvestment(row.getTransactionType(), request);
+    // Loan corrections have always allowed text edits with only the required booking fields.
+    // Optional financial fields may echo the stored row. Billed and counterparty amounts are
+    // replacement inputs with no value to echo from a loan payment row.
+    return sameBooking(row, targetAccountId, request)
+        && request.billedAmount() == null
+        && request.counterpartyAmount() == null
+        && (request.feeAmount() == null || sameDecimal(row.getFeeAmount(), request.feeAmount()))
+        && (request.fxRateToAccountCurrency() == null
+            || sameDecimal(row.getFxRateToAccountCurrency(), request.fxRateToAccountCurrency()))
+        && (request.counterpartyAccountId() == null
+            || request.counterpartyAccountId().equals(row.getCounterpartyAccountId()))
+        && sameMcc(row, request);
+  }
+
+  private static boolean sameBooking(
+      Transaction row, UUID targetAccountId, CreateTransactionRequest request) {
+    return row.getAccount().getId().equals(targetAccountId)
+        && row.getTransactionType().equals(request.transactionType())
+        && row.getBookingDate().equals(request.bookingDate())
+        && row.getAmount().compareTo(request.amount()) == 0
+        && row.getCurrency().equals(request.currency());
+  }
+
+  private boolean sameMcc(Transaction row, CreateTransactionRequest request) {
+    return request.mcc() == null || request.mcc().equals(extractMcc(row.getRawSourceData()));
   }
 
   private TransactionResponse recordTransactionInternal(
