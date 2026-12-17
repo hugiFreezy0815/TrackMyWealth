@@ -12,7 +12,8 @@ type ViewRef = RefObject<ComponentRef<typeof View> | null>;
  * Android draws edge-to-edge (RN 0.88, target SDK 35+), so its window is the screen and no longer
  * shrinks for the keyboard either: it measures against the window and needs no root, which may end
  * above the screen bottom (a 3-button navigation bar, #808). Android only reports the keyboard
- * after it moved. The web has no such keyboard: 0 there.
+ * after it moved. Its reported top is the one drawn, with gesture and with 3-button navigation
+ * alike, so no navigation bar is added or taken off (#812). The web has no such keyboard: 0 there.
  *
  * `enabled: false` (a page under another screen, or a platform that does not need the padding)
  * stops listening and reports 0. Enabled again while the keyboard is still open, it measures at
@@ -62,15 +63,4 @@ export function useKeyboardOverlap(
     };
   }, [ref, root, active]);
   return active ? overlap : 0;
-}
-
-/**
- * Bottom padding that keeps a form's last control above an Android keyboard (#756). React Native
- * reports the Android keyboard without the navigation bar under it, so its top comes out the bar's
- * height too low; the safe area's bottom inset is that bar when the app draws edge to edge. iOS and
- * the web: 0 (iOS screens adjust their insets or use a keyboard frame).
- */
-export function androidKeyboardPadding(overlap: number, bottomInset: number): number {
-  if (Platform.OS !== 'android' || overlap <= 0) return 0;
-  return overlap + bottomInset;
 }

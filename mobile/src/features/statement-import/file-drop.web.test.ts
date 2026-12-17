@@ -62,6 +62,20 @@ describe('web drop zone (#702)', () => {
     });
   });
 
+  it('preserves the order of all dropped files in the queue', async () => {
+    const onFile = jest.fn();
+    const onFiles = jest.fn();
+    const node = new EventTarget();
+    const { result } = await renderHook(() => useFileDrop(true, onFile, onFiles));
+    await act(async () => result.current.attach(node));
+    const files = ['synthetic.csv', 'sheet.xlsx', 'scan.pdf'].map((name) => new File(['x'], name));
+    await act(async () => node.dispatchEvent(dropEvent('drop', files)));
+    expect(onFiles).toHaveBeenCalledWith(
+      files.map((file) => expect.objectContaining({ webFile: file })),
+    );
+    expect(onFile).not.toHaveBeenCalled();
+  });
+
   it('ignores a drop while the import cannot take a file', async () => {
     const onFile = jest.fn();
     const node = new EventTarget();

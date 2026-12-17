@@ -37,8 +37,8 @@ iPhone 17 simulator (iOS 27.2) and Pixel 10 Pro emulator (Android), with the syn
 `scripts/seed_demo.py`. Android blocks screenshots while signed in, so the Android test build had that
 protection switched off. The app keeps it.
 
-Each image shows the iOS board, the iOS app, the Android board and the Android app. The boards are on
-the Figma page "📐 Platform patterns (#749)".
+Each image shows the iOS board, the iOS app, the Android board and the Android app. The boards are in
+the section "📐 Platform patterns (#749)" on the Figma page "📱 Mobile (EN | DE)".
 
 | Image                        | Boards                | Result                                                                                                                                                                                                               |
 | ---------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

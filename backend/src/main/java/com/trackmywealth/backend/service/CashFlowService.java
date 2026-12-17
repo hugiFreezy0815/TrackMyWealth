@@ -246,8 +246,12 @@ public class CashFlowService {
 
   /**
    * Portfolio external contributions and internal capital movements. Aggregated per account and
-   * booking date, then selected using the effective portfolio membership at that date. This
-   * prevents moving an account today from retrospectively moving its historical cash flows.
+   * booking date; {@code countsOnDate} selects the account days whose bookings count, by dated
+   * membership, so moving an account today never moves its historical cash flows. The value history
+   * counts a booking when the account was in the scope at the end of the day before, because entry
+   * and exit values already hold that day's bookings. {@code pendingAffects} selects the account
+   * days whose rows pending review make the attribution incomplete: also the entry day, whose
+   * bookings are inside the entry value.
    */
   @Transactional(readOnly = true)
   public PortfolioCapitalFlows portfolioCapitalFlows(
@@ -255,7 +259,8 @@ public class CashFlowService {
       LocalDate from,
       LocalDate to,
       String currency,
-      BiPredicate<UUID, LocalDate> inPortfolioOnDate) {
+      BiPredicate<UUID, LocalDate> countsOnDate,
+      BiPredicate<UUID, LocalDate> pendingAffects) {
     if (accountIds.isEmpty() || from.isAfter(to)) {
       return new PortfolioCapitalFlows(BigDecimal.ZERO, BigDecimal.ZERO, true, List.of());
     }
@@ -271,16 +276,16 @@ public class CashFlowService {
         transactionRepository.sumHistoryPendingByAccountDateCurrency(accountIds, from, to);
     List<Object[]> externalRows =
         Stream.concat(income.stream(), spending.stream())
-            .filter(row -> inPortfolioOnDate.test((UUID) row[0], (LocalDate) row[1]))
+            .filter(row -> countsOnDate.test((UUID) row[0], (LocalDate) row[1]))
             .map(CashFlowService::withoutAccountId)
             .toList();
     List<Object[]> internalRows =
         internal.stream()
-            .filter(row -> inPortfolioOnDate.test((UUID) row[0], (LocalDate) row[1]))
+            .filter(row -> countsOnDate.test((UUID) row[0], (LocalDate) row[1]))
             .map(CashFlowService::withoutAccountId)
             .toList();
     boolean hasPending =
-        pending.stream().anyMatch(row -> inPortfolioOnDate.test((UUID) row[0], (LocalDate) row[1]));
+        pending.stream().anyMatch(row -> pendingAffects.test((UUID) row[0], (LocalDate) row[1]));
     Map<LocalDate, Map<String, Optional<CurrencyConversionResult>>> rates = new HashMap<>();
     List<CurrencyAmount> externalConverted = converted(externalRows, currency, rates);
     List<CurrencyAmount> internalConverted = converted(internalRows, currency, rates);

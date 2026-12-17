@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.trackmywealth.backend.dto.AccountSnapshotResponse;
 import com.trackmywealth.backend.dto.AccountSummaryResponse;
 import com.trackmywealth.backend.dto.AccountValuation;
+import com.trackmywealth.backend.dto.CreateAccountRequest;
 import com.trackmywealth.backend.dto.CreatePortfolioRequest;
 import com.trackmywealth.backend.dto.CreateSecurityRequest;
 import com.trackmywealth.backend.dto.ImportBatchResponse;
@@ -24,6 +25,7 @@ import com.trackmywealth.backend.dto.SecurityResponse;
 import com.trackmywealth.backend.dto.SnapshotHoldingRequest;
 import com.trackmywealth.backend.dto.TransactionResponse;
 import com.trackmywealth.backend.dto.UpdateAccountRequest;
+import com.trackmywealth.backend.dto.ValueHistoryResponse;
 import com.trackmywealth.backend.testsupport.AccountRequests;
 import com.trackmywealth.backend.testsupport.LedgerCleanup;
 import java.math.BigDecimal;
@@ -273,6 +275,31 @@ class WorkspaceMembershipAccessIntegrationTest {
     assertThat(get(c, "/api/v1/net-worth", NetWorthResponse.class).accounts()).isEmpty();
   }
 
+  @Test
+  void depotHistoryDoesNotExposeAccountsOrValuesFromAnotherWorkspace() {
+    UUID foreignDepot = createDepot(a, "Other workspace depot", "7000");
+    createDepot(c, "Visible depot", "1250");
+
+    client(c)
+        .get()
+        .uri("/api/v1/accounts/" + foreignDepot + "/history")
+        .exchange()
+        .expectStatus()
+        .isNotFound()
+        .expectBody(String.class)
+        .value(
+            body ->
+                assertThat(body)
+                    .contains("NOT_FOUND")
+                    .doesNotContain("Other workspace depot", "\"points\""));
+
+    ValueHistoryResponse section =
+        get(c, "/api/v1/net-worth/sections/DEPOT/history", ValueHistoryResponse.class);
+    assertThat(section.complete()).isTrue();
+    assertThat(section.points().get(section.points().size() - 1).value())
+        .isEqualByComparingTo("1250");
+  }
+
   // AC 4: an account is created without an owner and none is returned.
   @Test
   void anAccountHasNoOwner() throws Exception {
@@ -307,6 +334,12 @@ class WorkspaceMembershipAccessIntegrationTest {
         .isOk();
 
     client(b).get().uri("/api/v1/accounts/" + bs.id()).exchange().expectStatus().isUnauthorized();
+    for (String path :
+        List.of(
+            "/api/v1/accounts/" + bs.id() + "/history",
+            "/api/v1/net-worth/sections/DEPOT/history")) {
+      client(b).get().uri(path).exchange().expectStatus().isUnauthorized();
+    }
     assertThat(get(a, "/api/v1/accounts/" + bs.id(), AccountSummaryResponse.class).name())
         .isEqualTo("Created by B");
   }
@@ -428,11 +461,29 @@ class WorkspaceMembershipAccessIntegrationTest {
 
   private AccountSummaryResponse createAccount(
       String token, UUID institution, String name, String accountType) {
+    return createAccount(
+        token, AccountRequests.account(name, accountType, "CHF").portfolioId(institution).build());
+  }
+
+  private UUID createDepot(String token, String name, String balance) {
+    UUID portfolio = createPortfolio(token, name);
+    var depot =
+        createAccount(
+            token,
+            AccountRequests.account(name, "SECURITIES", "CHF")
+                .portfolioId(portfolio)
+                .holdsPositions(false)
+                .build());
+    openingBalance(token, depot.id(), balance);
+    return depot.id();
+  }
+
+  private AccountSummaryResponse createAccount(String token, CreateAccountRequest request) {
     return client(token)
         .post()
         .uri("/api/v1/accounts")
         .contentType(MediaType.APPLICATION_JSON)
-        .body(AccountRequests.account(name, accountType, "CHF").portfolioId(institution).build())
+        .body(request)
         .exchange()
         .expectStatus()
         .isCreated()
