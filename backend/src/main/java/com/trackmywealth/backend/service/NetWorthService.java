@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.service;
 
 import com.trackmywealth.backend.dto.AccountValuation;
+import com.trackmywealth.backend.dto.AssetComposition;
 import com.trackmywealth.backend.dto.NetWorthResponse;
 import com.trackmywealth.backend.dto.NetWorthSectionResponse;
 import com.trackmywealth.backend.dto.PortfolioPlacement;

@@ -1,20 +1,23 @@
-package com.trackmywealth.backend.service;
+package com.trackmywealth.backend.dto;
 
-import com.trackmywealth.backend.dto.AssetCompositionResponse;
 import com.trackmywealth.backend.dto.AssetCompositionResponse.AssetShare;
-import com.trackmywealth.backend.dto.PortfolioSection;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-final class AssetComposition {
+/**
+ * The Overview's asset composition (#747): each section's gross asset value and its share of all
+ * gross assets, in hundredths that add up to exactly 100.00 % (largest remainder). A static helper
+ * like {@link SignedAmounts}, kept out of {@code service}, where every class must be a service.
+ */
+public final class AssetComposition {
   private static final int HUNDRED_PERCENT = 10_000;
 
   private AssetComposition() {}
 
-  static AssetCompositionResponse of(
+  public static AssetCompositionResponse of(
       Map<PortfolioSection, BigDecimal> grossAssets, BigDecimal liabilities, boolean complete) {
     List<GrossSection> positive =
         grossAssets.entrySet().stream()
