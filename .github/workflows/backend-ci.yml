@@ -12,6 +12,7 @@ on:
       # (api/openapi.yaml edited by hand) is checked too.
       - "api/**"
       - ".github/workflows/backend-ci.yml"
+      - ".github/actions/docker-hub-mirror/**"
   # Manual fallback for GitHub App-authored commits when PR synchronize events are absent.
   workflow_dispatch:
   pull_request:
@@ -25,6 +26,7 @@ on:
       # (api/openapi.yaml edited by hand) is checked too.
       - "api/**"
       - ".github/workflows/backend-ci.yml"
+      - ".github/actions/docker-hub-mirror/**"
 
 jobs:
   test:
@@ -34,6 +36,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: ./.github/actions/docker-hub-mirror
 
       # #633: this job saves the Maven repository cache, since `verify` resolves every plugin the
       # build uses. The key covers .mvn as well, so a Maven version or resolver setting change
@@ -80,6 +84,11 @@ jobs:
       # pom.xml and .mvn are unchanged, instead of from Maven Central on every run.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # FROM images are pulled by BuildKit, not the daemon: same mirror, Docker Hub as fallback.
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build Docker image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -127,6 +136,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/docker-hub-mirror
       # #633: restores the `test` job's Maven cache but never saves it. This job runs `test`
       # only, so a cache it saved would lack the packaging and report plugins, and as the job
       # that finishes first it used to win the save, leaving `verify` to download those plugins

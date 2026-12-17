@@ -1,0 +1,23 @@
+name: Docker Hub mirror
+description: >-
+  Makes the runner's Docker daemon pull Docker Hub images through Google's public mirror
+  (mirror.gcr.io). The daemon falls back to Docker Hub when the mirror fails, so this only adds
+  a second source. On 2026-12-16 Docker Hub refused every pull from GitHub's runners ("too many
+  failed login attempts for username or IP address") for about a day, and every PR and main
+  turned red without a code problem. Covers Testcontainers, docker compose, docker build and the
+  BuildKit image itself. setup-buildx-action needs the same mirror for FROM images (see
+  backend-ci.yml), and a job container image is pulled before any step, so semgrep.yml names the
+  mirror directly.
+runs:
+  using: composite
+  steps:
+    - name: Pull Docker Hub images through mirror.gcr.io
+      shell: bash
+      run: |
+        set -euo pipefail
+        config=/etc/docker/daemon.json
+        current='{}'
+        if sudo test -s "$config"; then current=$(sudo cat "$config"); fi
+        jq '."registry-mirrors" = ["https://mirror.gcr.io"]' <<< "$current" | sudo tee "$config" > /dev/null
+        sudo systemctl restart docker
+        docker info --format 'Registry mirrors: {{json .RegistryConfig.Mirrors}}'

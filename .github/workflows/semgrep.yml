@@ -15,8 +15,10 @@ on:
 jobs:
   semgrep:
     runs-on: ubuntu-24.04
+    # A job container is pulled before any step can configure the daemon, so it names Google's
+    # public Docker Hub mirror directly (see .github/actions/docker-hub-mirror).
     container:
-      image: semgrep/semgrep
+      image: mirror.gcr.io/semgrep/semgrep
     permissions:
       contents: read
     steps:
