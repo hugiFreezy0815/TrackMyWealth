@@ -73,7 +73,8 @@ export function CompositionCard({
           >
             {msg(intl, 'overview.composition.title')}
           </Text>
-          <Text style={{ ...TypeScale.bodyMedium, color: theme.brandLink }}>
+          {/* W01's brand/primary: 4.53:1 on the white card, unlike on the canvas (02-visual-foundations). */}
+          <Text style={{ ...TypeScale.bodyMedium, color: theme.brandPrimary }}>
             {msg(intl, 'overview.composition.byType')}
           </Text>
         </View>
