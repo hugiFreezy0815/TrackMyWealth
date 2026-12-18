@@ -16,6 +16,7 @@ on:
       - "deploy/postgres/**"
       - ".env.example"
       - ".github/workflows/**"
+      - ".github/actions/**"
       # #643: tested by scripts/tests/test_gradle_retry.py.
       - "mobile/scripts/gradle-retry.sh"
   pull_request:
@@ -27,6 +28,7 @@ on:
       - "deploy/postgres/**"
       - ".env.example"
       - ".github/workflows/**"
+      - ".github/actions/**"
       # #643: tested by scripts/tests/test_gradle_retry.py.
       - "mobile/scripts/gradle-retry.sh"
 
@@ -41,6 +43,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - uses: ./.github/actions/docker-hub-mirror
+
       - name: Unit tests
         run: python3 -m unittest discover -s scripts/tests -v
 
@@ -51,6 +55,11 @@ jobs:
       # and `up --no-build` below fails rather than build again if the tag ever stops matching.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # FROM images are pulled by BuildKit, not the daemon: same mirror, Docker Hub as fallback.
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build the backend image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
