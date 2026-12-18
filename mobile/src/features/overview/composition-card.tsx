@@ -21,6 +21,8 @@ const LABELS = {
 };
 
 const DIAMETER = 120;
+// W01 legend rows: 20 px text, 26 px apart.
+const LEGEND_ROW_GAP = 6;
 const CENTER = DIAMETER / 2;
 const RADIUS = 51;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -62,104 +64,107 @@ export function CompositionCard({
 
   return (
     <SectionCard testID="overview-composition" padding={Spacing.four}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <Text
-          accessibilityRole="header"
-          style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}
-        >
-          {msg(intl, 'overview.composition.title')}
-        </Text>
-        <Text style={{ ...TypeScale.bodyMedium, color: theme.brandLink }}>
-          {msg(intl, 'overview.composition.byType')}
-        </Text>
-      </View>
-      {slices.length > 0 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.compact }}>
-          <View aria-hidden importantForAccessibility="no-hide-descendants">
-            <Svg width={DIAMETER} height={DIAMETER} viewBox="0 0 120 120">
-              {slices.map(({ section, color, length, offset }) =>
-                length > 0 ? (
-                  <Circle
-                    key={section}
-                    cx={CENTER}
-                    cy={CENTER}
-                    r={RADIUS}
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={18}
-                    strokeDasharray={[length, CIRCUMFERENCE]}
-                    strokeDashoffset={-offset}
-                    rotation={-90}
-                    originX={CENTER}
-                    originY={CENTER}
-                  />
-                ) : null,
-              )}
-            </Svg>
-          </View>
-          <View style={{ flex: 1, minWidth: 0, gap: Spacing.one }}>
-            {slices.map(({ section, color, share }) => {
-              const label = msg(intl, labelFor(LABELS, section, 'portfolio.section.other'));
-              // W01 shares are visible in privacy mode. Only the amount below is masked.
-              const percent = figureTexts(intl, { value: share, kind: 'percent' });
-              return (
-                <View
-                  key={section}
-                  accessible
-                  accessibilityLabel={msg(intl, 'overview.composition.legendItem', {
-                    label,
-                    share: percent.label,
-                  })}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}
-                >
-                  <View
-                    aria-hidden
-                    style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }}
-                  />
-                  <Text style={{ ...TypeScale.bodyMedium, flex: 1, color: theme.textSecondary }}>
-                    {label}
-                  </Text>
-                  <Text
-                    style={{
-                      ...TypeScale.bodyMedium,
-                      color: theme.textPrimary,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    {percent.display}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
+      {/* W01: 16 px between header, chart, notice and footer (SectionCard's own gap is 12). */}
+      <View style={{ gap: Spacing.three }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Text
+            accessibilityRole="header"
+            style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}
+          >
+            {msg(intl, 'overview.composition.title')}
+          </Text>
+          <Text style={{ ...TypeScale.bodyMedium, color: theme.brandLink }}>
+            {msg(intl, 'overview.composition.byType')}
+          </Text>
         </View>
-      ) : (
-        <InfoText>{msg(intl, 'overview.composition.empty')}</InfoText>
-      )}
-      {!data.complete ? <InfoText warning>{msg(intl, 'total.incomplete')}</InfoText> : null}
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          borderTopWidth: 1,
-          borderTopColor: theme.borderDefault,
-          paddingTop: Spacing.compact,
-          gap: Spacing.two,
-        }}
-      >
-        <InfoText>{msg(intl, 'overview.liabilities')}</InfoText>
-        <Amount
-          testID="overview-composition-liabilities"
-          value={data.liabilities}
-          currency={currency}
-          masked={hidden}
+        {slices.length > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+            <View aria-hidden importantForAccessibility="no-hide-descendants">
+              <Svg width={DIAMETER} height={DIAMETER} viewBox="0 0 120 120">
+                {slices.map(({ section, color, length, offset }) =>
+                  length > 0 ? (
+                    <Circle
+                      key={section}
+                      cx={CENTER}
+                      cy={CENTER}
+                      r={RADIUS}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={18}
+                      strokeDasharray={[length, CIRCUMFERENCE]}
+                      strokeDashoffset={-offset}
+                      rotation={-90}
+                      originX={CENTER}
+                      originY={CENTER}
+                    />
+                  ) : null,
+                )}
+              </Svg>
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: LEGEND_ROW_GAP }}>
+              {slices.map(({ section, color, share }) => {
+                const label = msg(intl, labelFor(LABELS, section, 'portfolio.section.other'));
+                // W01 shares are visible in privacy mode. Only the amount below is masked.
+                const percent = figureTexts(intl, { value: share, kind: 'percent' });
+                return (
+                  <View
+                    key={section}
+                    accessible
+                    accessibilityLabel={msg(intl, 'overview.composition.legendItem', {
+                      label,
+                      share: percent.label,
+                    })}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}
+                  >
+                    <View
+                      aria-hidden
+                      style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }}
+                    />
+                    <Text style={{ ...TypeScale.bodyMedium, flex: 1, color: theme.textSecondary }}>
+                      {label}
+                    </Text>
+                    <Text
+                      style={{
+                        ...TypeScale.bodyMedium,
+                        color: theme.textPrimary,
+                        fontVariant: ['tabular-nums'],
+                      }}
+                    >
+                      {percent.display}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ) : (
+          <InfoText>{msg(intl, 'overview.composition.empty')}</InfoText>
+        )}
+        {!data.complete ? <InfoText warning>{msg(intl, 'total.incomplete')}</InfoText> : null}
+        <View
           style={{
-            ...TypeScale.bodyMedium,
-            color: hidden ? theme.textSecondary : theme.statusLoss,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            borderTopWidth: 1,
+            borderTopColor: theme.borderDefault,
+            paddingTop: Spacing.three,
+            gap: Spacing.two,
           }}
-        />
+        >
+          <InfoText>{msg(intl, 'overview.liabilities')}</InfoText>
+          <Amount
+            testID="overview-composition-liabilities"
+            value={data.liabilities}
+            currency={currency}
+            masked={hidden}
+            style={{
+              ...TypeScale.bodyMedium,
+              color: hidden ? theme.textSecondary : theme.statusLoss,
+            }}
+          />
+        </View>
       </View>
     </SectionCard>
   );
