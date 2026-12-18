@@ -28,6 +28,7 @@ const netWorth = (sections: NetWorth['sections']): NetWorth => ({
   approximate: false,
   warnings: [],
   accounts: [],
+  composition: { assets: [], liabilities: '0', complete: true },
   sections,
 });
 const section = (

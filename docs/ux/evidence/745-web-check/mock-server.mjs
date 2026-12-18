@@ -312,6 +312,21 @@ const json = {
       section("PILLAR_3A", "83879.60", 2, "UNRECONCILED"),
       section("PROPERTY_AND_MORTGAGE", "850000.00", 2, "ESTIMATED"),
     ],
+    // #747: the W01 Composition card (gross assets, largest-remainder shares).
+    composition: {
+      assets: [
+        {
+          section: "PROPERTY_AND_MORTGAGE",
+          grossValue: "850000.00",
+          share: "78.75",
+        },
+        { section: "DEPOT", grossValue: "94582.15", share: "8.76" },
+        { section: "PILLAR_3A", grossValue: "83879.60", share: "7.77" },
+        { section: "CASH_AND_SAVINGS", grossValue: "50901.17", share: "4.72" },
+      ],
+      liabilities: "601202.36",
+      complete: true,
+    },
   },
   "GET /cash-flow": {
     month: "2026-10",

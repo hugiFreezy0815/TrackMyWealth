@@ -1,5 +1,6 @@
 package com.trackmywealth.backend.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,7 +15,8 @@ import org.jspecify.annotations.Nullable;
  * @param currency the currency every figure below is in: {@code portfolioCurrency} by default, or
  *     the caller's ad hoc {@code currency} (US-06-05)
  * @param netValue {@code totalAssets - totalLiabilities} - may be negative (FR-INS-SUM-001), never
- *     suppressed or clamped to zero
+ *     suppressed or clamped to zero. A liability in credit counts in {@code totalAssets}, so {@code
+ *     totalLiabilities} is never negative (PO 2026-12-17, #747, {@link SignedAmounts#assetPart})
  * @param complete {@code false} when at least one {@link #accounts} entry has {@code valueKnown =
  *     false} - {@code totalAssets}/{@code totalLiabilities}/{@code netValue} only ever sum the
  *     accounts that do, so an incomplete summary is visible on inspection (PR-011) rather than
@@ -29,8 +31,14 @@ public record PortfolioSummaryResponse(
     UUID institutionId,
     String portfolioCurrency,
     String currency,
-    BigDecimal totalAssets,
-    BigDecimal totalLiabilities,
+    @Schema(
+            description =
+                "Sum of known asset values, including the magnitude of credit balances on liability accounts.")
+        BigDecimal totalAssets,
+    @Schema(
+            description =
+                "Sum of positive amounts owed on liability accounts, excluding credit balances.")
+        BigDecimal totalLiabilities,
     BigDecimal netValue,
     boolean complete,
     List<String> warnings,

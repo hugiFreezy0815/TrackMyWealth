@@ -108,6 +108,16 @@ const netWorth: NetWorth = {
   approximate: true,
   warnings: [],
   accounts: [accountValuation],
+  composition: {
+    complete: true,
+    liabilities: '601202.36',
+    assets: [
+      { section: 'PROPERTY_AND_MORTGAGE', grossValue: '850000.00', share: '78.75' },
+      { section: 'DEPOT', grossValue: '94582.15', share: '8.76' },
+      { section: 'PILLAR_3A', grossValue: '83879.60', share: '7.77' },
+      { section: 'CASH_AND_SAVINGS', grossValue: '50901.17', share: '4.72' },
+    ],
+  },
   sections: [
     {
       section: 'CASH_AND_SAVINGS',
@@ -722,6 +732,96 @@ describe('Overview S1 (#489)', () => {
     expect(StyleSheet.flatten(side.props.style).width).toBe(360);
     expect(within(side).getByText('Assets & liabilities')).toBeTruthy();
     expect(within(screen.getByTestId('overview-lists-side')).getByText(/cash flow$/)).toBeTruthy();
+  });
+
+  it('shows server composition on desktop web and masks the liability amount only', async () => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = 'web';
+    try {
+      mockWindow.width = 1440;
+      mockNetWorth({ composition: { ...netWorth.composition, complete: false } });
+      jest.mocked(useAmountsHidden).mockReturnValue(true);
+      await renderOverview();
+      const side = screen.getByTestId('overview-columns-side');
+      const card = within(side).getByTestId('overview-composition');
+      expect(within(card).getByText('Real estate')).toBeTruthy();
+      expect(within(card).getByText('78.8%')).toBeTruthy();
+      expect(within(card).getByText('Not all values are included')).toBeTruthy();
+      expect(within(card).getByTestId('overview-composition-liabilities').props.children).toBe(
+        '••••',
+      );
+
+      mockWindow.width = 390;
+      await screen.unmount();
+      await renderOverview();
+      expect(screen.queryByTestId('overview-composition')).toBeNull();
+    } finally {
+      Platform.OS = originalPlatform;
+    }
+  });
+
+  it.each([
+    ['0.00', '50.00', []],
+    ['600000.00', '-599950.00', [{ ...accountValuation, value: '600000.00' }]],
+  ] as const)(
+    'shows CHF %s in debts when a card is CHF 50 in credit',
+    async (debt, equity, others) => {
+      const originalPlatform = Platform.OS;
+      Platform.OS = 'web';
+      try {
+        mockWindow.width = 1440;
+        mockNetWorth({
+          accounts: [
+            {
+              ...accountValuation,
+              accountId: 'card-credit',
+              name: 'Refunded card',
+              value: '-50.00',
+            },
+            ...others,
+          ],
+          totalAssets: '50.00',
+          totalLiabilities: debt,
+          netWorth: equity,
+          composition: {
+            assets: [{ section: 'CARDS', grossValue: '50.00', share: '100.00' }],
+            liabilities: debt,
+            complete: true,
+          },
+        });
+        await renderOverview();
+        const card = within(screen.getByTestId('overview-composition'));
+        expect(card.getByText('Card credit')).toBeTruthy();
+        expect(card.getByText('100.0%')).toBeTruthy();
+        const amount = debt === '0.00' ? '0.00' : "600'000.00";
+        expect(card.getByTestId('overview-composition-liabilities').props.children).toBe(
+          `CHF ${amount}`,
+        );
+        const totals = within(screen.getByTestId('overview-assets-liabilities'));
+        expect(
+          totals.getByRole('button', { name: `Liabilities, ${debt} Swiss francs` }),
+        ).toBeTruthy();
+        expect(totals.queryByText(/Refunded card/)).toBeNull();
+      } finally {
+        Platform.OS = originalPlatform;
+      }
+    },
+  );
+
+  it('omits composition on desktop web when an older server omits the field', async () => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = 'web';
+    try {
+      mockWindow.width = 1440;
+      const legacy = { ...netWorth, composition: undefined };
+      jest
+        .mocked(useNetWorth)
+        .mockReturnValue(success(legacy) as unknown as ReturnType<typeof useNetWorth>);
+      await renderOverview();
+      expect(screen.queryByTestId('overview-composition')).toBeNull();
+    } finally {
+      Platform.OS = originalPlatform;
+    }
   });
 
   it('keeps one column on a smaller desktop, and the phone cards below 1024 px or with large text', async () => {

@@ -41,6 +41,7 @@ import {
 import { useHistoryPeriod } from '@/features/value-history/period';
 import { changeIsUncertain } from '@/features/value-history/warnings';
 import { CashFlowCard } from './cash-flow-card';
+import { CompositionCard } from './composition-card';
 import { CurrencyScope } from './currency-scope';
 import { DataStatusBanner } from './data-status-banner';
 import { ExplanationSheet } from './explanation-sheet';
@@ -238,6 +239,16 @@ export function OverviewScreen({
       titled={desktop}
     />
   ) : null;
+  const composition = netWorth.data?.composition;
+  const compositionPart =
+    Platform.OS === 'web' && desktop && composition && netWorth.data ? (
+      <CompositionCard
+        data={composition}
+        currency={netWorth.data.currency}
+        hidden={hidden}
+        intl={intl}
+      />
+    ) : null;
   const tilesPart = netWorth.data ? (
     <SectionTiles
       onInvestments={onInvestments}
@@ -370,7 +381,16 @@ export function OverviewScreen({
         <FirstRun intl={intl} offline={!online} onAddPortfolio={onAddPortfolio} />
       ) : columns ? (
         <>
-          <Columns testID="overview-columns" main={netWorthPart} side={assetsPart} />
+          <Columns
+            testID="overview-columns"
+            main={netWorthPart}
+            side={
+              <>
+                {assetsPart}
+                {compositionPart}
+              </>
+            }
+          />
           {tilesPart}
           <Columns testID="overview-lists" main={portfoliosPart} side={cashFlowPart} />
         </>
@@ -378,6 +398,7 @@ export function OverviewScreen({
         <>
           {netWorthPart}
           {assetsPart}
+          {compositionPart}
           {tilesPart}
           {portfoliosPart}
           {cashFlowPart}

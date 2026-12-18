@@ -42,11 +42,15 @@ export function compareMagnitude(left: string, right: string): number {
   return paddedA === paddedB ? 0 : paddedA < paddedB ? -1 : 1;
 }
 
-/** Only the *order* changes here; all amounts remain exactly as supplied by the API. */
+/** Credit balances contribute to assets. Rank the debts using the server's amounts. */
 export function largestLiabilities(netWorth: NetWorth) {
   return netWorth.accounts
     .filter(
-      (account) => account.nature === 'LIABILITY' && account.valueKnown && account.value !== null,
+      (account) =>
+        account.nature === 'LIABILITY' &&
+        account.valueKnown &&
+        hasNonZeroAmount(account.value) &&
+        !isNegativeAmount(account.value),
     )
     .sort((a, b) => compareMagnitude(b.value!, a.value!));
 }
