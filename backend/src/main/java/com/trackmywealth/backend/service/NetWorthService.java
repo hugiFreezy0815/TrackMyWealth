@@ -7,6 +7,7 @@ import com.trackmywealth.backend.dto.NetWorthSectionResponse;
 import com.trackmywealth.backend.dto.PortfolioPlacement;
 import com.trackmywealth.backend.dto.PortfolioSection;
 import com.trackmywealth.backend.dto.PortfolioTotals;
+import com.trackmywealth.backend.dto.SignedAmounts;
 import com.trackmywealth.backend.dto.ValueBasisValues;
 import com.trackmywealth.backend.entity.Account;
 import com.trackmywealth.backend.entity.Workspace;
@@ -51,8 +52,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class NetWorthService {
 
   private static final String ACTIVE = "ACTIVE";
-  private static final String ASSET = "ASSET";
-  private static final String LIABILITY = "LIABILITY";
 
   private final AccessControlService accessControlService;
   private final WorkspaceRepository workspaceRepository;
@@ -115,10 +114,9 @@ public class NetWorthService {
       // valueKnown: the value is there.
       BigDecimal value = Objects.requireNonNull(valuation.value(), "value");
       approximate |= ValueBasisValues.isApproximate(valuation.valueBasis());
-      totalAssets = totalAssets.add(assetContribution(valuation.nature(), value));
-      if (LIABILITY.equals(valuation.nature())) {
-        totalLiabilities = totalLiabilities.add(value.max(BigDecimal.ZERO));
-      }
+      totalAssets = totalAssets.add(SignedAmounts.assetPart(valuation.nature(), value));
+      totalLiabilities =
+          totalLiabilities.add(SignedAmounts.liabilityPart(valuation.nature(), value));
     }
 
     Map<PortfolioSection, List<AccountValuation>> bySection = groupBySection(visible, valuations);
@@ -136,14 +134,6 @@ public class NetWorthService {
         valuations);
   }
 
-  private static BigDecimal assetContribution(String nature, BigDecimal value) {
-    return switch (nature) {
-      case ASSET -> value;
-      case LIABILITY -> value.min(BigDecimal.ZERO).negate();
-      default -> throw new IllegalStateException("Unexpected account nature '" + nature + "'");
-    };
-  }
-
   private static Map<PortfolioSection, BigDecimal> grossAssetsBySection(
       Map<PortfolioSection, List<AccountValuation>> bySection) {
     Map<PortfolioSection, BigDecimal> grossAssets = new EnumMap<>(PortfolioSection.class);
@@ -155,7 +145,7 @@ public class NetWorthService {
                     .filter(AccountValuation::valueKnown)
                     .map(
                         valuation ->
-                            assetContribution(
+                            SignedAmounts.assetPart(
                                 valuation.nature(),
                                 Objects.requireNonNull(valuation.value(), "value")))
                     .reduce(BigDecimal.ZERO, BigDecimal::add)));

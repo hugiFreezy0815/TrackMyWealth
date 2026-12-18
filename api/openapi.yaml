@@ -28083,13 +28083,13 @@ components:
         totalAssets:
           type: string
           format: decimal
-          description: Exact decimal encoded as a plain JSON string. Strings are canonical
-            on requests; JSON numbers remain accepted for compatibility.
+          description: "Sum of known asset values, including the magnitude of credit\
+            \ balances on liability accounts."
         totalLiabilities:
           type: string
           format: decimal
-          description: Exact decimal encoded as a plain JSON string. Strings are canonical
-            on requests; JSON numbers remain accepted for compatibility.
+          description: "Sum of positive amounts owed on liability accounts, excluding\
+            \ credit balances."
         netValue:
           type: string
           format: decimal

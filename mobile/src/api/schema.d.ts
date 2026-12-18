@@ -3681,12 +3681,12 @@ export interface components {
       currency: string;
       /**
        * Format: decimal
-       * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
+       * @description Sum of known asset values, including the magnitude of credit balances on liability accounts.
        */
       totalAssets: DecimalString;
       /**
        * Format: decimal
-       * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
+       * @description Sum of positive amounts owed on liability accounts, excluding credit balances.
        */
       totalLiabilities: DecimalString;
       /**

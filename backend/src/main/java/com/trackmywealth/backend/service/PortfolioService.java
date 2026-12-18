@@ -12,6 +12,7 @@ import com.trackmywealth.backend.dto.PortfolioSummaryResponse;
 import com.trackmywealth.backend.dto.PortfolioSummaryResponse.AccountContribution;
 import com.trackmywealth.backend.dto.PortfolioTotals;
 import com.trackmywealth.backend.dto.PortfolioType;
+import com.trackmywealth.backend.dto.SignedAmounts;
 import com.trackmywealth.backend.dto.UpdatePortfolioRequest;
 import com.trackmywealth.backend.entity.Account;
 import com.trackmywealth.backend.entity.InstitutionCatalogue;
@@ -69,7 +70,6 @@ public class PortfolioService {
       Map.of("CH", "CHF", "DE", "EUR");
 
   private static final String ACTIVE = "ACTIVE";
-  private static final String ASSET = "ASSET";
   // US-04-05: the tab order is the creation order until the member can reorder them; the id makes
   // it unique. The Personal Assets default comes first, created with the workspace (V19).
   private static final Sort LIST_ORDER = Sort.by("createdAt", "id");
@@ -330,6 +330,10 @@ public class PortfolioService {
    * valueKnown = false} and is excluded from the totals, not counted as zero - {@link
    * PortfolioSummaryResponse#complete} makes that visible rather than silently understating the
    * totals (PR-011).
+   *
+   * <p>A liability in credit, such as a card after a refund, counts in the assets, never as a
+   * negative liability: the same split as the workspace's net worth ({@link
+   * SignedAmounts#assetPart}).
    */
   @Transactional(readOnly = true)
   public PortfolioSummaryResponse getSummary(
@@ -361,11 +365,11 @@ public class PortfolioService {
       } else {
         // valueKnown: the value is there.
         BigDecimal value = Objects.requireNonNull(contribution.value(), "value");
-        if (ASSET.equals(contribution.nature())) {
-          totalAssets = totalAssets.add(value);
-        } else {
-          totalLiabilities = totalLiabilities.add(value);
-        }
+        // PO 2026-12-17 (#747): a liability in credit counts as an asset, never as a negative
+        // liability, the same rule as the workspace's net worth.
+        totalAssets = totalAssets.add(SignedAmounts.assetPart(contribution.nature(), value));
+        totalLiabilities =
+            totalLiabilities.add(SignedAmounts.liabilityPart(contribution.nature(), value));
       }
     }
 
