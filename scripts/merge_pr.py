@@ -51,6 +51,7 @@ BACKEND_CI_PATHS = (
     ".env.example",
     "api/",
     ".github/workflows/backend-ci.yml",
+    ".github/actions/docker-hub-mirror/",
 )
 
 # Job name -> (workflow it belongs to, the paths whose change makes that workflow run on a pull
@@ -88,6 +89,7 @@ REQUIRED_CHECKS: Dict[str, Tuple[str, Optional[Tuple[str, ...]]]] = {
             "backend/src/main/java/com/trackmywealth/backend/dto/ValueBasisValues.java",
             "backend/src/main/java/com/trackmywealth/backend/dto/DataQualityWarningValues.java",
             ".github/workflows/mobile-web-ci.yml",
+            ".github/actions/docker-hub-mirror/",
         ),
     ),
     "android": ("Mobile Native CI", MOBILE_NATIVE_PATHS),
@@ -102,6 +104,7 @@ REQUIRED_CHECKS: Dict[str, Tuple[str, Optional[Tuple[str, ...]]]] = {
             "deploy/postgres/",
             ".env.example",
             ".github/workflows/",
+            ".github/actions/",
             "mobile/scripts/gradle-retry.sh",
         ),
     ),

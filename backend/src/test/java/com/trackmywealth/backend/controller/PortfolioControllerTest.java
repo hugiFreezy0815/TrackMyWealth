@@ -17,6 +17,7 @@ import com.trackmywealth.backend.entity.FxRate;
 import com.trackmywealth.backend.repository.FxRateRepository;
 import com.trackmywealth.backend.repository.PortfolioRepository;
 import com.trackmywealth.backend.testsupport.AccountRequests;
+import com.trackmywealth.backend.testsupport.LedgerCleanup;
 import com.trackmywealth.backend.testsupport.WorkspaceLoginFixtures;
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -101,11 +102,14 @@ class PortfolioControllerTest {
     // before parents) - no CASCADE needed.
     try (Connection connection = dataSource.getConnection();
         Statement statement = connection.createStatement()) {
+      // The card-credit summary tests book a refund on a card (#747).
+      statement.execute(LedgerCleanup.DELETE_ALL_TRANSACTIONS);
       for (String table :
           List.of(
               "fx_rate",
               "custom_asset_valuation",
               "account_custom_asset",
+              "account_credit_card",
               "account_mortgage",
               "account",
               "admin_audit_log",
@@ -585,6 +589,80 @@ class PortfolioControllerTest {
     assertThat(summary.netValue()).isEqualByComparingTo("-298000");
     assertThat(summary.complete()).isTrue();
     assertThat(summary.accounts()).hasSize(2);
+  }
+
+  @Test
+  void cardCreditOnItsOwnIsAnAssetOfThePortfolio() {
+    // PO 2026-12-17 (#747): a liability in credit counts as an asset, never as a negative debt.
+    String token = bootstrapStandardUser();
+    PortfolioResponse institution =
+        createPortfolio(
+            token, new CreatePortfolioRequest(null, "Card issuer", null, null, null, null, "CHF"));
+    AccountSummaryResponse card = createCreditCard(token, institution.id());
+    refundCard(token, card.id());
+
+    PortfolioSummaryResponse summary = getSummary(token, institution.id());
+
+    assertThat(summary.totalAssets()).isEqualByComparingTo("50");
+    assertThat(summary.totalLiabilities()).isEqualByComparingTo("0");
+    assertThat(summary.netValue()).isEqualByComparingTo("50");
+    assertThat(summary.accounts())
+        .singleElement()
+        .satisfies(
+            account -> {
+              assertThat(account.nature()).isEqualTo("LIABILITY");
+              assertThat(account.value()).isEqualByComparingTo("-50");
+            });
+  }
+
+  @Test
+  void cardCreditDoesNotReduceThePortfoliosReportedDebt() {
+    String token = bootstrapStandardUser();
+    PortfolioResponse institution =
+        createPortfolio(
+            token, new CreatePortfolioRequest(null, "House bank", null, null, null, null, "CHF"));
+    AccountSummaryResponse card = createCreditCard(token, institution.id());
+    refundCard(token, card.id());
+    createAccount(
+        token,
+        AccountRequests.account("Home Mortgage", "MORTGAGE", "CHF")
+            .portfolioId(institution.id())
+            .originalPrincipal(new BigDecimal("300000"))
+            .interestRatePercent(new BigDecimal("1.5"))
+            .build());
+
+    PortfolioSummaryResponse summary = getSummary(token, institution.id());
+
+    assertThat(summary.totalAssets()).isEqualByComparingTo("50");
+    assertThat(summary.totalLiabilities()).isEqualByComparingTo("300000");
+    assertThat(summary.netValue()).isEqualByComparingTo("-299950");
+    assertThat(summary.complete()).isTrue();
+  }
+
+  private AccountSummaryResponse createCreditCard(String token, UUID portfolioId) {
+    return createAccount(
+        token,
+        AccountRequests.account("Card", "CREDIT_CARD", "CHF").portfolioId(portfolioId).build());
+  }
+
+  private void refundCard(String token, UUID card) {
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + card + "/transactions")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            Map.of(
+                "transactionType",
+                "REFUND",
+                "amount",
+                "50.00",
+                "currency",
+                "CHF",
+                "bookingDate",
+                today().toString()))
+        .exchange()
+        .expectStatus()
+        .isEqualTo(HttpStatus.CREATED);
   }
 
   @Test
