@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Text } from 'react-native';
 
 import { inTabs } from '@/features/shell/route-test-utils';
+import { tabPath } from '@/features/shell/tab-routes';
 import { withIntl } from '@/i18n/test-utils';
 
 import { NativeImportBackGuard } from './native-import-back-guard';
@@ -31,7 +32,7 @@ function Import() {
         confirming={confirming}
         exitRequested={exitRequested}
         onConfirmNeeded={() => setConfirming(true)}
-        onExit={() => router.replace('/overview')}
+        onExit={() => router.replace(tabPath('/overview', null))}
       />
       <Button title="Back" onPress={() => router.back()} />
       {confirming && (
@@ -52,7 +53,8 @@ it('keeps a review open when back is cancelled and resumes back after discard', 
       overview: Overview,
       'imports/new': Import,
     }),
-    { initialUrl: '/overview' },
+    // A plain /overview would open in the first tab; the app qualifies it (+native-intent).
+    { initialUrl: tabPath('/overview', null) },
   );
 
   await fireEvent.press(screen.getByRole('button', { name: 'Open import' }));
