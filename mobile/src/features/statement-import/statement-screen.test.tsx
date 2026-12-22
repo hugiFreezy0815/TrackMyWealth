@@ -159,6 +159,7 @@ jest.mock('@/api/queries/resources', () => ({
 let mockCloseHandler: (() => void) | null = null;
 let mockCloseDisabled = false;
 jest.mock('@/features/shell/modal-form-screen', () => ({
+  useFormHeader: () => {},
   useFormClose: (handler: (() => void) | null, disabled = false, enabled = true) => {
     if (!enabled) return;
     mockCloseHandler = handler;
@@ -188,6 +189,7 @@ jest.mock('@/components/shared', () => {
     SectionCard: ({ title, children }: { title: string; children: React.ReactNode }) =>
       React.createElement(View, {}, React.createElement(Text, {}, title), children),
     Icon: () => null,
+    Badge: ({ label }: { label: string }) => React.createElement(Text, {}, label),
     // Keeps the live-region role: the account prompt must be the alert, not its button.
     Banner: ({
       children,
@@ -371,6 +373,20 @@ function pickFile(asset: Partial<DocumentPicker.DocumentPickerAsset> = {}) {
       },
     ],
   } as Awaited<ReturnType<typeof DocumentPicker.getDocumentAsync>>);
+}
+
+/** The row list's reads; the error card (#833 item 14) reads its rows on its own. */
+const listRowCalls = () =>
+  server
+    .callsOf('get', '/api/v1/accounts/{accountId}/imports/{batchId}/rows')
+    .filter((call) => (call.options.query as { status?: string }).status !== 'ERROR');
+
+/** #833 item 12: the account in the review heading opens "Import into another account". */
+async function openChangeFromReview() {
+  await fireEvent.press(await screen.findByRole('button', { name: 'Review' }));
+  await fireEvent.press(
+    await screen.findByRole('button', { name: /\. Import into another account$/ }),
+  );
 }
 
 const commitButton = (count: number) =>
@@ -971,7 +987,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     fake.uploadAnswer = syntheticBatch({ id: 'b-2', accountId: 'a-2', version: 1 });
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
+    await openChangeFromReview();
 
     // The batch's own account is not offered again.
     expect(screen.queryByRole('radio', { name: 'DKB · Account a-1' })).toBeNull();
@@ -1001,10 +1017,11 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     );
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
+    await openChangeFromReview();
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
 
-    expect(await screen.findByText('Recognised')).toBeTruthy();
+    // The review of the kept batch stays open.
+    expect(await screen.findByRole('header', { name: /^Review \d+ rows$/ })).toBeTruthy();
     expect(fake.callsOf('upload', '/api/v1/accounts/{accountId}/imports')).toEqual([]);
   });
 
@@ -1015,7 +1032,9 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
 
     expect(await screen.findByText('Error')).toBeTruthy();
-    expect(screen.getByText(en['statement.error.IMPORT_PDF_NO_TEXT'])).toBeTruthy();
+    // M32/W17: a scanned PDF says so in the card's subtitle, not in an error box (#833 item 2).
+    expect(screen.getByText(en['import.card.scanned'])).toBeTruthy();
+    expect(screen.queryByText(en['statement.error.IMPORT_PDF_NO_TEXT'])).toBeNull();
     // The copy stays while the card shows the file; Remove deletes it.
     expect(deletePickedCopy).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('button', { name: 'Remove' }));
@@ -1061,7 +1080,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     fake.routeAnswers = [syntheticRouting({ outcome: 'BATCH_CREATED', batch: syntheticBatch() })];
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
+    await openChangeFromReview();
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
 
     expect(await screen.findByText('Recognised')).toBeTruthy();
@@ -1158,7 +1177,7 @@ describe('S7 v2: the global Import finds format and account (#702)', () => {
     fake.routeAnswers = [syntheticRouting({ outcome: 'BATCH_CREATED', batch: syntheticBatch() })];
     await mount({ accountId: undefined });
     await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Change' }));
+    await openChangeFromReview();
     fake.hangUploads = true;
     await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Cancel upload' }));
@@ -1327,9 +1346,14 @@ describe('S7 step 2: review (#492)', () => {
     expect(screen.getAllByText('New 41').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Possible duplicates 5').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Errors · not imported 2').length).toBeGreaterThan(0);
-    expect(await screen.findByText('DKB · DKB account · Read as DKB Girokonto (CSV)')).toBeTruthy();
-    expect(screen.getByText(/synthetic-dkb\.csv · 1 Oct 2026 – 31 Oct 2026/)).toBeTruthy();
-    expect(await screen.findByText('Expense · 8 Nov 2026 · New')).toBeTruthy();
+    // M34/W17: the account over the heading, "{file} · {format}" below it (#833 item 15).
+    expect(await screen.findByText('DKB · DKB account')).toBeTruthy();
+    expect(await screen.findByText('synthetic-dkb.csv · DKB Girokonto (CSV)')).toBeTruthy();
+    // A fixed account (S3) has no account change in the heading.
+    expect(screen.queryByRole('button', { name: /Import into another account$/ })).toBeNull();
+    expect((await screen.findAllByText('Expense · 8 Nov 2026')).length).toBeGreaterThan(0);
+    // M34: a possible duplicate carries its badge (#833 item 3).
+    expect(screen.getAllByText('Possible duplicate').length).toBeGreaterThan(0);
     // M34: three tiles; Skipped and the warnings total stay off the tiles (PO 2026-12-05, #755).
     expect(screen.getByRole('header', { name: 'Review 48 rows' })).toBeTruthy();
     expect(screen.getAllByText('New 41')).toHaveLength(2); // tile and chip
@@ -1338,7 +1362,10 @@ describe('S7 step 2: review (#492)', () => {
     expect(
       screen.getByText('Matches the booking of 8 Nov 2026: Synthetic shop EUR -12.50'),
     ).toBeTruthy();
-    expect(screen.getByText(/The date cannot be read\./)).toBeTruthy();
+    // #833 item 14: failed rows sit in their own card, each with its row number and reason.
+    expect(await screen.findByText(/The date cannot be read\./)).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Errors · not imported' })).toBeTruthy();
+    expect(screen.getAllByText(/^Row \d+ · not imported$/).length).toBeGreaterThan(0);
     // Error rows have no switch.
     expect(screen.getAllByRole('switch')).toHaveLength(2);
   });
@@ -1401,11 +1428,7 @@ describe('S7 step 2: review (#492)', () => {
       false,
     );
     await commitButton(40);
-    await waitFor(() =>
-      expect(
-        server.callsOf('get', '/api/v1/accounts/{accountId}/imports/{batchId}/rows'),
-      ).toHaveLength(4),
-    );
+    await waitFor(() => expect(listRowCalls()).toHaveLength(4));
     // Both pages were read again in place; the member's place in the list stays.
     expect(screen.getByText('Synthetic shop 55')).toBeTruthy();
   });
@@ -1425,9 +1448,7 @@ describe('S7 step 2: review (#492)', () => {
     );
     await waitFor(() => expect(screen.queryByText('Synthetic shop 55')).toBeNull());
     expect(await screen.findByText(/Now a duplicate/)).toBeTruthy();
-    const pages = server
-      .callsOf('get', '/api/v1/accounts/{accountId}/imports/{batchId}/rows')
-      .map((call) => (call.options.query as { page: number }).page);
+    const pages = listRowCalls().map((call) => (call.options.query as { page: number }).page);
     expect(pages).toEqual([0, 1, 0]);
   });
 
@@ -1802,9 +1823,13 @@ describe('S9 statement-file queue (#688)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Back to files' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Review' }));
     expect(await screen.findAllByText('Possible duplicates 46')).not.toHaveLength(0);
-    expect(await screen.findByText(/ · Possible duplicates$/)).toBeTruthy();
+    expect((await screen.findAllByText('Possible duplicate')).length).toBeGreaterThan(0);
     expect(await commitButton(0)).toBeDisabled();
-    expect(secondServer.callsOf('get', `${batchPath}/rows`)).toHaveLength(2);
+    expect(
+      secondServer
+        .callsOf('get', `${batchPath}/rows`)
+        .filter((call) => (call.options.query as { status?: string }).status !== 'ERROR'),
+    ).toHaveLength(2);
   });
 
   it('routes one file at a time and lets the recognised file commit independently', async () => {
@@ -1856,19 +1881,22 @@ describe('S9 statement-file queue (#688)', () => {
     await fireEvent.press(screen.getAllByRole('button', { name: 'Back to files' })[0]);
     expect(screen.getByText('Imported')).toBeTruthy();
     await act(async () => rejectScan());
-    expect(await screen.findByText('This PDF has no readable text.')).toBeTruthy();
+    expect(await screen.findByText(en['import.card.scanned'])).toBeTruthy();
     expect(screen.getByText('unknown.csv')).toBeTruthy();
     expect(screen.getByText('scanned.pdf')).toBeTruthy();
   });
 
-  it('discards only the selected file and can continue using the queue', async () => {
+  it('discards only the file whose Remove was pressed and can continue using the queue', async () => {
     const fake = reviewFixture();
     fake.uploadAnswer = syntheticBatch({ sourceFileName: 'discard-me.csv' });
     await mountQueue('discard-me.csv');
-    await fireEvent.press(await screen.findByRole('button', { name: 'Review' }));
+    await screen.findByRole('button', { name: 'Review' });
+    // #833 item 13: Remove on a recognised card asks, then discards its open batch.
+    await fireEvent.press(screen.getByRole('button', { name: en['import.card.remove'] }));
+    expect(
+      fake.callsOf('post', '/api/v1/accounts/{accountId}/imports/{batchId}/discard'),
+    ).toHaveLength(0);
     await fireEvent.press(screen.getByRole('button', { name: en['statement.discard'] }));
-    const discardButtons = screen.getAllByRole('button', { name: en['statement.discard'] });
-    await fireEvent.press(discardButtons[discardButtons.length - 1]);
     await waitFor(() => expect(screen.queryByText('discard-me.csv')).toBeNull());
     expect(
       fake.callsOf('post', '/api/v1/accounts/{accountId}/imports/{batchId}/discard'),
@@ -1909,9 +1937,9 @@ describe('S9 statement-file queue (#688)', () => {
     await mountQueue('unknown.csv');
     await fireEvent.press(await screen.findByRole('button', { name: 'Choose format' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Map columns' }));
-    expect(await screen.findByText('Example: 2026-11-08')).toBeTruthy();
+    expect(await screen.findByText('2026-11-08')).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Test again' }));
+    await fireEvent.press(screen.getByRole('button', { name: en['import.mapping.testFirst'] }));
     expect(screen.getByText(/Map the required fields/)).toBeTruthy();
     expect(
       uploads.mock.calls.filter(([path]) => path === '/api/v1/import-templates/test'),
@@ -1920,8 +1948,10 @@ describe('S9 statement-file queue (#688)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Datum: Booking date *' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Betrag: Amount (signed) *' }));
     await fireEvent.changeText(screen.getByLabelText('Name of the format'), 'Workspace CSV');
-    await fireEvent.press(screen.getByRole('button', { name: 'Test again' }));
+    await fireEvent.press(screen.getByRole('button', { name: en['import.mapping.testFirst'] }));
     expect(await screen.findByText('Preview: 1 row read · 0 errors · 0 skipped')).toBeTruthy();
+    // #833 item 5: once tested, the preview line offers "Test again" inside it.
+    expect(screen.getByRole('button', { name: 'Test again' })).toBeTruthy();
     fake.failNext('upload', '/api/v1/imports', new NetworkError('dropped response'));
     jest.mocked(supportsUploadReplay).mockReturnValue(true);
     await fireEvent.press(screen.getByRole('button', { name: 'Save and read file' }));
@@ -1979,11 +2009,11 @@ describe('S9 statement-file queue (#688)', () => {
     await mountQueue('unknown.csv');
     await fireEvent.press(await screen.findByRole('button', { name: 'Choose format' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Map columns' }));
-    await screen.findByText('Example: 2026-11-08');
+    await screen.findByText('2026-11-08');
     await fireEvent.press(screen.getByRole('button', { name: 'Datum: Booking date *' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Betrag: Amount (signed) *' }));
     await fireEvent.changeText(screen.getByLabelText('Name of the format'), 'Workspace CSV');
-    await fireEvent.press(screen.getByRole('button', { name: 'Test again' }));
+    await fireEvent.press(screen.getByRole('button', { name: en['import.mapping.testFirst'] }));
     await screen.findByText('Preview: 1 row read · 0 errors · 0 skipped');
     await fireEvent.press(screen.getByRole('button', { name: 'Save and read file' }));
 

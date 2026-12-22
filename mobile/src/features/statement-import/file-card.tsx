@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import { useAccounts, usePortfolios } from '@/api/queries/resources';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { AccountForm } from '@/features/add-flow/account-form';
+import { layoutFor } from '@/features/shell/navigation';
 import { usePortfolio } from '@/features/add-flow/use-create';
 import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useTheme } from '@/hooks/use-theme';
@@ -24,6 +25,7 @@ import { FlowError } from './flow-error';
 import {
   fileCardStatus,
   importableAccounts,
+  importProblemCode,
   isOpenBatch,
   proposalPortfolio,
   type AccountCandidate,
@@ -335,11 +337,15 @@ function NeedsFormat({ flow, onMap }: { flow: StatementImport; onMap?: () => voi
   );
 }
 
-function subtitleKey(flow: StatementImport, status: FileCardStatus): string | null {
+function subtitleKey(
+  flow: StatementImport,
+  status: FileCardStatus,
+  mapping: boolean,
+): string | null {
   const routing = flow.routing;
   switch (status) {
     case 'NEEDS_FORMAT':
-      return 'import.card.formatUnknown';
+      return mapping ? 'import.card.mapping' : 'import.card.formatUnknown';
     case 'NEEDS_ACCOUNT':
       if (flow.reassigning) return 'import.card.chooseAccount';
       // Candidates: existing accounts may fit, even when a new card is proposed as well (#365).
@@ -349,13 +355,71 @@ function subtitleKey(flow: StatementImport, status: FileCardStatus): string | nu
         : 'import.card.accountUnknown';
     case 'READING':
       return 'import.card.reading';
+    case 'ERROR':
+      // M32/W17: a scanned PDF names its problem in the subtitle, not in an error box.
+      return scannedPdf(flow) ? 'import.card.scanned' : null;
     default:
       return null;
   }
 }
 
+function scannedPdf(flow: StatementImport): boolean {
+  return flow.error !== null && importProblemCode(flow.error) === 'IMPORT_PDF_NO_TEXT';
+}
+
+/** M32: the document icon on a tinted square, coloured by status; W17 shows the icon alone. */
+function FileIcon({ status, tinted }: { status: FileCardStatus; tinted: boolean }) {
+  const theme = useTheme();
+  const [color, background] =
+    status === 'NEEDS_ACCOUNT' || status === 'NEEDS_FORMAT'
+      ? [theme.statusWarning, theme.statusWarningSubtle]
+      : status === 'ERROR'
+        ? [theme.statusLoss, theme.statusLossSubtle]
+        : [theme.textSecondary, theme.bgSubtle];
+  return (
+    <View
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={{
+        width: tinted ? 36 : 20,
+        height: tinted ? 36 : 20,
+        borderRadius: Radii.control,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: tinted ? background : 'transparent',
+      }}
+    >
+      <Icon name="file" size={20} color={color} />
+    </View>
+  );
+}
+
 /**
- * S7 v2 `FileCard` (M32/W17): the file, where it goes and its next action.
+ * "Import into another account" (#833 item 12): opened from the review heading, or from a card
+ * whose account is not known yet.
+ */
+export function ChangeAccountPanel({ flow }: { flow: StatementImport }) {
+  const t = useText();
+  const theme = useTheme();
+  if (flow.panel !== 'change') return null;
+  const open = flow.batch !== null && isOpenBatch(flow.batch);
+  return (
+    <View style={{ gap: Spacing.two }}>
+      <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
+        {t('import.card.changeTitle')}
+      </Text>
+      {open ? (
+        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+          {t('import.card.changeHint')}
+        </Text>
+      ) : null}
+      <AccountChoice flow={flow} title={t('import.card.changeTitle')} />
+    </View>
+  );
+}
+
+/**
+ * S7 v2 `FileCard` (M32/W17): the file, where it goes, its next action and Remove (#833 item 13).
  */
 export function FileCard({
   flow,
@@ -364,6 +428,7 @@ export function FileCard({
   onMap,
   queued = false,
   highlighted = flow.reviewing,
+  mapping = false,
 }: {
   flow: StatementImport;
   onReview?: () => void;
@@ -371,9 +436,12 @@ export function FileCard({
   onMap?: () => void;
   queued?: boolean;
   highlighted?: boolean;
+  /** W17b: this file's columns are being mapped beside the list. */
+  mapping?: boolean;
 }) {
   const t = useText();
   const theme = useTheme();
+  const desktop = layoutFor(useWindowDimensions().width) === 'desktop';
   const accountTitle = useAccountTitle(flow);
   const [showFormats, setShowFormats] = useState(false);
   const status = fileCardStatus({
@@ -387,7 +455,7 @@ export function FileCard({
   if (!status || !name) return null;
   const imported = queued && flow.batch?.status === 'COMMITTED';
   const proposal = flow.routing?.accountProposal ?? null;
-  const key = subtitleKey(flow, status);
+  const key = subtitleKey(flow, status, mapping);
   const subtitle =
     status === 'RECOGNISED' || status === 'HOLDINGS'
       ? accountTitle
@@ -397,11 +465,14 @@ export function FileCard({
             identifier: proposal?.maskedIdentifier ? `· ${proposal.maskedIdentifier}` : '',
           }).trim()
         : null;
-  const extension = name.split('.').pop()?.toUpperCase().slice(0, 4) ?? '';
   const open = flow.batch !== null && isOpenBatch(flow.batch);
+  const recognised = status === 'RECOGNISED' || status === 'HOLDINGS';
   // In the queue the format choice folds away; a file with nothing to choose shows its message.
   const formatChoice = (flow.routing?.templateCandidates.length ?? 0) > 0 || onMap !== undefined;
   const showFormat = !queued || showFormats || !formatChoice;
+  const statusText = t(imported ? 'import.queue.imported' : `import.card.status.${status}`);
+  // An open batch is discarded first (asked in the screen's dialog); anything else just leaves.
+  const remove = open ? flow.askDiscard : onRemove;
 
   return (
     <View
@@ -415,20 +486,7 @@ export function FileCard({
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.compact }}>
-        <View
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: Radii.control,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: theme.bgSubtle,
-          }}
-        >
-          <Text style={{ ...TypeScale.overline, color }}>{extension}</Text>
-        </View>
+        <FileIcon status={status} tinted={!desktop} />
         <View style={{ flex: 1, minWidth: 0, gap: Spacing.half }}>
           <Text numberOfLines={1} style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}>
             {name}
@@ -437,14 +495,16 @@ export function FileCard({
             <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{subtitle}</Text>
           ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}>
-            {STATUS_ICON[status] ? (
+            {STATUS_ICON[status] && !desktop ? (
               <Icon name={STATUS_ICON[status]} size={14} color={color} />
             ) : null}
             <Text
               accessibilityLiveRegion="polite"
               style={{ ...TypeScale.labelSmall, color, flexShrink: 1 }}
             >
-              {t(imported ? 'import.queue.imported' : `import.card.status.${status}`)}
+              {recognised && highlighted && flow.reviewing && !imported
+                ? t('import.card.status.reviewing', { status: statusText })
+                : statusText}
             </Text>
           </View>
         </View>
@@ -452,29 +512,34 @@ export function FileCard({
           {status === 'READING' ? (
             <LinkAction label={t('statement.file.cancelUpload')} onPress={flow.cancelUpload} />
           ) : null}
-          {(status === 'RECOGNISED' || status === 'HOLDINGS') && (!flow.reviewing || queued) ? (
+          {recognised ? (
             <LinkAction
               label={t(imported ? 'import.queue.summary' : 'import.card.review')}
               disabled={flow.busy}
               onPress={onReview}
             />
           ) : null}
-          {(status === 'RECOGNISED' || status === 'HOLDINGS') && open ? (
-            <LinkAction
-              label={t('import.card.change')}
-              disabled={!flow.canUpload}
-              onPress={() => flow.openPanel('change')}
-            />
-          ) : null}
           {queued && status === 'NEEDS_FORMAT' && formatChoice ? (
-            <LinkAction
-              label={t('import.mapping.choose')}
-              disabled={flow.busy}
-              onPress={() => setShowFormats((value) => !value)}
-            />
+            mapping ? (
+              <LinkAction
+                label={t('import.card.map')}
+                disabled={flow.busy}
+                onPress={onMap ?? (() => {})}
+              />
+            ) : (
+              <LinkAction
+                label={t('import.mapping.choose')}
+                disabled={flow.busy}
+                onPress={() => setShowFormats((value) => !value)}
+              />
+            )
           ) : null}
-          {status === 'ERROR' || status === 'NEEDS_ACCOUNT' || status === 'NEEDS_FORMAT' ? (
-            <LinkAction label={t('import.card.remove')} disabled={flow.busy} onPress={onRemove} />
+          {status !== 'READING' ? (
+            <LinkAction
+              label={t('import.card.remove')}
+              disabled={flow.busy || (open && !flow.online)}
+              onPress={remove}
+            />
           ) : null}
         </View>
       </View>
@@ -483,22 +548,12 @@ export function FileCard({
           {t('statement.file.slow')}
         </Text>
       ) : null}
-      {status === 'ERROR' ? <FlowError flow={flow} /> : null}
-      {status === 'NEEDS_FORMAT' && showFormat ? <NeedsFormat flow={flow} onMap={onMap} /> : null}
-      {status === 'NEEDS_ACCOUNT' ? <NeedsAccount flow={flow} /> : null}
-      {flow.panel === 'change' ? (
-        <View style={{ gap: Spacing.two }}>
-          <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
-            {t('import.card.changeTitle')}
-          </Text>
-          {open ? (
-            <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-              {t('import.card.changeHint')}
-            </Text>
-          ) : null}
-          <AccountChoice flow={flow} title={t('import.card.changeTitle')} />
-        </View>
+      {status === 'ERROR' && !scannedPdf(flow) ? <FlowError flow={flow} /> : null}
+      {status === 'NEEDS_FORMAT' && showFormat && !mapping ? (
+        <NeedsFormat flow={flow} onMap={onMap} />
       ) : null}
+      {status === 'NEEDS_ACCOUNT' ? <NeedsAccount flow={flow} /> : null}
+      {status === 'NEEDS_ACCOUNT' ? <ChangeAccountPanel flow={flow} /> : null}
     </View>
   );
 }

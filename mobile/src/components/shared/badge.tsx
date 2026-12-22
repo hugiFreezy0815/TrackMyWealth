@@ -5,7 +5,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 import { Icon, type IconName } from './icon';
 
-export type BadgeTone = 'neutral' | 'gain' | 'warning' | 'brand';
+export type BadgeTone = 'neutral' | 'gain' | 'warning' | 'brand' | 'info';
 
 /** Figma "Badge" (14:280): a small label. Its text names the state; the colour only repeats it. */
 export function Badge({
@@ -23,6 +23,7 @@ export function Badge({
     gain: { background: theme.statusGainSubtle, color: theme.statusGain },
     warning: { background: theme.statusWarningSubtle, color: theme.statusWarning },
     brand: { background: theme.brandSubtle, color: theme.brandLink },
+    info: { background: theme.statusInfoSubtle, color: theme.statusInfo },
   }[tone];
   return (
     <View

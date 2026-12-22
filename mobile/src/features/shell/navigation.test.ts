@@ -1,4 +1,11 @@
-import { homeFor, isCurrentRoute, isFormRoute, layoutFor, navigationFor } from './navigation';
+import {
+  homeFor,
+  isCurrentRoute,
+  isFormRoute,
+  isImportRoute,
+  layoutFor,
+  navigationFor,
+} from './navigation';
 
 const hrefs = (layout: Parameters<typeof navigationFor>[0], administrator = false) =>
   navigationFor(layout, administrator).map((entry) => entry.href);
@@ -70,4 +77,14 @@ describe('add and import presentation', () => {
       expect(isFormRoute(pathname)).toBe(false);
     },
   );
+});
+
+describe('the import pages (#833 item 10)', () => {
+  it.each(['/imports/new', '/accounts/a/imports/new'])('treats %s as an import', (pathname) => {
+    expect(isImportRoute(pathname)).toBe(true);
+  });
+
+  it.each(['/portfolios/new', '/accounts/a', '/imports'])('treats %s as no import', (pathname) => {
+    expect(isImportRoute(pathname)).toBe(false);
+  });
 });

@@ -347,6 +347,7 @@ export function StatementImportScreen({
         }}
         queued
         highlighted={queued.showDetails}
+        mapping={queued.showDetails && mapping}
         onReview={() => {
           if (queued.showDetails && flow.reviewing) {
             goBack();
@@ -372,10 +373,11 @@ export function StatementImportScreen({
     );
     const details = queued.showDetails ? (
       <>
-        {isDone || (desktop && Platform.OS === 'web') ? null : (
+        {/* M33: the phone's mapping page goes back with ×; W17/W17b sit beside the files. */}
+        {isDone || mapping || (desktop && Platform.OS === 'web') ? null : (
           <ActionButton
             variant="secondary"
-            label={t(mapping ? 'import.mapping.cancel' : 'import.queue.back')}
+            label={t('import.queue.back')}
             disabled={busy}
             onPress={goBack}
           />
@@ -383,6 +385,7 @@ export function StatementImportScreen({
         {mapping && flow.file ? (
           <MappingPanel
             file={flow.file}
+            showHeading={desktop}
             disabled={!flow.canUpload}
             readRetryAt={flow.retryAt}
             readError={<FlowError flow={flow} showUploadRetry={false} />}
@@ -400,14 +403,7 @@ export function StatementImportScreen({
             {batchSteps}
             {/* A refused file shows its error on its card, when the card is on screen beside this. */}
             {flow.fileFailed && !queued.hideCard ? null : <FlowError flow={flow} />}
-            {openBatch && !holdings ? (
-              <ActionButton
-                variant="text"
-                label={t('statement.discard')}
-                disabled={!flow.online || flow.busy}
-                onPress={flow.askDiscard}
-              />
-            ) : null}
+            {/* No "Discard" here (#833 item 16): Remove on the card and × discard the batch. */}
           </>
         )}
       </>
