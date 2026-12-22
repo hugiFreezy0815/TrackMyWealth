@@ -86,6 +86,9 @@ pixel-matched dark screenshot.
   keeping the hue. Neighbouring series are *not* required to contrast with each other
   (dark `chart/1` vs `chart/2` is 1.74:1) because they are always separated by a
   2px `bg/surface` gap (section 6).
+  Since 2026-12-22 (#848, PO accepted the corrected colours as better) the Figma
+  variables `chart/1` and `chart/3` hold the corrected light values `#00A08F` and
+  `#B7802A`; `chart/other` in Figma still has the old values.
 
 Use `color-scheme` appropriately and support system dark-mode preference and user
 theme selection in the product. The HTML reference follows the system setting by default
