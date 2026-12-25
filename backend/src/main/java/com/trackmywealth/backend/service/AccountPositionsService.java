@@ -31,6 +31,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -248,14 +249,18 @@ public class AccountPositionsService {
     LocalDate date = components.get(0).getSnapshotDate();
     List<ReportedHoldingValue> holdings =
         components.stream().filter(ReportedHoldingValue::isHolding).toList();
+    List<UUID> securityIds =
+        holdings.stream()
+            .map(holding -> Objects.requireNonNull(holding.getSecurityId(), "holding security"))
+            .toList();
     Optional<NativeAccountValue> value = reportedValue(components, accountCurrency, rates);
     if (value.isEmpty()) {
-      return new ReportedAccountHoldings(date, holdings.size());
+      return new ReportedAccountHoldings(date, securityIds);
     }
     BigDecimal totalGain = BigDecimal.ZERO;
     BigDecimal totalCostBasis = BigDecimal.ZERO;
-    int missingBasis = 0;
-    int foreignBasis = 0;
+    List<UUID> missingBasis = new ArrayList<>();
+    List<UUID> foreignBasis = new ArrayList<>();
     for (ReportedHoldingValue holding : holdings) {
       BigDecimal costBasis = holding.getReportedCostBasis();
       String from = holding.getReportedCurrency();
@@ -275,23 +280,26 @@ public class AccountPositionsService {
               accountCurrency);
       BigDecimal gain = difference(valueInAccountCurrency, accountCost);
       if (costBasis == null) {
-        missingBasis++;
+        missingBasis.add(holding.getSecurityId());
       } else if (gain == null) {
-        foreignBasis++;
+        foreignBasis.add(holding.getSecurityId());
       } else {
         totalGain = totalGain.add(gain);
         totalCostBasis = totalCostBasis.add(accountCost);
       }
     }
-    boolean gainKnown = missingBasis == 0 && foreignBasis == 0;
+    boolean gainKnown = missingBasis.isEmpty() && foreignBasis.isEmpty();
     return new ReportedAccountHoldings(
         date,
         holdings.size(),
         value.get(),
         gainKnown ? totalGain : null,
         gainKnown ? gainPercent(totalGain, totalCostBasis) : null,
-        missingBasis == 0 ? null : missingBasis,
-        foreignBasis == 0 ? null : foreignBasis);
+        missingBasis.isEmpty() ? null : missingBasis.size(),
+        foreignBasis.isEmpty() ? null : foreignBasis.size(),
+        securityIds,
+        missingBasis,
+        foreignBasis);
   }
 
   private AccountPositionResponse toPosition(

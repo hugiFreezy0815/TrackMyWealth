@@ -23,6 +23,7 @@ import com.trackmywealth.backend.validation.CurrencyCodes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -254,6 +255,32 @@ public class ImportHoldingsService {
         unreadable,
         unresolvedCount,
         ready);
+  }
+
+  /**
+   * US-07-45: how many positions of each open holdings import match no security, by batch id, as
+   * its {@link ImportHoldingsResponse#unresolvedCount()} says; a batch without one is absent.
+   * Resolving takes a few queries per batch: only the imports still under review are asked for.
+   */
+  public Map<UUID, Integer> unresolvedCounts(UUID workspaceId, Collection<UUID> batchIds) {
+    if (batchIds.isEmpty()) {
+      return Map.of();
+    }
+    Map<UUID, Integer> counts = new HashMap<>();
+    rowRepository
+        .findByImportBatchIdInAndKind(batchIds, ImportHoldingsValues.KIND_POSITION)
+        .stream()
+        .collect(Collectors.groupingBy(ImportHoldingRow::getImportBatchId))
+        .forEach(
+            (batchId, positions) -> {
+              Map<Integer, UUID> resolved = resolve(workspaceId, positions);
+              int unresolved =
+                  positions.size() - resolved.size() - newSecurities(positions, resolved).size();
+              if (unresolved > 0) {
+                counts.put(batchId, unresolved);
+              }
+            });
+    return counts;
   }
 
   /**

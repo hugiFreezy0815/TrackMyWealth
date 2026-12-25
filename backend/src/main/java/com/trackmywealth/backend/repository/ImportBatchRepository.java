@@ -1,5 +1,6 @@
 package com.trackmywealth.backend.repository;
 
+import com.trackmywealth.backend.dto.ImportedStatement;
 import com.trackmywealth.backend.entity.ImportBatch;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -57,6 +58,24 @@ public interface ImportBatchRepository extends JpaRepository<ImportBatch, UUID> 
    */
   List<ImportBatch> findByAccountIdInAndStatusOrderByCommittedAtDescIdDesc(
       Collection<UUID> accountIds, String status, Pageable pageable);
+
+  /**
+   * US-07-45: the balances of the accounts' committed statements that state one the account admits.
+   */
+  @Query(
+      "select new com.trackmywealth.backend.dto.ImportedStatement(b.id, b.accountId,"
+          + " b.openingBalanceDate, b.openingBalance, b.statementBalanceDate, b.statementBalance,"
+          + " b.statementBalanceCurrency)"
+          + " from ImportBatch b where b.accountId in :accountIds"
+          + " and b.status = 'COMMITTED' and b.statementBalanceOutcome = 'FOUND'")
+  List<ImportedStatement> findImportedStatements(@Param("accountIds") Collection<UUID> accountIds);
+
+  /** US-07-45: the accounts' holdings statements still under review, oldest upload first. */
+  @Query(
+      "SELECT b FROM ImportBatch b WHERE b.accountId IN :accountIds"
+          + " AND b.status = 'PARSED' AND b.holdingsSnapshotDate IS NOT NULL"
+          + " ORDER BY b.uploadedAt, b.id")
+  List<ImportBatch> findOpenHoldingsImports(@Param("accountIds") Collection<UUID> accountIds);
 
   /** How many of the account's batches are in one of {@code statuses}. */
   long countByAccountIdAndStatusIn(UUID accountId, Collection<String> statuses);

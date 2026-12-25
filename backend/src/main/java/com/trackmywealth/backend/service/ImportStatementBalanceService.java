@@ -457,6 +457,11 @@ public class ImportStatementBalanceService {
       AccountSnapshot snapshot,
       List<ReconciliationResult> results,
       Set<UUID> others) {
+    // US-07-45: a member's confirmation covered the units that go now.
+    if (holdingRepository.findBySnapshotId(snapshot.getId()).stream()
+        .anyMatch(holding -> batch.getId().equals(holding.getImportBatchId()))) {
+      snapshot.withdrawUnitsConfirmation();
+    }
     holdingRepository.deleteBySnapshotIdAndImportBatchId(snapshot.getId(), batch.getId());
     cashRepository.deleteBySnapshotIdAndImportBatchId(snapshot.getId(), batch.getId());
     clearCostBasesFilledBy(batch, snapshot);

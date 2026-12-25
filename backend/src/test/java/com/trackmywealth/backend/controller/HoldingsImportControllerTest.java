@@ -1281,6 +1281,10 @@ class HoldingsImportControllerTest {
         commit(upload(depot, ShippedTemplateFixtures.postfinancePositionsWorkbook(), EXPORT_DATE));
     ImportBatchResponse cash =
         commit(upload(depot, ShippedTemplateFixtures.postfinanceCashWorkbook(), EXPORT_DATE));
+    // US-07-45: a member confirmed the units.
+    execute(
+        "UPDATE account_snapshot SET units_confirmed_at = now(),"
+            + " units_confirmed_by = (SELECT id FROM app_user ORDER BY created_at LIMIT 1)");
 
     // The cash import goes: the positions stay, without a balance.
     ImportRollbackResponse cashGone = rollback(get(depot, cash.id()));
@@ -1288,6 +1292,7 @@ class HoldingsImportControllerTest {
     AccountSnapshotResponse positionsOnly = snapshots(depot).get(0);
     assertThat(positionsOnly.balance()).isNull();
     assertThat(positionsOnly.holdings()).hasSize(3);
+    assertThat(positionsOnly.unitsConfirmedAt()).isNotNull();
 
     // The cash again, then the positions import goes: the balance stays, and so does the
     // snapshot, now the cash import's.
@@ -1297,6 +1302,7 @@ class HoldingsImportControllerTest {
     AccountSnapshotResponse cashOnly = snapshots(depot).get(0);
     assertThat(cashOnly.balance()).isEqualByComparingTo("1204.35");
     assertThat(cashOnly.holdings()).isEmpty();
+    assertThat(cashOnly.unitsConfirmedAt()).isNull();
     assertThat(rowsOf("SELECT import_batch_id FROM account_snapshot WHERE account_id = ?", depot))
         .singleElement()
         .satisfies(row -> assertThat(row.get("import_batch_id")).isEqualTo(cashAgain.id()));

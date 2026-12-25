@@ -27,6 +27,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -118,6 +119,39 @@ public class AccountSnapshotController {
     AccountSnapshotResponse response =
         accountSnapshotService.replace(
             accountId, snapshotId, request, IfMatchVersionParser.parse(ifMatch), actor);
+    return VersionedResponse.ok(response, response.version());
+  }
+
+  @Operation(
+      operationId = "confirmAccountSnapshotUnits",
+      summary = "Confirm that a holdings snapshot's units match the broker")
+  @ProblemCodes({ProblemCode.CONFLICT, ProblemCode.UNPROCESSABLE})
+  @PutMapping("/{snapshotId}/units-confirmation")
+  @SendsHeaders(ResponseHeader.ETAG)
+  public ResponseEntity<AccountSnapshotResponse> confirmUnits(
+      @PathVariable UUID accountId,
+      @PathVariable UUID snapshotId,
+      @RequestHeader(value = IfMatchVersionParser.HEADER, required = false) String ifMatch,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+    AccountSnapshotResponse response =
+        accountSnapshotService.confirmUnits(
+            accountId, snapshotId, IfMatchVersionParser.parse(ifMatch), actor);
+    return VersionedResponse.ok(response, response.version());
+  }
+
+  @Operation(
+      operationId = "withdrawAccountSnapshotUnitsConfirmation",
+      summary = "Take back the confirmation of a holdings snapshot's units")
+  @DeleteMapping("/{snapshotId}/units-confirmation")
+  @SendsHeaders(ResponseHeader.ETAG)
+  public ResponseEntity<AccountSnapshotResponse> withdrawUnitsConfirmation(
+      @PathVariable UUID accountId,
+      @PathVariable UUID snapshotId,
+      @RequestHeader(value = IfMatchVersionParser.HEADER, required = false) String ifMatch,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+    AccountSnapshotResponse response =
+        accountSnapshotService.withdrawUnitsConfirmation(
+            accountId, snapshotId, IfMatchVersionParser.parse(ifMatch), actor);
     return VersionedResponse.ok(response, response.version());
   }
 }
