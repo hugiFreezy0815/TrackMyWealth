@@ -70,3 +70,43 @@ it('keeps a review open when back is cancelled and resumes back after discard', 
   await fireEvent.press(screen.getByRole('button', { name: 'Discard' }));
   expect(view.getPathname()).toBe('/overview');
 });
+
+function MappingStep() {
+  const router = useRouter();
+  const [step, setStep] = useState<'mapping' | 'files'>('mapping');
+  return (
+    <>
+      <NativeImportBackGuard
+        blocked={false}
+        busy={false}
+        confirming={false}
+        exitRequested={false}
+        onConfirmNeeded={() => {}}
+        onExit={() => router.replace(tabPath('/overview', null))}
+        onBack={step === 'mapping' ? () => setStep('files') : undefined}
+      />
+      <Text>{step === 'mapping' ? 'Map the columns' : 'Files'}</Text>
+      <Button title="Back" onPress={() => router.back()} />
+    </>
+  );
+}
+
+it('sends back to the step inside the import first, then leaves (M33 on a phone, #853)', async () => {
+  const view = await renderRouter(
+    inTabs({
+      _layout: () => withIntl(<Stack screenOptions={{ headerShown: false }} />),
+      overview: Overview,
+      'imports/new': MappingStep,
+    }),
+    { initialUrl: tabPath('/overview', null) },
+  );
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Open import' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByText('Files')).toBeTruthy();
+  expect(view.getPathname()).toBe('/imports/new');
+
+  // Nothing unfinished and no step left: back leaves the import.
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(view.getPathname()).toBe('/overview');
+});

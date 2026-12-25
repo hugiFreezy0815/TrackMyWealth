@@ -16,7 +16,7 @@ import { useAppSwitcherProtection } from '@/features/privacy/screen-protection';
 
 import { OfflineBanner } from './offline-banner';
 import { ToastHost } from './toast';
-import { isCurrentRoute, isFormRoute, layoutFor, navigationFor } from './navigation';
+import { isCurrentRoute, isFormRoute, isImportRoute, layoutFor, navigationFor } from './navigation';
 import { ShellIdentityContext } from './shell-identity';
 import { SYSTEM_TAB_BAR_HEIGHT, isTabRoute } from './tab-routes';
 
@@ -157,7 +157,7 @@ export function AppShell({
                 <ToastHost bottomInset={inTabs ? SYSTEM_TAB_BAR_HEIGHT + insets.bottom : 0} />
               )}
             </View>
-            {web && !desktop && menu}
+            {web && !desktop && !isImportRoute(pathname) && menu}
           </View>
         </View>
       </SafeAreaView>

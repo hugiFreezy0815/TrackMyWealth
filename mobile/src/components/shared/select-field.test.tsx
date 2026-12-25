@@ -53,6 +53,55 @@ describe('SelectField (#491)', () => {
   });
 });
 
+describe('SelectField as a chip and with a server search (#833)', () => {
+  it('shows a compact chip with its label and short value, named in full', async () => {
+    await renderWithIntl(
+      <SelectField
+        variant="chip"
+        label="Separator"
+        chipValue=";"
+        value=";"
+        options={[{ value: ';', label: 'Semicolon (;)' }]}
+        onChange={jest.fn()}
+      />,
+    );
+    // The name starts with the visible text, then names the full choice (WCAG 2.5.3).
+    const chip = screen.getByRole('button', { name: 'Separator ;, Semicolon (;)' });
+    expect(screen.getByText(';')).toBeTruthy();
+    await fireEvent.press(chip);
+    expect(screen.getByRole('radio', { name: 'Semicolon (;)' })).toBeChecked();
+  });
+
+  it('hands the typed text to the parent and shows its options unfiltered', async () => {
+    const onQueryChange = jest.fn();
+    const onEndReached = jest.fn();
+    await renderWithIntl(
+      <SelectField
+        label="Save as format for"
+        value=""
+        options={[
+          { value: '', label: 'Any institution' },
+          { value: 'pf', label: 'PostFinance' },
+        ]}
+        hint="Type to search all institutions"
+        onQueryChange={onQueryChange}
+        onEndReached={onEndReached}
+        onChange={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('Type to search all institutions')).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Save as format for: Any institution' }),
+    );
+    await fireEvent.changeText(screen.getByLabelText('Search'), 'zkb');
+    expect(onQueryChange).toHaveBeenLastCalledWith('zkb');
+    // The server filters: the options the parent sent stay as they are.
+    expect(screen.getByRole('radio', { name: 'PostFinance' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'PostFinance' }));
+    expect(onQueryChange).toHaveBeenLastCalledWith('');
+  });
+});
+
 describe('ChoiceField (#491)', () => {
   it('announces an error under its chips', async () => {
     await renderWithIntl(

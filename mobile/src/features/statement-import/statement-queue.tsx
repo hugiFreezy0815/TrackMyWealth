@@ -3,7 +3,7 @@ import { Platform, Text, View, useWindowDimensions } from 'react-native';
 
 import { ActionButton, Dialog, ErrorBanner, OfflineBanner } from '@/components/shared';
 import { Radii, Spacing } from '@/constants/theme';
-import { useFormClose } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormHeader } from '@/features/shell/modal-form-screen';
 import { layoutFor } from '@/features/shell/navigation';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
@@ -135,7 +135,16 @@ export function StatementImportQueue({
     } else if (accountId) onShowAccount(accountId);
     else onExit();
   }
-  useFormClose(() => askLeave(), busy);
+  // M33: on a phone the mapping is its own page: its heading replaces the import's, and × goes
+  // back to the files (#833 item 11).
+  const phoneMapping = active?.mapping === true && !desktop;
+  const mappedFile = phoneMapping ? entries.find((entry) => entry.id === active.id)?.file.name : '';
+  // × and the system back (Android back, iOS swipe) wait while a test or a save runs.
+  function backToFiles() {
+    if (!busy) setActive(null);
+  }
+  useFormHeader(phoneMapping ? { title: t('import.mapping.title'), context: mappedFile } : null);
+  useFormClose(phoneMapping ? backToFiles : () => askLeave(), busy);
 
   async function discardAndLeave() {
     if (discardLock.current || busy || (!online && hasOpenTargets)) return;
@@ -316,6 +325,7 @@ export function StatementImportQueue({
           exitRequested={leaving}
           onConfirmNeeded={() => askLeave()}
           onExit={exit}
+          onBack={phoneMapping ? backToFiles : undefined}
         />
       ) : null}
       <Dialog
