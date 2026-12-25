@@ -90,9 +90,11 @@ Details of the rules:
   ledger has no splits, so a sale after one can be reported until a later statement is imported.
 - **Statement gap.** A file that states no opening balance is not compared with the one before
   it. A later statement must open after the earlier one closed. A difference that the ledger's
-  transactions in between explain is not reported.
+  transactions in between explain is not reported. Statements that close on the same day count
+  together: there is a gap only if none of them connects.
 - **Duplicates.** Equal rows of one file, and a duplicate the member forced into an import, are
-  not reported.
+  not reported. Nor are bookings the import told apart: one file lists both (an export with two
+  coffees after one with the first of them), or one source gave them different references.
 - `transactionIds` holds the newest 50; `count` is never cut.
 
 ## Units check (M36): "Do the units match your broker?"

@@ -2,6 +2,7 @@ package com.trackmywealth.backend.repository;
 
 import com.trackmywealth.backend.dto.AccountDayAmount;
 import com.trackmywealth.backend.dto.FuzzyCategoryCandidate;
+import com.trackmywealth.backend.dto.ImportBatchValues;
 import com.trackmywealth.backend.dto.ImportCorrectedBooking;
 import com.trackmywealth.backend.dto.ImportDuplicateCandidate;
 import com.trackmywealth.backend.dto.KeyedAmount;
@@ -1192,6 +1193,12 @@ public interface TransactionRepository
    * for real bookings, and a duplicate a member forced into an import is a decision, so it is left
    * out (product owner, 2026-12-25).
    *
+   * <p>Two rows the import told apart are different bookings too, as in {@code
+   * ImportDuplicateService}: one committed file lists both - it booked them, or found them in the
+   * ledger as the duplicates of two of its rows - or one source gave them different references of
+   * one scheme. A booking is reported while any two of its rows are not told apart, with all of
+   * them.
+   *
    * <p>A correction and a restored void do not name their import, so a row's origin is that of the
    * first row of its chain. Newest booking first.
    */
@@ -1206,28 +1213,60 @@ public interface TransactionRepository
             WHERE t.account_id IN (:accountIds)
               AND t.deleted_at IS NULL AND t.voided_at IS NULL
               AND t.replaces_transaction_id IS NULL AND t.reconciliation_result_id IS NULL
-          ), chain (id, first_id, earlier_id) AS (
+          ), chain (id, step_id, earlier_id) AS (
             SELECT l.id, t.id, coalesce(t.corrects_transaction_id, t.restores_transaction_id)
             FROM live l JOIN transaction t ON t.id = l.id
             WHERE l.equal > 1
             UNION ALL
             SELECT c.id, t.id, coalesce(t.corrects_transaction_id, t.restores_transaction_id)
             FROM chain c JOIN transaction t ON t.id = c.earlier_id
-          ), origin AS (
+          ), listed (id, batch_id) AS (
             SELECT c.id, t.import_batch_id
-            FROM chain c JOIN transaction t ON t.id = c.first_id
+            FROM chain c JOIN transaction t ON t.id = c.step_id
+            WHERE t.import_batch_id IS NOT NULL
+            UNION ALL
+            SELECT c.id, r.import_batch_id
+            FROM chain c
+            JOIN import_row_raw r ON r.duplicate_of_transaction_id = c.step_id
+            JOIN import_batch b ON b.id = r.import_batch_id AND b.status = 'COMMITTED'
+          ), files AS (
+            SELECT id, array_agg(batch_id) AS batch_ids FROM listed GROUP BY id
+          ), origin AS (
+            SELECT l.id, l.account_id, l.booking_date, l.amount, l.currency, l.created_at,
+                   t.import_batch_id, t.source, t.external_id, f.batch_ids,
+                   starts_with(t.external_id, '"""
+              + ImportBatchValues.CAMT_REFERENCE_PREFIX
+              + "') AS is_camt"
+              + """
+
+            FROM chain c
+            JOIN transaction t ON t.id = c.step_id
+            JOIN live l ON l.id = c.id
+            LEFT JOIN files f ON f.id = c.id
             WHERE c.earlier_id IS NULL
               AND NOT EXISTS (
                   SELECT 1 FROM import_row_raw r
-                  WHERE r.resulting_transaction_id = c.first_id
+                  WHERE r.resulting_transaction_id = c.step_id
                     AND r.parse_status = 'DUPLICATE')
+          ), suspected AS (
+            SELECT DISTINCT o.account_id, o.booking_date, o.amount, o.currency
+            FROM origin o
+            JOIN origin p
+              ON p.account_id = o.account_id AND p.booking_date = o.booking_date
+              AND p.amount = o.amount AND p.currency = o.currency AND p.id > o.id
+            WHERE o.import_batch_id IS DISTINCT FROM p.import_batch_id
+              AND (o.batch_ids && p.batch_ids) IS NOT TRUE
+              AND (o.source = p.source AND o.external_id <> p.external_id
+                   AND o.is_camt = p.is_camt) IS NOT TRUE
           )
-          SELECT l.account_id AS "accountId", l.booking_date AS "bookingDate",
-                 string_agg(l.id::text, ',' ORDER BY l.created_at, l.id) AS "transactionIds"
-          FROM live l JOIN origin o ON o.id = l.id
-          GROUP BY l.account_id, l.booking_date, l.amount, l.currency
-          HAVING count(DISTINCT coalesce(o.import_batch_id::text, 'MANUAL')) > 1
-          ORDER BY l.booking_date DESC, l.amount, l.currency
+          SELECT o.account_id AS "accountId", o.booking_date AS "bookingDate",
+                 string_agg(o.id::text, ',' ORDER BY o.created_at, o.id) AS "transactionIds"
+          FROM origin o
+          JOIN suspected s
+            ON s.account_id = o.account_id AND s.booking_date = o.booking_date
+            AND s.amount = o.amount AND s.currency = o.currency
+          GROUP BY o.account_id, o.booking_date, o.amount, o.currency
+          ORDER BY o.booking_date DESC, o.amount, o.currency
           """,
       nativeQuery = true)
   List<SuspectedDuplicate> findSuspectedDuplicates(@Param(ACCOUNT_IDS) Collection<UUID> accountIds);

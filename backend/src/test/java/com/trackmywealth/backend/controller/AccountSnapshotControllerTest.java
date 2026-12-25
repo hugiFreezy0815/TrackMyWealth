@@ -83,6 +83,7 @@ class AccountSnapshotControllerTest {
           List.of(
               "snapshot_holding",
               "account_snapshot",
+              "import_batch",
               "security_field_provenance",
               "security_asset_class_weight",
               "security_identifier",
@@ -357,8 +358,7 @@ class AccountSnapshotControllerTest {
 
   // The statement of a bank is what a member compares most, though they cannot edit it.
   @Test
-  void aProviderReportedSnapshotCanBeConfirmedButOnlyWithHoldingsAndWhileInEffect()
-      throws Exception {
+  void aProviderReportedSnapshotCanBeConfirmedButOnlyWithHoldings() throws Exception {
     String token = bootstrapStandardUser();
     AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
     SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
@@ -378,6 +378,63 @@ class AccountSnapshotControllerTest {
     confirmation(token, HttpMethod.PUT, depot.id(), balance.id(), balance.version())
         .expectStatus()
         .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+  }
+
+  @Test
+  void aWithdrawnSnapshotCannotBeConfirmed() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
+    AccountSnapshotResponse recorded =
+        recordOk(
+            token,
+            depot.id(),
+            new RecordAccountSnapshotRequest(today(), null, List.of(holding(vt.id(), "40"))));
+    execute(
+        "INSERT INTO import_batch (workspace_id, account_id, status, source_kind)"
+            + " SELECT workspace_id, id, 'DISCARDED', 'DOCUMENT' FROM account WHERE id = ?",
+        depot.id());
+    execute(
+        "UPDATE account_snapshot SET source = 'DOCUMENT', withdrawn_at = now(),"
+            + " import_batch_id = (SELECT id FROM import_batch) WHERE id = ?",
+        recorded.id());
+
+    confirmation(token, HttpMethod.PUT, depot.id(), recorded.id(), recorded.version() + 1)
+        .expectStatus()
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(
+            count(
+                "SELECT count(*) FROM account_snapshot"
+                    + " WHERE id = ? AND units_confirmed_at IS NOT NULL",
+                recorded.id()))
+        .isZero();
+  }
+
+  @Test
+  void anotherWorkspacesSnapshotCannotBeConfirmed() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
+    AccountSnapshotResponse recorded =
+        recordOk(
+            token,
+            depot.id(),
+            new RecordAccountSnapshotRequest(today(), null, List.of(holding(vt.id(), "40"))));
+    WorkspaceLoginFixtures.createStandardUser(
+        anonymousClient(),
+        WorkspaceLoginFixtures.loginAdministrator(anonymousClient()).accessToken(),
+        "other@example.com",
+        PASSWORD,
+        "Other Workspace",
+        "CHF");
+    String stranger = login("other@example.com");
+
+    for (HttpMethod method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
+      confirmation(stranger, method, depot.id(), recorded.id(), recorded.version())
+          .expectStatus()
+          .isNotFound();
+    }
+    assertThat(get(token, depot.id(), recorded.id())).isEqualTo(recorded);
   }
 
   @Test

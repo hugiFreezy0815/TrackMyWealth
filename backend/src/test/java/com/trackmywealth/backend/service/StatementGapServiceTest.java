@@ -32,7 +32,8 @@ class StatementGapServiceTest {
   void differentBalancesWithDaysBetweenAreAGap() {
     ImportedStatement march = statement(MAR_1, "140", MAR_1.plusDays(30), "90");
 
-    assertThat(StatementGapService.unconnected(List.of(march, JANUARY)))
+    assertThat(
+            StatementGapService.unconnected(List.of(march, JANUARY)).stream().flatMap(List::stream))
         .singleElement()
         .satisfies(
             gap -> {
@@ -58,6 +59,36 @@ class StatementGapServiceTest {
             StatementGapService.unconnected(
                 List.of(JANUARY, february, statement(MAR_1, "140", MAR_1.plusDays(30), "90"))))
         .isEmpty();
+  }
+
+  // A file exported before the day's last booking closes on the statement's day with another
+  // balance; which of the two was imported first, or has the smaller id, must not matter.
+  @Test
+  void oneOfSeveralStatementsOfADayIsEnoughToConnect() {
+    ImportedStatement exported = statement(null, null, JAN_31, "120");
+    ImportedStatement march = statement(MAR_1, "100", MAR_1.plusDays(30), "90");
+    ImportedStatement exportedInMarch =
+        statement(MAR_1.plusDays(5), "95", MAR_1.plusDays(30), "92");
+
+    for (ImportedStatement other : List.of(exported, sameWithNewId(exported))) {
+      assertThat(StatementGapService.unconnected(List.of(JANUARY, other, march))).isEmpty();
+      assertThat(StatementGapService.unconnected(List.of(march, other, JANUARY))).isEmpty();
+    }
+    assertThat(StatementGapService.unconnected(List.of(JANUARY, exportedInMarch, march))).isEmpty();
+  }
+
+  @Test
+  void aDayWithSeveralStatementsIsOneGapWhenNoneConnects() {
+    ImportedStatement exported = statement(null, null, JAN_31, "120");
+    ImportedStatement march = statement(MAR_1, "140", MAR_1.plusDays(30), "90");
+
+    assertThat(StatementGapService.unconnected(List.of(JANUARY, exported, march)))
+        .singleElement()
+        .satisfies(
+            pairs ->
+                assertThat(pairs)
+                    .extracting(StatementGap::earlier)
+                    .containsExactlyInAnyOrder(JANUARY, exported));
   }
 
   @Test
@@ -106,6 +137,11 @@ class StatementGapServiceTest {
   private static AccountDayAmount day(int dayOfFebruary, String amount) {
     return new AccountDayAmount(
         ACCOUNT, LocalDate.of(2026, 2, dayOfFebruary), new BigDecimal(amount));
+  }
+
+  private static ImportedStatement sameWithNewId(ImportedStatement statement) {
+    return statement(
+        null, null, statement.closingDate(), statement.closingBalance().toPlainString());
   }
 
   private static ImportedStatement statement(

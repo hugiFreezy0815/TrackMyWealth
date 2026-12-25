@@ -104,7 +104,8 @@ class DataCheckControllerTest {
             "app_user",
             "workspace_member",
             "portfolio",
-            "workspace")) {
+            "workspace",
+            "fx_rate")) {
       jdbc.execute("DELETE FROM " + table);
     }
   }
@@ -199,6 +200,66 @@ class DataCheckControllerTest {
 
     assertThat(check.accountId()).isEqualTo(depot.id());
     assertThat(check.asOf()).isEqualTo(old);
+  }
+
+  // An import cannot renew the rate, so the check would never go away.
+  @Test
+  void anOldExchangeRateAloneDoesNotMakeTheStatementOld() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse security = createSecurity(token, "US9220427424", "Vanguard Total World");
+    jdbc.update(
+        "INSERT INTO fx_rate (base_currency, quote_currency, rate_date, rate, source)"
+            + " VALUES ('USD', 'CHF', ?, 0.8, 'ECB')",
+        today().minusDays(60));
+    recordOk(
+        token,
+        depot.id(),
+        new RecordAccountSnapshotRequest(
+            today(),
+            BigDecimal.ZERO,
+            List.of(
+                new SnapshotHoldingRequest(
+                    security.id(),
+                    new BigDecimal("5"),
+                    null,
+                    null,
+                    null,
+                    new BigDecimal("500"),
+                    "USD"))));
+
+    // The value is STALE all the same, as the account list shows it.
+    client(token)
+        .get()
+        .uri("/api/v1/accounts")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(String.class)
+        .value(accounts -> assertThat(accounts).contains("\"valueStatus\":\"STALE\""));
+    assertThat(ofKind(token, DataCheckKind.VALUE_STALE)).isEmpty();
+    assertThat(ofKind(token, DataCheckKind.VALUE_UNKNOWN)).isEmpty();
+  }
+
+  @Test
+  void anOldStatementIsReportedBesideAnOpenBalanceDifference() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse cash = createAccount(token, "Everyday", "CASH");
+    recordOpeningBalance(token, cash.id(), "100");
+    recordOk(token, cash.id(), balanceOnly(today(), "142.10"));
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse security = createSecurity(token, "CH0038863350", "Nestle");
+    AccountSnapshotResponse old =
+        recordOk(
+            token, depot.id(), holdings(today().minusYears(1), security.id(), "5", "500", "400"));
+    // The difference moves to the depot: its value is UNRECONCILED now, not STALE.
+    jdbc.update(
+        "UPDATE reconciliation_result SET account_id = ?, snapshot_id = ? WHERE status = 'OPEN'",
+        depot.id(),
+        old.id());
+
+    assertThat(only(token, DataCheckKind.BALANCE_DIFFERS).accountId()).isEqualTo(depot.id());
+    assertThat(only(token, DataCheckKind.VALUE_STALE).accountId()).isEqualTo(depot.id());
   }
 
   @Test
@@ -402,6 +463,74 @@ class DataCheckControllerTest {
     assertThat(ofKind(token, DataCheckKind.DUPLICATE_SUSPECTED)).isEmpty();
   }
 
+  // Two coffees of one day: the first export ends between them, the next one holds both.
+  @Test
+  void bookingsOneFileListsSeparatelyAreNotSuspected() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse cash = createAccount(token, "Everyday", "CASH");
+    UUID first = statement(cash.id(), "COMMITTED", null, null, today(), "1");
+    UUID second = statement(cash.id(), "COMMITTED", null, null, today(), "1");
+    TransactionResponse morning = expense(token, cash.id(), "-4", "Coffee");
+    imported(morning, first);
+    TransactionResponse noon = expense(token, cash.id(), "-4", "Coffee");
+    imported(noon, second);
+    assertThat(ofKind(token, DataCheckKind.DUPLICATE_SUSPECTED)).hasSize(1);
+
+    foundAsDuplicate(second, 1, morning);
+    assertThat(ofKind(token, DataCheckKind.DUPLICATE_SUSPECTED)).isEmpty();
+
+    // A third one entered by hand is in no file: all three are shown to compare.
+    TransactionResponse byHand = expense(token, cash.id(), "-4", "Coffee");
+    assertThat(only(token, DataCheckKind.DUPLICATE_SUSPECTED).transactionIds())
+        .containsExactly(morning.id(), noon.id(), byHand.id());
+
+    // A preview nobody committed is no evidence.
+    UUID preview = statement(cash.id(), "PARSED", null, null, today(), "1");
+    foundAsDuplicate(preview, 1, morning);
+    foundAsDuplicate(preview, 2, byHand);
+    foundAsDuplicate(preview, 3, noon);
+    assertThat(ofKind(token, DataCheckKind.DUPLICATE_SUSPECTED)).hasSize(1);
+  }
+
+  @Test
+  void differentReferencesOfOneSourceAreDifferentBookings() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse cash = createAccount(token, "Everyday", "CASH");
+    TransactionResponse one = expense(token, cash.id(), "-4", "Coffee");
+    imported(one, statement(cash.id(), "COMMITTED", null, null, today(), "1"));
+    TransactionResponse other = expense(token, cash.id(), "-4", "Coffee");
+    imported(other, statement(cash.id(), "COMMITTED", null, null, today(), "1"));
+
+    referenced(one, "DOCUMENT", "REF-1");
+    referenced(other, "DOCUMENT", "REF-2");
+    assertThat(ofKind(token, DataCheckKind.DUPLICATE_SUSPECTED)).isEmpty();
+    // A CAMT reference and a PDF's say nothing about each other, nor do those of two sources.
+    referenced(other, "DOCUMENT", "CAMT:NTRY:2");
+    assertThat(ofKind(token, DataCheckKind.DUPLICATE_SUSPECTED)).hasSize(1);
+    referenced(other, "CSV", "REF-2");
+    assertThat(ofKind(token, DataCheckKind.DUPLICATE_SUSPECTED)).hasSize(1);
+  }
+
+  @Test
+  void theTransactionIdsAreCutAtFiftyButTheCountIsNot() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse security = createSecurity(token, "CH0038863350", "Nestle");
+    int sales = DataCheckResponse.MAX_TRANSACTION_IDS + 1;
+    TransactionResponse oldest =
+        trade(token, depot.id(), security.id(), "-1", "10", today().minusDays(sales));
+    for (int day = 1; day < sales; day++) {
+      trade(token, depot.id(), security.id(), "-1", "10", today().minusDays(day));
+    }
+
+    DataCheckResponse check = only(token, DataCheckKind.SELL_WITHOUT_BUY);
+
+    assertThat(check.count()).isEqualTo(sales);
+    assertThat(check.transactionIds())
+        .hasSize(DataCheckResponse.MAX_TRANSACTION_IDS)
+        .doesNotContain(oldest.id());
+  }
+
   // A correction or a restored void does not name the import its booking came from.
   @Test
   void aCorrectedImportedRowKeepsItsOrigin() {
@@ -594,6 +723,26 @@ class DataCheckControllerTest {
 
   private void imported(TransactionResponse transaction, UUID batch) {
     jdbc.update("UPDATE transaction SET import_batch_id = ? WHERE id = ?", batch, transaction.id());
+  }
+
+  // What a commit leaves of a row the ledger held already.
+  private void foundAsDuplicate(UUID batch, int row, TransactionResponse booked) {
+    jdbc.update(
+        "INSERT INTO import_row_raw (workspace_id, import_batch_id, row_number, raw_data,"
+            + " parse_status, included, duplicate_of_transaction_id)"
+            + " SELECT workspace_id, id, ?, '{}', 'DUPLICATE', false, ? FROM import_batch"
+            + " WHERE id = ?",
+        row,
+        booked.id(),
+        batch);
+  }
+
+  private void referenced(TransactionResponse transaction, String source, String reference) {
+    jdbc.update(
+        "UPDATE transaction SET source = ?, external_id = ? WHERE id = ?",
+        source,
+        reference,
+        transaction.id());
   }
 
   private UUID statement(

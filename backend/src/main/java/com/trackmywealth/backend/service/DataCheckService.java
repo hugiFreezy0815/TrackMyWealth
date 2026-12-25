@@ -12,7 +12,6 @@ import com.trackmywealth.backend.dto.ResolvedDataCheckResponse;
 import com.trackmywealth.backend.dto.StatementGap;
 import com.trackmywealth.backend.dto.SuspectedDuplicate;
 import com.trackmywealth.backend.dto.UnitsFinding;
-import com.trackmywealth.backend.dto.ValueStatus;
 import com.trackmywealth.backend.entity.Account;
 import com.trackmywealth.backend.entity.ImportBatch;
 import com.trackmywealth.backend.entity.Security;
@@ -174,20 +173,20 @@ public class DataCheckService {
   // Everything the accounts' valuations and newest holdings statements tell, from one read.
   private List<DataCheckResponse> valueAndHoldings(
       Map<UUID, Account> accounts, Map<UUID, PortfolioSection> sections, String currency) {
+    LocalDate today = businessDateService.today();
     MultiCurrencyValuations valuations =
-        accountValuationService.valueAllIn(
-            accounts.values(), List.of(currency), businessDateService.today());
+        accountValuationService.valueAllIn(accounts.values(), List.of(currency), today);
     List<DataCheckResponse> checks = new ArrayList<>();
     for (AccountValuation valuation : valuations.in(currency)) {
       UUID accountId = valuation.accountId();
-      ValueStatus status = ValueStatus.of(valuation);
-      if (status == ValueStatus.UNKNOWN) {
+      if (!valuation.valueKnown()) {
         checks.add(
             check(DataCheckKind.VALUE_UNKNOWN, accounts.get(accountId))
                 .affecting(sections.get(accountId))
                 .build());
-      } else if (status == ValueStatus.STALE && valuation.valueSourceStale()) {
-        // An old exchange rate alone also makes a value STALE, but no member can fix that.
+      } else if (accountValuationService.isSourceOutdated(valuation, today)) {
+        // Not ValueStatus.STALE: an old exchange rate alone also makes a value STALE, but no member
+        // can fix that, and an open balance difference hides an old statement behind UNRECONCILED.
         checks.add(
             check(DataCheckKind.VALUE_STALE, accounts.get(accountId))
                 .dated(valuation.valueSourceDate())
