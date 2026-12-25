@@ -107,6 +107,7 @@ export function syntheticRow(
     warnings: [],
     resultingTransactionId: null,
     recheck: null,
+    correction: null,
     ...changes,
   };
 }

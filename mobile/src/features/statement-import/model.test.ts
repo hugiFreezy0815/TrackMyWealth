@@ -69,6 +69,7 @@ const row = (status: string, included: boolean): ImportRow => ({
   warnings: [],
   resultingTransactionId: null,
   recheck: null,
+  correction: null,
 });
 
 describe('statement import acceptance rules (#492)', () => {

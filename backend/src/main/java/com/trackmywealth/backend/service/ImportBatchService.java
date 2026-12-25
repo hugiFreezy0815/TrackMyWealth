@@ -15,7 +15,9 @@ import com.trackmywealth.backend.dto.ImportParseResult;
 import com.trackmywealth.backend.dto.ImportPdfStatement;
 import com.trackmywealth.backend.dto.ImportRateNeed;
 import com.trackmywealth.backend.dto.ImportRecheck;
+import com.trackmywealth.backend.dto.ImportRowCorrectionResponse;
 import com.trackmywealth.backend.dto.ImportRowErrorResponse;
+import com.trackmywealth.backend.dto.ImportRowFileValues;
 import com.trackmywealth.backend.dto.ImportRowRecheck;
 import com.trackmywealth.backend.dto.ImportRowResponse;
 import com.trackmywealth.backend.dto.ImportSameFileResponse;
@@ -687,7 +689,7 @@ public class ImportBatchService {
   }
 
   // The summary of a PARSED batch whose rows the ledger may have overtaken since (#308).
-  private ImportBatchResponse recheckedSummary(
+  ImportBatchResponse recheckedSummary(
       ImportBatch batch, Account account, AuthenticatedUserPrincipal actor) {
     return summary(batch, account, List.of(), recheck(batch), actor);
   }
@@ -743,6 +745,23 @@ public class ImportBatchService {
         VersionPreconditionService.persistedVersion(batch.getVersion(), VERSIONED_RESOURCE));
   }
 
+  /** One row as {@link #rows} shows it: as the commit would take it now. */
+  ImportRowResponse row(ImportBatch batch, Account account, int rowNumber) {
+    ImportRowRaw row = requireRow(batch, rowNumber);
+    ImportRecheck recheck = recheck(batch);
+    UUID duplicateOf = duplicateOfId(row, recheck);
+    return rowResponse(
+        row,
+        recheck.of(row.getId()),
+        account,
+        duplicateOf == null
+            ? null
+            : duplicateService
+                .duplicateTargets(account.getId(), Set.of(duplicateOf))
+                .get(duplicateOf),
+        LocaleContextHolder.getLocale());
+  }
+
   /** The canonical values a row was stored with, or {@code null} for a row that was unreadable. */
   CanonicalImportRow canonical(ImportRowRaw row) {
     return rowJson.canonical(row);
@@ -773,7 +792,7 @@ public class ImportBatchService {
 
   // A row number of a batch the caller may see: nothing is enumerated by trying others, so a
   // missing one is a plain 404 (reviewed in ArchitectureTest).
-  private ImportRowRaw requireRow(ImportBatch batch, int rowNumber) {
+  ImportRowRaw requireRow(ImportBatch batch, int rowNumber) {
     return rowRepository
         .findByImportBatchIdAndRowNumber(batch.getId(), rowNumber)
         .orElseThrow(
@@ -1014,7 +1033,20 @@ public class ImportBatchService {
         error,
         warnings,
         row.getResultingTransactionId(),
-        rechecked == null ? null : rechecked.recheck());
+        rechecked == null ? null : rechecked.recheck(),
+        correctionOf(row, locale));
+  }
+
+  // US-07-43: what the file said about a row a member corrected; null for any other row.
+  private ImportRowCorrectionResponse correctionOf(ImportRowRaw row, Locale locale) {
+    if (!row.isCorrected()) {
+      return null;
+    }
+    ImportRowFileValues file = rowJson.fileValues(row);
+    return new ImportRowCorrectionResponse(
+        row.getCorrectedAt(),
+        file.canonical(),
+        file.isError() ? message(file.errorCode(), file.errorArgs(), locale) : null);
   }
 
   // The row's status as the commit would take it.

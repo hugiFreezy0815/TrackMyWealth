@@ -113,7 +113,41 @@ public class ImportStagingService {
     }
     Map<Integer, UUID> duplicates =
         duplicateService.findDuplicates(account.getId(), batch.getSourceKind(), recordable);
+    List<StagedImportRow> staged = preview(account, checked, duplicates, actor);
+    int duplicateCount = countOf(staged, ImportBatchValues.ROW_DUPLICATE);
+    int errorCount = countOf(staged, ImportBatchValues.ROW_ERROR);
+    int skippedCount = countOf(staged, ImportBatchValues.ROW_SKIPPED);
+    rowBatchRepository.deleteByBatch(batch.getId());
+    rowBatchRepository.insertAll(batch.getId(), batch.getWorkspaceId(), staged);
 
+    batch.setStatus(ImportBatchValues.PARSED);
+    batch.setParsedAt(OffsetDateTime.now(clock));
+    batch.setRowCount(checked.size());
+    batch.setDuplicateRowCount(duplicateCount);
+    batch.setErrorRowCount(errorCount);
+    batchRepository.saveAndFlush(batch);
+    if (LOG.isInfoEnabled()) {
+      LOG.info(
+          "Staged import batch {}: {} rows, {} duplicates, {} errors, {} skipped",
+          batch.getId(),
+          checked.size(),
+          duplicateCount,
+          errorCount,
+          skippedCount);
+    }
+  }
+
+  /**
+   * {@code checked} as the preview stores them, each with its status and warnings: rows the ledger
+   * accepts or that carry their error, and the ledger row each of {@code duplicates} (by row
+   * number) holds. Writes nothing. Also what a corrected row (US-07-43) is stored as.
+   */
+  @Transactional(readOnly = true)
+  public List<StagedImportRow> preview(
+      Account account,
+      List<ParsedImportRow> checked,
+      Map<Integer, UUID> duplicates,
+      AuthenticatedUserPrincipal actor) {
     LocalDate today = LocalDate.now(clock);
     LocalDate openingDate =
         accountSnapshotRepository
@@ -145,46 +179,22 @@ public class ImportStagingService {
             ? savingsPocketService.previewWarning(account).orElse(null)
             : null;
     List<StagedImportRow> staged = new ArrayList<>(checked.size());
-    int duplicateCount = 0;
-    int errorCount = 0;
-    int skippedCount = 0;
     for (ParsedImportRow row : checked) {
-      UUID duplicateOf = duplicates.get(row.rowNumber());
-      if (duplicateOf != null) {
-        duplicateCount++;
-      } else if (row.isError()) {
-        errorCount++;
-      } else if (row.isSkipped()) {
-        skippedCount++;
-      }
       staged.add(
           staged(
               row,
-              duplicateOf,
+              duplicates.get(row.rowNumber()),
               account,
               today,
               openingDate,
               matched.contains(row.rowNumber()),
               pocketWarning));
     }
-    rowBatchRepository.deleteByBatch(batch.getId());
-    rowBatchRepository.insertAll(batch.getId(), batch.getWorkspaceId(), staged);
+    return staged;
+  }
 
-    batch.setStatus(ImportBatchValues.PARSED);
-    batch.setParsedAt(OffsetDateTime.now(clock));
-    batch.setRowCount(checked.size());
-    batch.setDuplicateRowCount(duplicateCount);
-    batch.setErrorRowCount(errorCount);
-    batchRepository.saveAndFlush(batch);
-    if (LOG.isInfoEnabled()) {
-      LOG.info(
-          "Staged import batch {}: {} rows, {} duplicates, {} errors, {} skipped",
-          batch.getId(),
-          checked.size(),
-          duplicateCount,
-          errorCount,
-          skippedCount);
-    }
+  private static int countOf(List<StagedImportRow> rows, String status) {
+    return (int) rows.stream().filter(row -> status.equals(row.status())).count();
   }
 
   // One bank reference is one booking: from the second row carrying it on, a row is an error.

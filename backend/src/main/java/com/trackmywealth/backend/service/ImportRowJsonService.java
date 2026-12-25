@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.service;
 
 import com.trackmywealth.backend.dto.CanonicalImportRow;
+import com.trackmywealth.backend.dto.ImportRowFileValues;
 import com.trackmywealth.backend.entity.ImportRowRaw;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -24,9 +25,22 @@ public class ImportRowJsonService {
 
   /** The canonical values a row was stored with, or {@code null} for a row that was unreadable. */
   public CanonicalImportRow canonical(ImportRowRaw row) {
-    return row.getCanonicalData() == null
-        ? null
-        : objectMapper.readValue(row.getCanonicalData(), CanonicalImportRow.class);
+    return canonical(row.getCanonicalData());
+  }
+
+  /** What the file said about {@code row}: its own values, or those a correction replaced. */
+  public ImportRowFileValues fileValues(ImportRowRaw row) {
+    return row.isCorrected()
+        ? new ImportRowFileValues(
+            canonical(row.getFileCanonicalData()),
+            row.getFileErrorCode(),
+            stringMap(row.getFileErrorArgs()))
+        : new ImportRowFileValues(
+            canonical(row), row.getErrorCode(), stringMap(row.getErrorArgs()));
+  }
+
+  private CanonicalImportRow canonical(String json) {
+    return json == null ? null : objectMapper.readValue(json, CanonicalImportRow.class);
   }
 
   /** A JSON object of strings, in its stored order (raw cells, message arguments). */
