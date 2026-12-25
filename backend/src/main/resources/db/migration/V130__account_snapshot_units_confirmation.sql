@@ -18,4 +18,4 @@ ADD CONSTRAINT chk_account_snapshot_units_confirmation CHECK (
 );
 
 COMMENT ON COLUMN account_snapshot.units_confirmed_at IS
-'US-07-45 (#699): when a member confirmed that the units match the broker; NULL when not confirmed.';
+'US-07-45 (#699): when a member confirmed that the units match the broker; NULL if not confirmed.';

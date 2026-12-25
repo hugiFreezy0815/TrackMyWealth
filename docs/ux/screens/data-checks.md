@@ -55,36 +55,45 @@ Done recently  ▸
 "Affects:" (which totals carry a badge because of it) · one primary fix action. No colour-only
 meaning.
 
-Severity:
-- **Affects a total** (⚠ warning): the issue changes net worth or a section total (unreconciled
-  balance, unknown value, negative units).
-- **Limits detail** (ⓘ info): the totals are right, but a detail is missing (no cost basis,
-  unidentified security, uncategorised transactions).
+Severity (`severity` of each check):
+- **Affects a total** (⚠ warning, `AFFECTS_TOTAL`): the issue makes net worth or a section total
+  uncertain (unreconciled balance, unknown value). `affectedSections` names the section.
+- **Limits detail** (ⓘ info, `LIMITS_DETAIL`): the totals do not depend on it. Units are in this
+  group (PO 2026-12-25): a depot is valued from its newest holdings statement, not from its
+  orders. A doubled or missing booking that makes a balance wrong raises `BALANCE_DIFFERS` by
+  itself.
 
-## Check kinds and their sources
+## Check kinds
 
-| Kind | Title (EN draft) | Source today | Fix action |
+All kinds come from one call, `GET /api/v1/data-checks` (#699): `open` (warnings first, then in the
+order below) and `resolved`. The response holds codes, IDs, counts and server amounts; the app
+words them. Archived accounts are not checked.
+
+| Kind | Title (EN draft) | Rule and fields | Fix action |
 |---|---|---|---|
-| `BALANCE_DIFFERS` | "{account} differs from its statement" | `GET /api/v1/accounts` → items with `valueStatus = UNRECONCILED`; the details come from `GET /api/v1/accounts/{id}/reconciliations?size=1` → `differenceAmount`, `asOf`, `probableCause` | M15 Reconcile (accept / dismiss / reopen endpoints exist) |
-| `VALUE_UNKNOWN` | "The value of {account} is unknown" | `valueStatus = UNKNOWN` | add a valuation / opening balance ([S6](add-account.md) step 2) or import a statement |
-| `VALUE_STALE` | "{account}: newest statement is from {date}" | `valueStatus = STALE`, `valueSourceDate` | import a statement ([S7](import-statement.md)) |
-| `COST_BASIS_MISSING` | "{n} positions have no cost basis" | `AccountRow.missingCostBasisCount` per depot | per position: enter a cost basis. This works today by replacing the newest holdings snapshot with `reportedCostBasis` set on that holding (`PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}` + `If-Match`, the other holdings unchanged). **G15-2** asks for a single-position endpoint so the app need not resend the whole snapshot. #589 also reads it from statements |
-| `COST_BASIS_FOREIGN` | "{n} positions have a cost basis in another currency" | `foreignCurrencyCostBasisCount` | info only, with the explanation; #527 resolves it |
-| `SECURITY_UNRESOLVED` | "{n} securities could not be identified" | open holdings imports with `holdings.unresolvedCount > 0` | "Find security" (`POST /api/v1/securities` with the position's `ticker`, or its ISIN if it has one), in the S7 v2 review. New securities with an ISIN are added by the import and not counted (#779) |
-| `SECURITY_INCOMPLETE` | "{security}: asset class and country missing" | `SecurityResponse.completeness` | info; explains "Unknown" in the allocation |
-| `UNCATEGORISED` | "{n} transactions need a category" | per account `GET …/transactions?uncategorized=true&size=1` → `totalElements` | S3 with the Uncategorised filter |
-| `NEGATIVE_UNITS` | "{security}: more units sold than bought" | **G15-1** (no source) | open the sell transaction; "Import an older statement" or "Add the missing buy" (M18) |
-| `SELL_WITHOUT_BUY`, `STATEMENT_GAP`, `DUPLICATE_SUSPECTED` | … | **G15-1** | per kind |
+| `BALANCE_DIFFERS` | "{account} differs from its statement" | an open reconciliation difference: `differenceAmount`, `currency`, `asOf`, `probableCause`, `reconciliationId` | M15 Reconcile (accept / dismiss / reopen endpoints exist) |
+| `VALUE_UNKNOWN` | "The value of {account} is unknown" | the account has no known value | add a valuation / opening balance ([S6](add-account.md) step 2) or import a statement |
+| `VALUE_STALE` | "{account}: newest statement is from {date}" | the value's source is old (`asOf`). An old exchange rate alone is not reported: no member can fix it | import a statement ([S7](import-statement.md)) |
+| `COST_BASIS_MISSING` | "{n} positions have no cost basis" | `count`, `securityIds` per depot | per position: enter a cost basis. This works today by replacing the newest holdings snapshot with `reportedCostBasis` set on that holding (`PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}` + `If-Match`, the other holdings unchanged). **G15-2** asks for a single-position endpoint so the app need not resend the whole snapshot. #589 also reads it from statements |
+| `COST_BASIS_FOREIGN` | "{n} positions have a cost basis in another currency" | `count`, `securityIds` per depot | info only, with the explanation |
+| `SECURITY_UNRESOLVED` | "{n} securities could not be identified" | one per open holdings import: `count`, `importBatchIds` | "Find security" (`POST /api/v1/securities` with the position's `ticker`, or its ISIN if it has one), in the S7 v2 review. New securities with an ISIN are added by the import and not counted (#779) |
+| `SECURITY_INCOMPLETE` | "{security}: asset class and country missing" | one per held security, however many depots hold it: `securityId`, `missingFields`; no account | info; explains "Unknown" in the allocation |
+| `UNCATEGORISED` | "{n} transactions need a category" | `count` per account | S3 with the Uncategorised filter |
+| `NEGATIVE_UNITS` | "{security}: more units sold than known" | some units were known, but more were sold: `missingUnits`, `transactionIds` (the sales) | open the sell transaction; "Import an older statement" or "Add the missing buy" (M18) |
+| `SELL_WITHOUT_BUY` | "{security}: sold without a buy" | a sale with no earlier buy and no earlier holdings statement listing the security; fields as above. A security has this kind or `NEGATIVE_UNITS`, never both | as above |
+| `STATEMENT_GAP` | "{account}: a statement may be missing" | two consecutive imported statements whose balances do not connect: `periodStart` to `asOf`, `differenceAmount`, both `importBatchIds` | import the statement between them |
+| `DUPLICATE_SUSPECTED` | "{n} bookings may be entered twice" | per account: same booking date, amount and currency, but from two imports, or one import and one manual entry. `count`, `transactionIds` (equal bookings follow each other) | open the transactions; remove one |
 
-**Gap G15-1 is the main one:** a workspace endpoint `GET /api/v1/data-checks` that returns the
-open checks (kind, severity, affected account / security / transaction IDs, amounts, the totals
-they affect, `probableCause`). Until it ships, S15 builds the list from the sources above.
-That is a **count of rows**, never a money figure, so it does not break FR-API-010. The kinds
-marked G15-1 stay hidden.
-
-Loading cost without G15-1: the account list (1 call) and, per unreconciled account, its newest
-reconciliation (at most 4 in parallel). Uncategorised counts reuse S3's request. S15 loads lazily:
-the S1 banner count uses only the account list.
+Details of the rules:
+- **Units.** Within one day buys count before sells. A holdings statement resets the known units
+  from the next day on; a statement that does not list a security says nothing about it. The
+  ledger has no splits, so a sale after one can be reported until a later statement is imported.
+- **Statement gap.** A file that states no opening balance is not compared with the one before
+  it. A later statement must open after the earlier one closed. A difference that the ledger's
+  transactions in between explain is not reported.
+- **Duplicates.** Equal rows of one file, and a duplicate the member forced into an import, are
+  not reported.
+- `transactionIds` holds the newest 50; `count` is never cut.
 
 ## Units check (M36): "Do the units match your broker?"
 
@@ -101,9 +110,10 @@ Compare with your broker's app or statement.
           [ All match ]          [ Done ]
 ```
 
-- "All match" marks every row and closes the card. The answer is stored **on the device** per
-  snapshot (a convenience, not a record). **Gap G15-3:** a server "confirmed by member" flag
-  on the snapshot would carry it to other devices.
+- "All match" marks every row and closes the card. It confirms the whole snapshot on the server:
+  `PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}/units-confirmation` + `If-Match`;
+  `DELETE` takes it back. `unitsConfirmedAt` of the snapshot carries the answer to other devices.
+  The server clears it when the snapshot's units change. The answers per row stay on the device.
 - "Differs" asks "What does your broker show?" (units field), then offers:
   1. **Import a newer holdings statement** ([S7](import-statement.md)),
   2. **Correct the units of this snapshot**: `PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}`
@@ -118,7 +128,7 @@ Compare with your broker's app or statement.
 | S1 data status banner | count of open checks of severity "Affects a total" + "Review" → S15 |
 | S9 / S11 right rail (web) | "Data checks" card scoped to the section / depot |
 | S11 / S12 position row | "No cost basis" text, an ⓘ for an unidentified security |
-| S3 transaction row | ⚠ for a transaction named by a check (G15-1) |
+| S3 transaction row | ⚠ for a transaction named by a check (`transactionIds`) |
 | Any explanation sheet | "Fix" link to the matching check |
 
 ## Actions
@@ -128,23 +138,23 @@ Compare with your broker's app or statement.
 | Filter chip | client filter over the loaded list (by kind group) |
 | Primary fix | the screen named in the table |
 | ⋯ → "Not a problem" | **only** for `BALANCE_DIFFERS` (dismiss reconciliation, exists) and info kinds stored on the device. Hidden for the others |
-| "Done recently" | checks resolved in the last 30 days (G15-1); hidden until then |
+| "Done recently" | `resolved`: balance differences resolved, accepted or dismissed in the last 30 days (PO 2026-12-25). Other kinds just disappear once fixed; hidden when empty |
 
 ## States
 
 | State | Rule |
 |---|---|
 | No open checks | `EmptyState` "All checks passed" / "Alles geprüft": "Your figures are complete as far as we can tell." |
-| A source fails | the loaded checks show; `ErrorBanner` "Some checks could not be loaded" + Retry |
+| The call fails | `ErrorBanner` + Retry (README): there is one source, so no partial list |
 | Loading, offline, error | README |
 
 ## API gaps
 
+G15-1 (`GET /api/v1/data-checks`) and G15-3 (units confirmation) are served since #699.
+
 | Gap | Needed for | Owner story |
 |---|---|---|
-| G15-1 `GET /api/v1/data-checks` (kinds, severity, affected IDs, totals affected, resolved list) | one source, negative units, gaps, duplicates, "Done recently" | #699 |
 | G15-2 write the cost basis of one position without resending the snapshot (optional; the snapshot `PUT` works) | simpler `COST_BASIS_MISSING` fix | EPIC 15, with #589 |
-| G15-3 member confirmation on a holdings snapshot | units check across devices | #699 |
 
 ## Acceptance checks for the UI story
 

@@ -531,10 +531,14 @@ class DataCheckControllerTest {
 
   private void correctAmount(
       String token, UUID accountId, TransactionResponse original, String amount) {
+    // Read anew: marking the row as imported raised its version.
+    Integer version =
+        jdbc.queryForObject(
+            "SELECT version FROM transaction WHERE id = ?", Integer.class, original.id());
     client(token)
         .put()
         .uri("/api/v1/accounts/{accountId}/transactions/{id}", accountId, original.id())
-        .header("If-Match", "\"" + original.version() + "\"")
+        .header("If-Match", "\"" + version + "\"")
         .contentType(MediaType.APPLICATION_JSON)
         .body(
             Map.of(
