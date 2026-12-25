@@ -322,7 +322,9 @@ hint (PO rule).
 - `row.correction != null` marks the row `Edited`; "Show original" reads `correction.fileValues`
   (`null` when the file's row was unreadable), `correction.fileError` and `rawData`.
 - ERROR rows can be corrected as well and become importable; an unreadable one is in the account's
-  currency. SKIPPED rows cannot. Values the ledger refuses are a 422 whose `detail` is the reason:
+  currency. SKIPPED rows cannot. A changed description has at most 500 characters; the file's own
+  may be longer and stays valid unchanged. Values the ledger refuses are a 422 whose `detail` is
+  the reason:
   keep the sheet open and show it.
 
 **Undo for the member.** "Edited" rows can be reset ("Use the file's value"):

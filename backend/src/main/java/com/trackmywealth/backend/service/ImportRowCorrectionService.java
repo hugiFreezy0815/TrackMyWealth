@@ -45,7 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
  *       ImportRecheckService}): the row may now match a booking, and the booking it matched before
  *       may now belong to another row. A row found duplicate is excluded, even one the member had
  *       forced in: that decision was about other values. A new row the member had left out stays
- *       out.
+ *       out, also when it was a duplicate in between.
  *   <li><b>Bank reference.</b> It stays with the row, and with it the rule that one reference is
  *       one booking. Only a row whose reference an earlier row of the file carries ({@code
  *       IMPORT_ROW_EXTERNAL_ID_REPEATED}) loses it once corrected: the ledger takes it once.
@@ -97,7 +97,8 @@ public class ImportRowCorrectionService {
    * transactions, as for an upload: the provider can take seconds (#223), and the batch's lock must
    * not be held meanwhile.
    *
-   * @throws ResponseStatusException 422 for a {@code SKIPPED} row, or values the ledger refuses
+   * @throws ResponseStatusException 422 for a {@code SKIPPED} row, a changed description that is
+   *     too long, or values the ledger refuses
    */
   public CorrectedImportRowResponse correct(
       UUID accountId,
@@ -200,15 +201,16 @@ public class ImportRowCorrectionService {
       ParsedImportRow values,
       boolean correction,
       AuthenticatedUserPrincipal actor) {
+    // Remembered on the row: once it is a duplicate, its exclusion no longer tells.
     boolean leftOut =
-        ImportBatchValues.ROW_PARSED.equals(row.getParseStatus()) && !row.isIncluded();
+        row.isLeftOut()
+            || ImportBatchValues.ROW_PARSED.equals(row.getParseStatus()) && !row.isIncluded();
     StagedImportRow staged =
         stagingService.preview(account, List.of(values), Map.of(), actor).get(0);
-    boolean included = staged.included() && !leftOut;
     if (correction) {
-      rowBatchRepository.storeCorrection(row.getId(), staged, included, actor.userId());
+      rowBatchRepository.storeCorrection(row.getId(), staged, leftOut, actor.userId());
     } else {
-      rowBatchRepository.storeFileValues(row.getId(), staged, included);
+      rowBatchRepository.storeFileValues(row.getId(), staged, leftOut);
     }
     // Written by JDBC: the managed row is stale, and the re-check must read the new values.
     entityManager.detach(row);
@@ -250,10 +252,26 @@ public class ImportRowCorrectionService {
 
   private ParsedImportRow correctedRow(
       Account account, ImportRowRaw row, ImportRowCorrectionRequest request) {
+    ImportRowFileValues file = rowJson.fileValues(row);
+    requireDescriptionFits(file.canonical(), request);
     return ParsedImportRow.parsed(
         row.getRowNumber(),
         rowJson.stringMap(row.getRawData()),
-        corrected(rowJson.fileValues(row), request, account.getNativeCurrency()));
+        corrected(file, request, account.getNativeCurrency()));
+  }
+
+  // A CSV or PDF row's own text can be longer than what a member may write: it stays correctable
+  // in its other values, without losing the bank's text.
+  static void requireDescriptionFits(CanonicalImportRow file, ImportRowCorrectionRequest request) {
+    String description = request.description();
+    if (description != null
+        && description.length() > ImportRowCorrectionRequest.DESCRIPTION_MAX_LENGTH
+        && (file == null || !description.equals(file.description()))) {
+      throw unprocessable(
+          "A changed description can have at most "
+              + ImportRowCorrectionRequest.DESCRIPTION_MAX_LENGTH
+              + " characters.");
+    }
   }
 
   /**

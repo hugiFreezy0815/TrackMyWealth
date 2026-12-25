@@ -762,6 +762,12 @@ public class ImportBatchService {
         LocaleContextHolder.getLocale());
   }
 
+  /** The booking date the file gave a readable row, whatever a member corrected it to. */
+  LocalDate fileBookingDate(ImportRowRaw row) {
+    CanonicalImportRow file = rowJson.fileValues(row).canonical();
+    return file == null ? row.getBookingDate() : file.bookingDate();
+  }
+
   /** The canonical values a row was stored with, or {@code null} for a row that was unreadable. */
   CanonicalImportRow canonical(ImportRowRaw row) {
     return rowJson.canonical(row);

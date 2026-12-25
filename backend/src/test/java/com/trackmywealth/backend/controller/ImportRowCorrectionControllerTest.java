@@ -13,6 +13,8 @@ import com.trackmywealth.backend.dto.ImportRowInclusionRequest;
 import com.trackmywealth.backend.dto.ImportRowResponse;
 import com.trackmywealth.backend.dto.ImportTemplateRequest;
 import com.trackmywealth.backend.dto.ImportTemplateResponse;
+import com.trackmywealth.backend.dto.LoginRequest;
+import com.trackmywealth.backend.dto.LoginResponse;
 import com.trackmywealth.backend.dto.PageResponse;
 import com.trackmywealth.backend.dto.TransactionHistoryEntryResponse;
 import com.trackmywealth.backend.dto.TransactionResponse;
@@ -27,6 +29,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -213,6 +217,147 @@ class ImportRowCorrectionControllerTest {
     assertThat(matching.row().included()).isFalse();
   }
 
+  @Test
+  void aLeftOutRowStaysOutWhenItWasADuplicateInBetween() {
+    TransactionResponse booked = recordManual("-20.00", "Pharmacy");
+    ImportBatchResponse batch =
+        upload("2019-01-05;-2.00;CHF;Kiosk;;", "2019-01-07;-7.00;CHF;Bakery;;");
+    ImportBatchResponse left = include(batch.id(), batch.version(), 1, false);
+    CorrectedImportRowResponse duplicate =
+        correct(left, 1, request("EXPENSE", DAY, "-20.00", "Kiosk"));
+    assertThat(duplicate.row().status()).isEqualTo("DUPLICATE");
+
+    CorrectedImportRowResponse again =
+        correct(duplicate.batch(), 1, request("EXPENSE", DAY, "-21.00", "Kiosk"));
+    assertThat(again.row().status()).isEqualTo("PARSED");
+    assertThat(again.row().included()).isFalse();
+    CorrectedImportRowResponse reset =
+        reset(correct(again.batch(), 1, request("EXPENSE", DAY, "-20.00", "Kiosk")).batch(), 1);
+    assertThat(reset.row().status()).isEqualTo("PARSED");
+    assertThat(reset.row().included()).isFalse();
+
+    // Nor does it come back when the booking it duplicated goes away.
+    CorrectedImportRowResponse matching =
+        correct(reset.batch(), 1, request("EXPENSE", DAY, "-20.00", "Kiosk"));
+    removeFromLedger(booked.id());
+    assertThat(row(batch.id(), 1).status()).isEqualTo("PARSED");
+    assertThat(row(batch.id(), 1).included()).isFalse();
+    ImportBatchResponse committed = commit(account, batch.id(), matching.batch().version());
+    assertThat(committed.counts().imported()).isEqualTo(1);
+    assertThat(row(batch.id(), 1).included()).isFalse();
+  }
+
+  @Test
+  void aLeftOutRowTheMemberIncludesAgainIsAnOrdinaryRow() {
+    recordManual("-20.00", "Pharmacy");
+    ImportBatchResponse batch = upload("2019-01-05;-2.00;CHF;Kiosk;;");
+    ImportBatchResponse left = include(batch.id(), batch.version(), 1, false);
+    CorrectedImportRowResponse renamed =
+        correct(left, 1, request("EXPENSE", DAY, "-2.00", "Kiosk Bern"));
+    ImportBatchResponse in = include(batch.id(), renamed.batch().version(), 1, true);
+
+    CorrectedImportRowResponse duplicate =
+        correct(in, 1, request("EXPENSE", DAY, "-20.00", "Kiosk"));
+    assertThat(duplicate.row().included()).isFalse();
+    assertThat(reset(duplicate.batch(), 1).row().included()).isTrue();
+  }
+
+  // --- the next import ---------------------------------------------------------------------------
+
+  /** Product owner's standing rule: importing a file twice never books anything twice. */
+  @Test
+  void theSameRowInALaterFileIsTheDuplicateOfItsCorrectedBooking() {
+    ImportBatchResponse batch =
+        upload("2019-01-05;-2.00;CHF;Kiosk;;", "2019-01-06;-6.00;CHF;Bakery;;");
+    CorrectedImportRowResponse amount =
+        correct(batch, 1, request("EXPENSE", DAY, "-20.00", "Pharmacy"));
+    // Its corrected date is outside the later file's dates.
+    CorrectedImportRowResponse date =
+        correct(amount.batch(), 2, request("EXPENSE", DAY.plusDays(60), "-6.00", "Bakery"));
+    commit(account, batch.id(), date.batch().version());
+
+    ImportBatchResponse later =
+        upload(
+            "2019-01-05;-2.00;CHF;Kiosk;;",
+            "2019-01-06;-6.00;CHF;Bakery;;",
+            "2019-01-09;-9.00;CHF;Cinema;;");
+
+    assertThat(rows(later.id(), "").content())
+        .extracting(ImportRowResponse::status)
+        .containsExactly("DUPLICATE", "DUPLICATE", "PARSED");
+    assertThat(row(later.id(), 1).duplicateOf().amount()).isEqualByComparingTo("-20.00");
+    commit(account, later.id(), later.version());
+    assertThat(count("SELECT count(*) FROM transaction")).isEqualTo(3);
+  }
+
+  /** An edit in the ledger replaces the row; the file's values still lead to the one in effect. */
+  @Test
+  void aCorrectedBookingEditedInTheLedgerIsStillTheDuplicate() {
+    ImportBatchResponse batch = upload("2019-01-05;-2.00;CHF;Kiosk;;");
+    CorrectedImportRowResponse corrected =
+        correct(batch, 1, request("EXPENSE", DAY, "-20.00", "Kiosk"));
+    commit(account, batch.id(), corrected.batch().version());
+    editInLedger(row(batch.id(), 1).resultingTransactionId(), "-22.00", "Kiosk Bern");
+
+    ImportBatchResponse later = upload("2019-01-05;-2.00;CHF;Kiosk;;");
+
+    assertThat(row(later.id(), 1).status()).isEqualTo("DUPLICATE");
+    assertThat(row(later.id(), 1).duplicateOf().amount()).isEqualByComparingTo("-22.00");
+  }
+
+  @Test
+  void aCorrectedBookingThatWasRemovedIsNoDuplicate() {
+    ImportBatchResponse batch = upload("2019-01-05;-2.00;CHF;Kiosk;;");
+    CorrectedImportRowResponse corrected =
+        correct(batch, 1, request("EXPENSE", DAY, "-20.00", "Kiosk"));
+    commit(account, batch.id(), corrected.batch().version());
+    removeFromLedger(row(batch.id(), 1).resultingTransactionId());
+
+    ImportBatchResponse later = upload("2019-01-05;-2.00;CHF;Kiosk;;");
+
+    assertThat(row(later.id(), 1).status()).isEqualTo("PARSED");
+    assertThat(row(later.id(), 1).included()).isTrue();
+  }
+
+  /** The file pairs the legs by reference and day; a corrected date does not part them. */
+  @Test
+  void theLegsOfAnExchangeAreLinkedAlthoughOneDateWasCorrected() throws Exception {
+    template =
+        createTemplate(
+                simpleTemplate(
+                    "Exchange",
+                    SIMPLE_COLUMNS,
+                    new ImportColumnMapping(
+                        "Date",
+                        null,
+                        "Amount",
+                        null,
+                        null,
+                        "Currency",
+                        "Text",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "Reference")))
+            .id();
+    storeRate("EUR", "CHF", "1.10");
+    ImportBatchResponse batch =
+        upload("2019-01-05;-110.00;CHF;Exchange;G1;", "2019-01-05;100.00;EUR;Exchange;G1;");
+    assertThat(batch.counts().newRows()).isEqualTo(2);
+    CorrectedImportRowResponse corrected =
+        correct(batch, 1, request("EXPENSE", DAY.plusDays(1), "-110.00", "Exchange"));
+
+    commit(account, batch.id(), corrected.batch().version());
+
+    assertThat(count("SELECT count(*) FROM transaction WHERE is_internal_transfer")).isEqualTo(2);
+  }
+
   // --- commit and history -----------------------------------------------------------------------
 
   /** Acceptance criterion 2. */
@@ -366,6 +511,73 @@ class ImportRowCorrectionControllerTest {
         .isEqualTo("No exchange rate from XAF to CHF is available for 2019-01-05.");
   }
 
+  /** A CSV row's own text is not cut, so it must not stand in the way of its other values. */
+  @Test
+  void aLongTextOfTheFileCanStayButNotBeReplacedByAnother() {
+    String text = "x".repeat(620);
+    ImportBatchResponse batch = upload("2019-01-05;-2.00;CHF;" + text + ";;");
+
+    CorrectedImportRowResponse corrected =
+        correct(batch, 1, request("EXPENSE", DAY, "-3.00", text));
+    assertThat(corrected.row().canonical().amount()).isEqualByComparingTo("-3.00");
+    assertThat(corrected.row().canonical().description()).isEqualTo(text);
+
+    int version = corrected.batch().version();
+    correction(batch.id(), 1, version, request("EXPENSE", DAY, "-3.00", "y".repeat(501)))
+        .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+        .expectBody()
+        .jsonPath("$.detail")
+        .isEqualTo("A changed description can have at most 500 characters.");
+    correction(batch.id(), 1, version, request("EXPENSE", DAY, "-3.00", "y".repeat(500))).isOk();
+  }
+
+  // --- access ------------------------------------------------------------------------------------
+
+  @Test
+  void aBatchUnderAnotherOrAnUnknownAccountIsTheAuditedNotFound() throws Exception {
+    ImportBatchResponse batch = upload("2019-01-05;-2.00;CHF;Kiosk;;");
+    UUID own = account;
+
+    for (UUID other : List.of(createAccount("Other", "CASH", "CHF"), UUID.randomUUID())) {
+      account = other;
+      assertNotFound(token, batch);
+    }
+
+    account = own;
+    awaitDenials(batch.id(), 2);
+    assertThat(row(batch.id(), 1).correction()).isNull();
+  }
+
+  @Test
+  void neitherAnotherWorkspaceNorAnAdministratorReachesARow() {
+    ImportBatchResponse batch = upload("2019-01-05;-2.00;CHF;Kiosk;;");
+    String administrator =
+        WorkspaceLoginFixtures.loginAdministrator(anonymousClient()).accessToken();
+    WorkspaceLoginFixtures.createStandardUser(
+        anonymousClient(), administrator, "other@example.com", PASSWORD, "Other", "CHF");
+
+    assertNotFound(login("other@example.com"), batch);
+    for (RestTestClient.ResponseSpec response : bothWrites(administrator, batch)) {
+      response.expectStatus().is4xxClientError();
+    }
+    assertThat(row(batch.id(), 1).correction()).isNull();
+  }
+
+  @Test
+  void anArchivedAccountTakesNoCorrection() throws Exception {
+    ImportBatchResponse batch = upload("2019-01-05;-2.00;CHF;Kiosk;;");
+    execute("UPDATE account SET status = 'ARCHIVED', archived_at = now() WHERE id = ?", account);
+
+    for (RestTestClient.ResponseSpec response : bothWrites(token, batch)) {
+      response
+          .expectStatus()
+          .isEqualTo(HttpStatus.CONFLICT)
+          .expectBody()
+          .jsonPath("$.code")
+          .isEqualTo("ACCOUNT_ARCHIVED");
+    }
+  }
+
   @Test
   void aCorrectionNeedsTheBatchsCurrentVersionAnOpenBatchAndAnExistingRow() {
     ImportBatchResponse batch = upload("2019-01-05;-2.00;CHF;Kiosk;;");
@@ -460,6 +672,128 @@ class ImportRowCorrectionControllerTest {
   private static ImportRowCorrectionRequest request(
       String type, LocalDate day, String amount, String description) {
     return new ImportRowCorrectionRequest(type, day, new BigDecimal(amount), description);
+  }
+
+  private void assertNotFound(String bearer, ImportBatchResponse batch) {
+    for (RestTestClient.ResponseSpec response : bothWrites(bearer, batch)) {
+      response.expectStatus().isNotFound();
+    }
+  }
+
+  // A valid correction and a reset of the batch's first row, as bearer.
+  private List<RestTestClient.ResponseSpec> bothWrites(String bearer, ImportBatchResponse batch) {
+    String version = "\"" + batch.version() + "\"";
+    return List.of(
+        client(bearer)
+            .put()
+            .uri(correctionUri(batch.id(), 1))
+            .header(HttpHeaders.IF_MATCH, version)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request("EXPENSE", DAY, "-3.00", "Kiosk"))
+            .exchange(),
+        client(bearer)
+            .delete()
+            .uri(correctionUri(batch.id(), 1))
+            .header(HttpHeaders.IF_MATCH, version)
+            .exchange());
+  }
+
+  private String login(String email) {
+    return anonymousClient()
+        .post()
+        .uri("/api/v1/auth/login")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new LoginRequest(email, PASSWORD))
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(LoginResponse.class)
+        .returnResult()
+        .getResponseBody()
+        .tokens()
+        .accessToken();
+  }
+
+  // The denials are written in their own transactions, after the answer.
+  private void awaitDenials(UUID batchId, int atLeast) throws InterruptedException {
+    Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+    long found;
+    do {
+      found =
+          count(
+              "SELECT count(*) FROM authorization_denial_log"
+                  + " WHERE requested_entity_type = 'ImportBatch' AND requested_entity_id = ?",
+              batchId);
+      if (found >= atLeast) {
+        return;
+      }
+      Thread.sleep(100);
+    } while (Instant.now().isBefore(deadline));
+    assertThat(found).isGreaterThanOrEqualTo(atLeast);
+  }
+
+  private void storeRate(String base, String quote, String rate) throws SQLException {
+    execute(
+        "INSERT INTO fx_rate (base_currency, quote_currency, rate_date, rate, source)"
+            + " VALUES (?, ?, ?, ?, 'ECB') ON CONFLICT DO NOTHING",
+        base,
+        quote,
+        DAY,
+        new BigDecimal(rate));
+  }
+
+  // An imported row is voided, which needs a reason; one recorded by hand is deleted.
+  private void removeFromLedger(UUID transactionId) {
+    client()
+        .delete()
+        .uri(transactionUri(transactionId) + "?reason=Booked%20twice")
+        .header(HttpHeaders.IF_MATCH, transactionEtag(transactionId))
+        .exchange()
+        .expectStatus()
+        .is2xxSuccessful();
+  }
+
+  private void editInLedger(UUID transactionId, String amount, String description) {
+    client()
+        .put()
+        .uri(transactionUri(transactionId))
+        .header(HttpHeaders.IF_MATCH, transactionEtag(transactionId))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(
+            Map.of(
+                "transactionType",
+                "EXPENSE",
+                "bookingDate",
+                DAY.toString(),
+                "amount",
+                amount,
+                "currency",
+                "CHF",
+                "merchantDescription",
+                description,
+                "reason",
+                "Wrong amount",
+                "clearExecutedAt",
+                false))
+        .exchange()
+        .expectStatus()
+        .is2xxSuccessful();
+  }
+
+  private String transactionUri(UUID transactionId) {
+    return "/api/v1/accounts/" + account + "/transactions/" + transactionId;
+  }
+
+  private String transactionEtag(UUID transactionId) {
+    return client()
+        .get()
+        .uri(transactionUri(transactionId))
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .returnResult(String.class)
+        .getResponseHeaders()
+        .getETag();
   }
 
   private CorrectedImportRowResponse correct(
@@ -768,6 +1102,27 @@ class ImportRowCorrectionControllerTest {
   }
 
   private static ImportTemplateRequest simpleTemplate(String name, List<String> headerColumns) {
+    return simpleTemplate(
+        name,
+        headerColumns,
+        new ImportColumnMapping(
+            "Date",
+            null,
+            "Amount",
+            null,
+            null,
+            "Currency",
+            "Text",
+            null,
+            "Reference",
+            null,
+            "MCC",
+            null,
+            null));
+  }
+
+  private static ImportTemplateRequest simpleTemplate(
+      String name, List<String> headerColumns, ImportColumnMapping mapping) {
     return new ImportTemplateRequest(
         name,
         null,
@@ -783,20 +1138,7 @@ class ImportRowCorrectionControllerTest {
         "SINGLE_SIGNED_COLUMN",
         "PER_ROW",
         null,
-        new ImportColumnMapping(
-            "Date",
-            null,
-            "Amount",
-            null,
-            null,
-            "Currency",
-            "Text",
-            null,
-            "Reference",
-            null,
-            "MCC",
-            null,
-            null),
+        mapping,
         Map.of(),
         null,
         headerColumns,

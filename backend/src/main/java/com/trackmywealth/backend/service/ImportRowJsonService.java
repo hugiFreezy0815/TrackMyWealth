@@ -39,7 +39,8 @@ public class ImportRowJsonService {
             canonical(row), row.getErrorCode(), stringMap(row.getErrorArgs()));
   }
 
-  private CanonicalImportRow canonical(String json) {
+  /** Canonical values as stored, or {@code null} for none. */
+  public CanonicalImportRow canonical(String json) {
     return json == null ? null : objectMapper.readValue(json, CanonicalImportRow.class);
   }
 

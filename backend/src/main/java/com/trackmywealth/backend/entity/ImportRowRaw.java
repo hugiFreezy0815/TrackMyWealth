@@ -90,6 +90,10 @@ public class ImportRowRaw {
   @Column(name = "corrected_by", updatable = false)
   private UUID correctedBy;
 
+  // Set by a correction of a row the member had left out; cleared when the member includes it.
+  @Column(name = "left_out", nullable = false)
+  private boolean leftOut;
+
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "file_canonical_data", columnDefinition = JSONB, updatable = false)
   private String fileCanonicalData;
@@ -131,6 +135,7 @@ public class ImportRowRaw {
 
   public void setIncluded(boolean included) {
     this.included = included;
+    this.leftOut = leftOut && !included;
   }
 
   public UUID getDuplicateOfTransactionId() {
@@ -172,6 +177,11 @@ public class ImportRowRaw {
   /** Whether a member corrected the row: its values are theirs, the file's in {@code file*}. */
   public boolean isCorrected() {
     return correctedAt != null;
+  }
+
+  /** Whether the member had left the row out when it was corrected, and has not included it. */
+  public boolean isLeftOut() {
+    return leftOut;
   }
 
   public OffsetDateTime getCorrectedAt() {

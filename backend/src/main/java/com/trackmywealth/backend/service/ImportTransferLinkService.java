@@ -72,6 +72,23 @@ public class ImportTransferLinkService {
    */
   public static ImportTransferPlan plan(
       Account account, List<CanonicalImportRow> rows, UUID savingsPocketAccountId) {
+    return plan(
+        account,
+        rows,
+        rows.stream().map(CanonicalImportRow::bookingDate).toList(),
+        savingsPocketAccountId);
+  }
+
+  /**
+   * As {@link #plan(Account, List, UUID)}, for rows a member may have corrected (US-07-43): {@code
+   * fileDates} holds the booking date the file gave each of {@code rows}. The file names the legs
+   * of an exchange by reference and day, so a corrected date does not part them.
+   */
+  public static ImportTransferPlan plan(
+      Account account,
+      List<CanonicalImportRow> rows,
+      List<LocalDate> fileDates,
+      UUID savingsPocketAccountId) {
     if (account.isHasStatementCycle() || account.isHasAmortisation()) {
       return new ImportTransferPlan(List.of(), List.of(), null);
     }
@@ -83,7 +100,7 @@ public class ImportTransferLinkService {
         pocketMoves.add(i);
       } else if (row.groupReference() != null && isLeg(row)) {
         legsByGroup
-            .computeIfAbsent(row.groupReference() + '|' + row.bookingDate(), k -> new ArrayList<>())
+            .computeIfAbsent(row.groupReference() + '|' + fileDates.get(i), k -> new ArrayList<>())
             .add(i);
       }
     }

@@ -15,6 +15,7 @@ import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -121,7 +122,8 @@ public class ImportStagingService {
     rowBatchRepository.insertAll(batch.getId(), batch.getWorkspaceId(), staged);
 
     batch.setStatus(ImportBatchValues.PARSED);
-    batch.setParsedAt(OffsetDateTime.now(clock));
+    // As the database keeps it, so the answer is what a later read says.
+    batch.setParsedAt(OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
     batch.setRowCount(checked.size());
     batch.setDuplicateRowCount(duplicateCount);
     batch.setErrorRowCount(errorCount);

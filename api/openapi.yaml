@@ -26941,8 +26941,8 @@ components:
             \ unreadable, in the account's currency."
         description:
           type: string
-          maxLength: 500
-          minLength: 0
+          description: "At most 500 characters, unless it is the file's own description\
+            \ unchanged, which may be longer."
       required:
       - amount
       - bookingDate

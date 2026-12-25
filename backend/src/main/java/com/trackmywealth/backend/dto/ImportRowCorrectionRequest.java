@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -26,9 +25,16 @@ public record ImportRowCorrectionRequest(
         @NotNull
         @Digits(integer = 16, fraction = 4)
         BigDecimal amount,
-    @Size(max = ImportRowCorrectionRequest.DESCRIPTION_MAX_LENGTH) String description) {
+    @Schema(
+            description =
+                "At most 500 characters, unless it is the file's own description unchanged, which"
+                    + " may be longer.")
+        String description) {
 
-  /** As long as the longest description a CAMT statement's row keeps. */
+  /**
+   * As long as the longest description a CAMT statement's row keeps. Checked by the service, which
+   * knows the file's own.
+   */
   public static final int DESCRIPTION_MAX_LENGTH = 500;
 
   public ImportRowCorrectionRequest {

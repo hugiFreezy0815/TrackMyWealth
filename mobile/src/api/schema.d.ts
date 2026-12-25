@@ -3084,6 +3084,7 @@ export interface components {
        * @description Signed like the row's canonical amount (negative leaves the account), in the row's currency; never zero. For a row the file left unreadable, in the account's currency.
        */
       amount: DecimalString;
+      /** @description At most 500 characters, unless it is the file's own description unchanged, which may be longer. */
       description?: string;
     };
     ImportRowCorrectionResponse: {
