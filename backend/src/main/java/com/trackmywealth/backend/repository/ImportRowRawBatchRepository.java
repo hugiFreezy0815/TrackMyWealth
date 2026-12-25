@@ -36,11 +36,35 @@ public class ImportRowRawBatchRepository {
           + " duplicate_of_transaction_id = ? WHERE id = ?";
 
   private static final String MARK_NEW =
-      "UPDATE import_row_raw SET parse_status = 'PARSED', included = TRUE,"
+      "UPDATE import_row_raw SET parse_status = 'PARSED', included = NOT left_out,"
           + " duplicate_of_transaction_id = NULL WHERE id = ?";
 
   private static final String REPOINT_DUPLICATE =
       "UPDATE import_row_raw SET duplicate_of_transaction_id = ? WHERE id = ?";
+
+  // A row's values as a preview stores them, on their own: no duplicate until the re-check says so.
+  private static final String SET_VALUES =
+      "UPDATE import_row_raw SET duplicate_of_transaction_id = NULL, parse_status = ?,"
+          + " included = ?, left_out = ?, warning_codes = ?, error_code = ?,"
+          + " error_args = CAST(? AS json), canonical_data = CAST(? AS jsonb), booking_date = ?,"
+          + " amount = ?, currency = ?,";
+
+  // The first correction keeps the file's values; a later one leaves them as they are. now() is the
+  // database clock the transaction's history is ordered by (#711).
+  private static final String CORRECT =
+      SET_VALUES
+          + " file_canonical_data = CASE WHEN corrected_at IS NULL THEN canonical_data"
+          + " ELSE file_canonical_data END,"
+          + " file_error_code = CASE WHEN corrected_at IS NULL THEN error_code"
+          + " ELSE file_error_code END,"
+          + " file_error_args = CASE WHEN corrected_at IS NULL THEN error_args"
+          + " ELSE file_error_args END,"
+          + " corrected_at = now(), corrected_by = ? WHERE id = ?";
+
+  private static final String RESET_TO_FILE =
+      SET_VALUES
+          + " file_canonical_data = NULL, file_error_code = NULL, file_error_args = NULL,"
+          + " corrected_at = NULL, corrected_by = NULL WHERE id = ?";
 
   private final JdbcTemplate jdbcTemplate;
 
@@ -77,8 +101,8 @@ public class ImportRowRawBatchRepository {
   }
 
   /**
-   * Records duplicate rows whose booking the ledger no longer holds (#287): each becomes a new,
-   * included {@code PARSED} row.
+   * Records duplicate rows whose booking the ledger no longer holds (#287): each becomes a new
+   * {@code PARSED} row, included unless the member had left it out (US-07-43).
    */
   public void markNew(List<UUID> rowIds) {
     jdbcTemplate.batchUpdate(
@@ -94,6 +118,48 @@ public class ImportRowRawBatchRepository {
    */
   public void repointDuplicates(List<UUID> rowIds, List<UUID> transactionIds) {
     updatePairs(REPOINT_DUPLICATE, rowIds, transactionIds);
+  }
+
+  /**
+   * US-07-43: gives the row {@code correctedBy}'s values, {@code values}, and keeps the file's
+   * beside them. It is stored as a new row, excluded if the member had left it out ({@code
+   * leftOut}); the caller's re-check marks it a duplicate.
+   */
+  public void storeCorrection(
+      UUID rowId, StagedImportRow values, boolean leftOut, UUID correctedBy) {
+    jdbcTemplate.update(
+        CORRECT,
+        (PreparedStatement statement) -> {
+          bindValues(statement, values, leftOut);
+          statement.setObject(11, correctedBy);
+          statement.setObject(12, rowId);
+        });
+  }
+
+  /** US-07-43: gives a corrected row the file's own values, {@code values}, back. */
+  public void storeFileValues(UUID rowId, StagedImportRow values, boolean leftOut) {
+    jdbcTemplate.update(
+        RESET_TO_FILE,
+        (PreparedStatement statement) -> {
+          bindValues(statement, values, leftOut);
+          statement.setObject(11, rowId);
+        });
+  }
+
+  // The parameters of SET_VALUES.
+  private static void bindValues(PreparedStatement statement, StagedImportRow row, boolean leftOut)
+      throws SQLException {
+    statement.setString(1, row.status());
+    statement.setBoolean(2, row.included() && !leftOut);
+    statement.setBoolean(3, leftOut);
+    statement.setArray(
+        4, statement.getConnection().createArrayOf("text", row.warningCodes().toArray()));
+    statement.setString(5, row.errorCode());
+    statement.setString(6, row.errorArgsJson());
+    statement.setString(7, row.canonicalJson());
+    statement.setObject(8, row.bookingDate(), Types.DATE);
+    statement.setBigDecimal(9, row.amount());
+    statement.setString(10, row.currency());
   }
 
   // Runs sql once per row: the transaction id as its first parameter, the row id as its second.

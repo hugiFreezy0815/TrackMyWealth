@@ -13,7 +13,9 @@ public record TransactionHistoryEntryResponse(
     OffsetDateTime occurredAt,
     @Schema(
             description =
-                "Open set; a client shows an unknown kind generically. Known: IMPORTED, CREATED,"
+                "Open set; a client shows an unknown kind generically. Known: IMPORTED,"
+                    + " IMPORT_CORRECTED (a member corrected the file's row in the import's preview,"
+                    + " before it was recorded), CREATED,"
                     + " CATEGORY_ASSIGNED (automatic, or an older reset), CATEGORY_CHANGED (a"
                     + " member's choice), CATEGORY_RESET (a member's reset to automatic),"
                     + " CORRECTED, VOIDED, DELETED, RESTORED.")
@@ -31,6 +33,6 @@ public record TransactionHistoryEntryResponse(
                 "CORRECTED: the row this one corrects. VOIDED: the reversing entry. RESTORED: the"
                     + " voided row this copy restores.")
         @Nullable UUID relatedTransactionId,
-    @Schema(description = "IMPORTED: the import the row came from.")
+    @Schema(description = "IMPORTED, IMPORT_CORRECTED: the import the row came from.")
         @Nullable TransactionImportBatchResponse importBatch,
     @Schema(description = "VOIDED: the reason given.") @Nullable String reason) {}

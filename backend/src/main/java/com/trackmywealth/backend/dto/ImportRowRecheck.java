@@ -17,6 +17,11 @@ public record ImportRowRecheck(
     return new ImportRowRecheck(ImportBatchValues.RECHECK_NEW, true, null, wasIncluded);
   }
 
+  /** A duplicate whose booking is gone, but which the member had left out before (US-07-43). */
+  public static ImportRowRecheck becameNewLeftOut() {
+    return new ImportRowRecheck(ImportBatchValues.RECHECK_NEW, false, null, false);
+  }
+
   /** A duplicate whose booking another ledger row holds now: included or not as before. */
   public static ImportRowRecheck repointed(UUID holder, boolean wasIncluded) {
     return new ImportRowRecheck(

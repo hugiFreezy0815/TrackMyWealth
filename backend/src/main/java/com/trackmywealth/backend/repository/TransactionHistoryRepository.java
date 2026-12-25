@@ -31,6 +31,8 @@ public class TransactionHistoryRepository {
   // events: ordinal orders events of one instant chronologically - a row's end (VOIDED, DELETED)
   // before its replacement's start (IMPORTED, CREATED, CORRECTED, RESTORED), before an automatic
   // category decision, before a member's (an override carried to a copy, or a reset).
+  // IMPORT_CORRECTED: the member corrected the row in the import's preview, before the commit that
+  // recorded it (US-07-43).
   private static final String EVENTS =
       """
       WITH RECURSIVE chain AS (
@@ -70,6 +72,13 @@ public class TransactionHistoryRepository {
             FROM chain c
             LEFT JOIN import_batch ib ON ib.id = c.import_batch_id
            WHERE c.corrects_transaction_id IS NULL AND c.restores_transaction_id IS NULL
+          UNION ALL
+          SELECT r.corrected_at, 'IMPORT_CORRECTED', r.corrected_by, NULL::uuid, NULL::uuid,
+                 NULL::uuid, r.import_batch_id, NULL::text, 2, c.id
+            FROM chain c
+            JOIN import_row_raw r
+              ON r.resulting_transaction_id = c.id AND r.workspace_id = c.workspace_id
+           WHERE r.corrected_at IS NOT NULL
           UNION ALL
           SELECT l.assigned_at,
                  CASE WHEN l.is_reset THEN 'CATEGORY_RESET'

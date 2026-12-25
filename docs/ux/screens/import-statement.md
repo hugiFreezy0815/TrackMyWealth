@@ -175,7 +175,7 @@ import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BAT
 |---|---|---|
 | M34 and W17 have no filter chips | Filter chips in the review | Accepted by the PO 2026-12-04 |
 | Trade rows | Hidden | Need #274 |
-| ⋯ "Correct" and "Edited" | Hidden | Need #698 |
+| ⋯ "Correct" and "Edited" | Hidden | The API is ready (#698); the app part is #854 |
 | M34 tiles: New, Possible duplicates, Errors | The same three tiles; Skipped only as a chip, warnings on their rows | PO 2026-12-05 (#755) |
 | W17 has no × | × on every width | without the bottom Cancel (#755) it is the one way to discard an open import |
 | M34 title is the review heading | The screen title "Import statement" stays above it | one header per screen; the review heading sits in the content |
@@ -314,10 +314,20 @@ Description (and for trades Units, Price). Saving marks the row `Edited` (badge 
 original" with the raw value). **The duplicate check runs again** on the corrected row: the
 server answers with the new status, and a row that became a duplicate switches off with the
 hint (PO rule).
-- **Gap G7-4 (#698):** `PATCH …/rows/{rowNumber}` accepts only `included`. Row correction needs a
-  server endpoint that stores the override and re-runs the duplicate check.
+- **G7-4 (#698), API ready:** `PUT …/imports/{batchId}/rows/{rowNumber}/correction`
+  `{ transactionType, bookingDate, amount, description }` + `If-Match: "{batch.version}"` →
+  `{ batch, row }`: the batch's new counts and version, and the row with its new status. Send all
+  four values, prefilled from `canonical`. Other rows can change too, so reload the rows shown.
+- `row.correction != null` marks the row `Edited`; "Show original" reads `correction.fileValues`
+  (`null` when the file's row was unreadable), `correction.fileError` and `rawData`.
+- ERROR rows can be corrected as well and become importable; an unreadable one is in the account's
+  currency. SKIPPED rows cannot. A changed description has at most 500 characters; the file's own
+  may be longer and stays valid unchanged. Values the ledger refuses are a 422 whose `detail` is
+  the reason:
+  keep the sheet open and show it.
 
-**Undo for the member.** "Edited" rows can be reset ("Use the file's value").
+**Undo for the member.** "Edited" rows can be reset ("Use the file's value"):
+`DELETE …/rows/{rowNumber}/correction` + `If-Match`, same answer. An ERROR row is then an error again.
 
 ### Step 3 v2: done
 

@@ -114,6 +114,7 @@ base). Requirement IDs below refer to the consolidated v5 specification unless n
 | `V124` | Idempotent creates (US-29-14, #574): `idempotency_key` (workspace, user, operation, key, SHA-256 request fingerprint, `IN_PROGRESS`/`COMPLETED`, stored response status and body, `expires_at`), unique per workspace, user, operation and key; workspace RLS; cascades with its workspace and user. `SECURITY DEFINER` `purge_expired_idempotency_keys(now, limit)`, `EXECUTE` revoked from `PUBLIC` and granted to `trackmywealth_runtime` only (see "Idempotent creates" below). Numbered after #628's `V122`/`V123` |
 | `V126` | Cost basis from holdings statements (US-15-08, #589): `import_holding_row.reported_cost_basis` (`NUMERIC(20,4)`, positions only, `>= 0`); version 2 of the Swissquote PDF and PF-5 XLSX holdings templates reads the average purchase price (`averagePrice`), version 1 no longer current; `snapshot_holding.cost_basis_import_batch_id` (the batch that filled a held position's empty cost basis; snapshot part `COST_BASIS`) |
 | `V127` | Administrator workspace boundary (US-03-08, #414): refuses legacy administrator-to-member links and adds a check against new links. The restricted workspace metadata function returns IDs and names. |
+| `V129` | Correction of an import preview row (US-07-43, #698): `import_row_raw.corrected_at`, `corrected_by` and what the file said before it, `file_canonical_data`, `file_error_code`, `file_error_args`; `left_out` (the member had left the row out when it was corrected). `chk_import_row_raw_correction_recorded` (author and time together, file values only with them) and `chk_import_row_raw_corrected_is_readable` (a corrected row is `PARSED` or `DUPLICATE`), `chk_import_row_raw_left_out_excluded`; partial index `idx_import_row_raw_corrected` for the duplicate rule |
 
 All twenty of the original migrations have been applied end-to-end against a real PostgreSQL 16
 instance as part of this design (including a positive/negative row-level-security test as a
@@ -1194,6 +1195,24 @@ fill `{0}`, `{1}`, ... in order. The canonical values stay on error rows that ha
 reconciliation's `MISSING_TRANSACTION`. `GET .../errors.csv` exports the error rows in the source's
 delimiter and encoding (FR-IMP-012), formula-like cells defused.
 
+**Correcting a row (US-07-43, #698).** While the batch is `PARSED`, `PUT .../rows/{rowNumber}/correction`
+replaces a row's type, booking date, amount and description (`ImportRowCorrectionService`); `DELETE`
+takes the file's values back. The corrected values become the row's own (`canonical_data`,
+`booking_date`, `amount`, `currency`), so the re-check, the commit and the reconciliation read them;
+the file's move to `file_canonical_data` / `file_error_*` (V129), shown as the row's `correction`, and
+`raw_data` never changes. New, duplicate and `ERROR` rows can be corrected, `SKIPPED` rows cannot
+(422); a row the file left unreadable gets the account's currency. A correction the ledger would
+refuse, or without an exchange rate, is a 422 with the reason and stores nothing (product owner,
+2026-12-25). `ImportRecheckService` then runs over the whole batch: the row may become a `DUPLICATE`,
+which is excluded even if the member had forced the row in before, and a booking it no longer matches
+may make another row a duplicate. A new row the member had left out stays
+out, also when it was a duplicate in between (`left_out`, cleared when the member includes the
+row). The legs of a currency exchange are paired by the file's own dates, so a corrected date does
+not part them. The bank reference
+stays with the row; only a row refused as `IMPORT_ROW_EXTERNAL_ID_REPEATED` loses it. Parsing the
+batch again replaces its rows and drops their corrections. After the commit the transaction's history
+has an `IMPORT_CORRECTED` entry with the member and the time, read from the row.
+
 **Duplicate rule** (`ImportDuplicateService`, at preview and again at commit). (1) A row with a
 bank reference duplicates the account's row of the batch's source (`CSV`, `DOCUMENT` for a PDF,
 `API` later) with that `external_id`, excluding voided rows. V69 keeps their references as audit
@@ -1216,7 +1235,11 @@ duplicate of one import row at most, so *n* rows against *m* matches give min(n,
 Rows are paired with ledger rows of the same normalized description (trimmed, lower case, blanks
 collapsed, none = empty) first, so the preview shows the closest booking, then in file order; an
 augmenting-path step then pairs every row left over that the rule allows, so a greedy pairing never
-spends the only ledger row a referenced row may match. The ledger is read in two queries per batch;
+spends the only ledger row a referenced row may match. A booking whose
+import row a member had corrected (#698) is matched by the file's values as well as by its own, the
+file's first, so a later file with the original row does not book it twice; still one row at most.
+The ledger is read in three queries per batch (the third finds those bookings through
+`idx_import_row_raw_corrected`);
 rule 2 reads the file's date range through the `account_id, booking_date` prefix of
 `idx_transaction_account_date_order` (V115, formerly `idx_transaction_account_date`), so no
 further index was added. Reading a page of rows that point at ledger rows adds one query for them.

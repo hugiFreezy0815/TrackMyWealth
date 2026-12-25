@@ -16,6 +16,9 @@ import com.trackmywealth.backend.repository.ImportBatchRepository;
 import com.trackmywealth.backend.repository.ImportRowRawBatchRepository;
 import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,6 +93,32 @@ class ImportStagingServiceTest {
     staging.stage(batch, card, List.of(), Map.of(), actor);
 
     verify(rowChecks).matchedSettlementRows(eq(sourceId), eq("CHF"), eq(List.of()));
+  }
+
+  /** Linux clocks tick in nanoseconds, the database in microseconds: both must say the same. */
+  @Test
+  void theParseTimeIsAsPreciseAsTheDatabaseKeepsIt() {
+    Clock nanoseconds =
+        Clock.fixed(Instant.parse("2026-03-02T10:15:30.123456789Z"), ZoneOffset.UTC);
+    ImportStagingService precise =
+        new ImportStagingService(
+            batches,
+            rawRows,
+            rowChecks,
+            duplicates,
+            JsonMapper.builder().build(),
+            nanoseconds,
+            accounts,
+            access,
+            snapshots,
+            pockets);
+    Account account = mock(Account.class);
+    ImportBatch batch = mock(ImportBatch.class);
+    when(account.getNativeCurrency()).thenReturn("CHF");
+
+    precise.stage(batch, account, List.of(), Map.of(), mock(AuthenticatedUserPrincipal.class));
+
+    verify(batch).setParsedAt(OffsetDateTime.parse("2026-03-02T10:15:30.123456Z"));
   }
 
   @Test

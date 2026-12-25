@@ -37,6 +37,18 @@ class ImportTransferLinkServiceTest {
     assertThat(plan.pocketMoves()).isEmpty();
   }
 
+  /** US-07-43: the file paired them; a member's correction of one date does not part them. */
+  @Test
+  void theLegsOfAnExchangeStayTogetherWhenOneDateWasCorrected() {
+    List<CanonicalImportRow> rows =
+        List.of(
+            row("R-17", DAY.plusDays(1), "-39.71", "CHF", "EXPENSE"),
+            row("R-17", DAY, "41.37", "EUR", "INCOME"));
+
+    assertThat(ImportTransferLinkService.plan(account, rows, List.of(DAY, DAY), null).exchanges())
+        .containsExactly(new ImportRowPair(0, 1));
+  }
+
   @Test
   void aSharedReferenceOfOneCurrencyIsNoExchange() {
     // Like a collective booking whose entries all carry the day's one bank reference.

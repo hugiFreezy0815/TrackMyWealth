@@ -194,7 +194,12 @@ public class ImportCommitService {
         canonicals.stream().anyMatch(CanonicalImportRow::savingsPocket)
             ? savingsPocketService.pocketFor(account).map(Account::getId).orElse(null)
             : null;
-    ImportTransferPlan plan = ImportTransferLinkService.plan(account, canonicals, pocketId);
+    ImportTransferPlan plan =
+        ImportTransferLinkService.plan(
+            account,
+            canonicals,
+            included.stream().map(batchService::fileBookingDate).toList(),
+            pocketId);
     List<Transaction> recorded =
         transactionService.recordImported(
             account,

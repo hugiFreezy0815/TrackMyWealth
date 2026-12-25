@@ -1,11 +1,13 @@
 package com.trackmywealth.backend.controller;
 
+import com.trackmywealth.backend.dto.CorrectedImportRowResponse;
 import com.trackmywealth.backend.dto.IdempotencyClaim;
 import com.trackmywealth.backend.dto.ImportBatchResponse;
 import com.trackmywealth.backend.dto.ImportErrorExportResponse;
 import com.trackmywealth.backend.dto.ImportParseRequest;
 import com.trackmywealth.backend.dto.ImportRollbackRequest;
 import com.trackmywealth.backend.dto.ImportRollbackResponse;
+import com.trackmywealth.backend.dto.ImportRowCorrectionRequest;
 import com.trackmywealth.backend.dto.ImportRowInclusionRequest;
 import com.trackmywealth.backend.dto.ImportRowResponse;
 import com.trackmywealth.backend.dto.PageResponse;
@@ -16,6 +18,7 @@ import com.trackmywealth.backend.service.ImportBatchService;
 import com.trackmywealth.backend.service.ImportCommitService;
 import com.trackmywealth.backend.service.ImportErrorExportService;
 import com.trackmywealth.backend.service.ImportRollbackService;
+import com.trackmywealth.backend.service.ImportRowCorrectionService;
 import com.trackmywealth.backend.web.IfMatchVersionParser;
 import com.trackmywealth.backend.web.Paged;
 import com.trackmywealth.backend.web.Paged.SortField;
@@ -45,10 +48,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -77,6 +82,7 @@ public class ImportBatchController {
   private final ImportCommitService importCommitService;
   private final ImportErrorExportService importErrorExportService;
   private final ImportRollbackService importRollbackService;
+  private final ImportRowCorrectionService importRowCorrectionService;
   private final IdempotencyService idempotencyService;
 
   public ImportBatchController(
@@ -84,11 +90,13 @@ public class ImportBatchController {
       ImportCommitService importCommitService,
       ImportErrorExportService importErrorExportService,
       ImportRollbackService importRollbackService,
+      ImportRowCorrectionService importRowCorrectionService,
       IdempotencyService idempotencyService) {
     this.importBatchService = importBatchService;
     this.importCommitService = importCommitService;
     this.importErrorExportService = importErrorExportService;
     this.importRollbackService = importRollbackService;
+    this.importRowCorrectionService = importRowCorrectionService;
     this.idempotencyService = idempotencyService;
   }
 
@@ -322,6 +330,60 @@ public class ImportBatchController {
             IfMatchVersionParser.parse(ifMatch),
             actor);
     return VersionedResponse.ok(batch, batch.version());
+  }
+
+  /**
+   * US-07-43: gives a preview row the member's type, booking date, amount and description, and runs
+   * the duplicate check again: a row that equals a booked transaction becomes an excluded {@code
+   * DUPLICATE}. An {@code ERROR} row becomes importable. The file's values stay in the row's {@code
+   * correction}. Values the ledger would refuse are a 422 with its reason, and nothing changes.
+   * {@code If-Match} is the batch's version.
+   */
+  @Operation(operationId = "correctImportRow", summary = "Correct one preview row")
+  @ProblemCodes({
+    ProblemCode.ACCOUNT_ARCHIVED,
+    ProblemCode.UNPROCESSABLE,
+    ProblemCode.IMPORT_BATCH_STATE
+  })
+  @PutMapping(BY_ID + "/rows/{rowNumber}/correction")
+  @SendsHeaders(ResponseHeader.ETAG)
+  public ResponseEntity<CorrectedImportRowResponse> correctRow(
+      @PathVariable UUID accountId,
+      @PathVariable UUID batchId,
+      @PathVariable int rowNumber,
+      @RequestHeader(value = IfMatchVersionParser.HEADER, required = false) String ifMatch,
+      @Valid @RequestBody ImportRowCorrectionRequest request,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+    CorrectedImportRowResponse corrected =
+        importRowCorrectionService.correct(
+            accountId, batchId, rowNumber, request, IfMatchVersionParser.parse(ifMatch), actor);
+    return VersionedResponse.ok(corrected, corrected.batch().version());
+  }
+
+  /**
+   * US-07-43: takes the file's own values back, with the error of a row that was not importable,
+   * and runs the duplicate check again. A row that is not corrected is answered as it is.
+   */
+  @Operation(
+      operationId = "resetImportRowCorrection",
+      summary = "Reset one preview row to the file's values")
+  @ProblemCodes({
+    ProblemCode.ACCOUNT_ARCHIVED,
+    ProblemCode.UNPROCESSABLE,
+    ProblemCode.IMPORT_BATCH_STATE
+  })
+  @DeleteMapping(BY_ID + "/rows/{rowNumber}/correction")
+  @SendsHeaders(ResponseHeader.ETAG)
+  public ResponseEntity<CorrectedImportRowResponse> resetRow(
+      @PathVariable UUID accountId,
+      @PathVariable UUID batchId,
+      @PathVariable int rowNumber,
+      @RequestHeader(value = IfMatchVersionParser.HEADER, required = false) String ifMatch,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+    CorrectedImportRowResponse reset =
+        importRowCorrectionService.reset(
+            accountId, batchId, rowNumber, IfMatchVersionParser.parse(ifMatch), actor);
+    return VersionedResponse.ok(reset, reset.batch().version());
   }
 
   /**
