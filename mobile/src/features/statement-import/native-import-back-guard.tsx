@@ -9,6 +9,8 @@ type Props = {
   exitRequested: boolean;
   onConfirmNeeded: () => void;
   onExit: () => void;
+  /** Set while a step inside the import has its own way back (M33 on a phone): back goes there. */
+  onBack?: () => void;
 };
 
 /** A back action resumes only after the existing discard flow confirms success. */
@@ -19,27 +21,44 @@ export function NativeImportBackGuard({
   exitRequested,
   onConfirmNeeded,
   onExit,
+  onBack,
 }: Props) {
   const navigation = useNavigation();
   const pendingBack = useRef<(() => void) | null>(null);
   const hasExited = useRef(false);
-  const disablePrevention = usePreventRemove(blocked && !exitRequested, ({ repeat }) => {
-    if (busy || confirming) return;
-    pendingBack.current = repeat;
-    onConfirmNeeded();
+  const latestBack = useRef(onBack);
+  useEffect(() => {
+    latestBack.current = onBack;
   });
+  const stepBack = onBack !== undefined;
+  const disablePrevention = usePreventRemove(
+    (blocked || stepBack) && !exitRequested,
+    ({ repeat }) => {
+      if (busy || confirming) return;
+      if (latestBack.current) {
+        latestBack.current();
+        return;
+      }
+      pendingBack.current = repeat;
+      onConfirmNeeded();
+    },
+  );
 
   useFocusEffect(
     useCallback(() => {
-      if (Platform.OS !== 'android' || !blocked || exitRequested) return;
+      if (Platform.OS !== 'android' || (!blocked && !stepBack) || exitRequested) return;
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (latestBack.current) {
+          if (!busy && !confirming) latestBack.current();
+          return true;
+        }
         // A cold-start deep link may be the only entry in the stack.
         if (navigation.canGoBack()) return false;
         if (!busy && !confirming) onConfirmNeeded();
         return true;
       });
       return () => subscription.remove();
-    }, [blocked, busy, confirming, exitRequested, navigation, onConfirmNeeded]),
+    }, [blocked, busy, confirming, exitRequested, navigation, onConfirmNeeded, stepBack]),
   );
 
   useEffect(() => {

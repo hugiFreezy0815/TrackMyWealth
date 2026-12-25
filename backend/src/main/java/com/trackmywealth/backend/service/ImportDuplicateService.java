@@ -2,6 +2,7 @@ package com.trackmywealth.backend.service;
 
 import com.trackmywealth.backend.dto.CanonicalImportRow;
 import com.trackmywealth.backend.dto.ImportBatchValues;
+import com.trackmywealth.backend.dto.ImportCorrectedBooking;
 import com.trackmywealth.backend.dto.ImportDuplicateCandidate;
 import com.trackmywealth.backend.dto.ImportDuplicateOfResponse;
 import com.trackmywealth.backend.dto.ParsedImportRow;
@@ -21,6 +22,7 @@ import java.util.Currency;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Which import rows the ledger already holds (US-07-04), for the preview and again under the
- * commit's lock. Stateless; reads the ledger in two queries per batch, whatever its size.
+ * commit's lock. Stateless; reads the ledger in three queries per batch, whatever its size.
  *
  * <ol>
  *   <li><b>Reference:</b> a row with an external id duplicates the account's row of the batch's
@@ -47,6 +49,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       date tolerance. References of different schemes do not tell two bookings apart: a CAMT
  *       statement's ({@link ImportBatchValues#CAMT_REFERENCE_PREFIX}) and a PDF template's share
  *       the source {@code DOCUMENT}, never a reference (#350).
+ *       <p>A booking whose import row a member had corrected (US-07-43) is matched by the file's
+ *       values as well as by its own: the next file says again what the first one said, another
+ *       format may say what the member did. It is still the duplicate of one row at most.
  *   <li><b>Across currencies</b> (#341), for every row rules 1 and 2 did not match: a foreign card
  *       purchase, booked in its original currency ({@link
  *       ImportLedgerRowService#isOriginalCurrencyPurchase}), is the same booking as a ledger row of
@@ -91,14 +96,17 @@ public class ImportDuplicateService {
   private final TransactionRepository transactionRepository;
   private final LoanPaymentRepository loanPaymentRepository;
   private final AccountRepository accountRepository;
+  private final ImportRowJsonService rowJson;
 
   public ImportDuplicateService(
       TransactionRepository transactionRepository,
       LoanPaymentRepository loanPaymentRepository,
-      AccountRepository accountRepository) {
+      AccountRepository accountRepository,
+      ImportRowJsonService rowJson) {
     this.transactionRepository = transactionRepository;
     this.loanPaymentRepository = loanPaymentRepository;
     this.accountRepository = accountRepository;
+    this.rowJson = rowJson;
   }
 
   /**
@@ -157,6 +165,14 @@ public class ImportDuplicateService {
     for (ParsedImportRow row : open) {
       openByKey.computeIfAbsent(key(row.canonical()), k -> new ArrayList<>()).add(row);
     }
+    matchCorrectedBookings(
+        transactionRepository.findLiveCorrectedImports(accountId, from, to).stream()
+            .filter(booking -> !taken.contains(booking.getId()))
+            .toList(),
+        openByKey,
+        ledgerByKey,
+        source,
+        duplicates);
     openByKey.forEach(
         (key, keyRows) -> {
           List<ImportDuplicateCandidate> candidates = ledgerByKey.get(key);
@@ -180,6 +196,61 @@ public class ImportDuplicateService {
         duplicates,
         taken);
     return duplicates;
+  }
+
+  // Rule 2 for bookings with two keys (US-07-43): their own values and the file's. The rows and
+  // ledger rows of all those keys are paired together, and taken out of openByKey: a row must not
+  // spend a corrected booking another row needs when it has a ledger row of its own. The file's
+  // values go first, so the same file again finds the row that was corrected.
+  private void matchCorrectedBookings(
+      List<ImportCorrectedBooking> corrected,
+      Map<String, List<ParsedImportRow>> openByKey,
+      Map<String, List<ImportDuplicateCandidate>> ledgerByKey,
+      String source,
+      Map<Integer, UUID> duplicates) {
+    if (corrected.isEmpty()) {
+      return;
+    }
+    Map<UUID, String> fileKeys = new HashMap<>();
+    Map<UUID, ImportDuplicateCandidate> candidatesById = new LinkedHashMap<>();
+    Set<String> keys = new LinkedHashSet<>();
+    for (ImportCorrectedBooking booking : corrected) {
+      String fileKey = key(rowJson.canonical(booking.getFileCanonicalData()));
+      fileKeys.put(booking.getId(), fileKey);
+      candidatesById.put(booking.getId(), booking);
+      keys.add(fileKey);
+      keys.add(key(booking));
+    }
+    List<ParsedImportRow> rows = new ArrayList<>();
+    for (String key : keys) {
+      List<ParsedImportRow> keyRows = openByKey.remove(key);
+      if (keyRows != null) {
+        rows.addAll(keyRows);
+      }
+      ledgerByKey
+          .getOrDefault(key, List.of())
+          .forEach(candidate -> candidatesById.putIfAbsent(candidate.getId(), candidate));
+    }
+    rows.sort(Comparator.comparingInt(ParsedImportRow::rowNumber));
+    List<ImportDuplicateCandidate> candidates = List.copyOf(candidatesById.values());
+    List<String> ledgerKeys = candidates.stream().map(ImportDuplicateService::key).toList();
+    boolean[][] asInTheFile = new boolean[rows.size()][candidates.size()];
+    boolean[][] applies = new boolean[rows.size()][candidates.size()];
+    for (int r = 0; r < rows.size(); r++) {
+      CanonicalImportRow row = rows.get(r).canonical();
+      String rowKey = key(row);
+      for (int c = 0; c < candidates.size(); c++) {
+        ImportDuplicateCandidate candidate = candidates.get(c);
+        boolean mayMatch = fallbackApplies(row, source, candidate);
+        asInTheFile[r][c] = mayMatch && rowKey.equals(fileKeys.get(candidate.getId()));
+        applies[r][c] = asInTheFile[r][c] || mayMatch && rowKey.equals(ledgerKeys.get(c));
+      }
+    }
+    pair(
+        rows,
+        candidates,
+        List.of(asInTheFile, ofSameDescription(applies, rows, candidates), applies),
+        duplicates);
   }
 
   // Rule 4 (#337): an imported instalment or interest row against the loan payments recorded on
@@ -508,27 +579,50 @@ public class ImportDuplicateService {
       List<ImportDuplicateCandidate> candidates,
       String source,
       Map<Integer, UUID> duplicates) {
-    int[] rowOfCandidate = new int[candidates.size()];
-    int[] candidateOfRow = new int[rows.size()];
-    Arrays.fill(rowOfCandidate, -1);
-    Arrays.fill(candidateOfRow, -1);
     boolean[][] applies = new boolean[rows.size()][candidates.size()];
-    boolean[][] sameDescription = new boolean[rows.size()][candidates.size()];
+    for (int r = 0; r < rows.size(); r++) {
+      for (int c = 0; c < candidates.size(); c++) {
+        applies[r][c] = fallbackApplies(rows.get(r).canonical(), source, candidates.get(c));
+      }
+    }
+    pair(
+        rows,
+        candidates,
+        List.of(ofSameDescription(applies, rows, candidates), applies),
+        duplicates);
+  }
+
+  // Those pairs of {@code applies} whose normalized descriptions are equal, each normalized once.
+  private static boolean[][] ofSameDescription(
+      boolean[][] applies, List<ParsedImportRow> rows, List<ImportDuplicateCandidate> candidates) {
     List<String> candidateDescriptions =
         candidates.stream()
             .map(c -> ImportLedgerRowService.normalizedDescription(c.getMerchantDescription()))
             .toList();
+    boolean[][] same = new boolean[rows.size()][candidates.size()];
     for (int r = 0; r < rows.size(); r++) {
-      CanonicalImportRow row = rows.get(r).canonical();
       String description =
           ImportLedgerRowService.normalizedDescription(
-              ImportLedgerRowService.merchantDescription(row));
+              ImportLedgerRowService.merchantDescription(rows.get(r).canonical()));
       for (int c = 0; c < candidates.size(); c++) {
-        applies[r][c] = fallbackApplies(row, source, candidates.get(c));
-        sameDescription[r][c] = applies[r][c] && description.equals(candidateDescriptions.get(c));
+        same[r][c] = applies[r][c] && description.equals(candidateDescriptions.get(c));
       }
     }
-    for (boolean[][] allowed : List.of(sameDescription, applies)) {
+    return same;
+  }
+
+  // Pairs as many rows and ledger rows as the last of {@code preferences} allows (it includes the
+  // others), those an earlier one allows first.
+  private static void pair(
+      List<ParsedImportRow> rows,
+      List<ImportDuplicateCandidate> candidates,
+      List<boolean[][]> preferences,
+      Map<Integer, UUID> duplicates) {
+    int[] rowOfCandidate = new int[candidates.size()];
+    int[] candidateOfRow = new int[rows.size()];
+    Arrays.fill(rowOfCandidate, -1);
+    Arrays.fill(candidateOfRow, -1);
+    for (boolean[][] allowed : preferences) {
       for (int r = 0; r < rows.size(); r++) {
         for (int c = 0; c < candidates.size() && candidateOfRow[r] < 0; c++) {
           if (allowed[r][c] && rowOfCandidate[c] < 0) {
@@ -538,6 +632,7 @@ public class ImportDuplicateService {
         }
       }
     }
+    boolean[][] applies = preferences.get(preferences.size() - 1);
     for (int r = 0; r < rows.size(); r++) {
       if (candidateOfRow[r] < 0) {
         augment(applies, rowOfCandidate, candidateOfRow, new boolean[candidates.size()], r);

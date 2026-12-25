@@ -48,7 +48,7 @@ API gaps of the planned screens and their stories. UI stories: #684 (S9), #685 (
 | G10-1/2 payment total on schedule entries; interest and principal per year (#693) | S10 |
 | G11-1 depot value history (#694); G11-2 performance breakdown (#695); G11-3 positions per security and G11-4 allocation (#696); G11-5 income per month (#697); G11-6 security logos (later) | S11–S14 |
 | G12-1 transaction filter by security (#692); market data provider (#767); fund contents (#768) | S12 |
-| G7-1 upload without an account (#365); G7-2 member templates and G7-4 row correction (#698); G7-3 trade rows (#274) | S7 v2 |
+| G7-1 upload without an account (#365); G7-2 member templates and G7-4 row correction (API ready with #698, app part #854); G7-3 trade rows (#274) | S7 v2 |
 | G15-2 single cost basis write (optional, with #589). G15-1 and G15-3 are served (#699) | S15 |
 
 **Sprint-7 scope (PO decision 2026-11-05).** S1–S7 are in. They cover the first-run journey:

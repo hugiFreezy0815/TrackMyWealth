@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import { useIdempotencyKeys } from '@/api/idempotency-key';
 import {
   ActionButton,
-  Banner,
   ErrorBanner,
+  Icon,
   SectionCard,
   SelectField,
   TextField,
 } from '@/components/shared';
-import { Spacing, TypeScale } from '@/constants/theme';
+import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useInstitutionCatalogue } from '@/features/add-flow/use-create';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { layoutFor } from '@/features/shell/navigation';
@@ -45,8 +45,11 @@ const DATE_FORMATS = [
 ];
 const ENCODINGS = ['UTF-8', 'ISO-8859-1', 'windows-1252'] as const;
 
+const HEADER_ROWS = Array.from({ length: 101 }, (_, index) => String(index + 1));
+
 export function MappingPanel({
   file,
+  showHeading = true,
   disabled,
   readRetryAt,
   readError,
@@ -55,6 +58,8 @@ export function MappingPanel({
   onRead,
 }: {
   file: StatementFile;
+  /** W17b: the file and "Map the columns" above the form; M33 shows them in the page header. */
+  showHeading?: boolean;
   disabled: boolean;
   readRetryAt: number | null;
   readError: ReactNode;
@@ -76,6 +81,7 @@ export function MappingPanel({
   const [institution, setInstitution] = useState('');
   const [chosenInstitution, setChosenInstitution] = useState<{ value: string; label: string }>();
   const [lookup, setLookup] = useState('');
+  // The institution field searches the whole catalogue as the member types (#833 item 17).
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(lookup.trim()), 250);
@@ -215,63 +221,151 @@ export function MappingPanel({
   const fieldLabel = (field: (typeof MAPPING_FIELDS)[number]) => t(`import.mapping.field.${field}`);
   const errorKey = error ? importErrorMessageKey(error, false) : null;
 
-  return (
-    <View style={{ gap: Spacing.three }}>
-      <Text numberOfLines={1} style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-        {file.name}
-      </Text>
+  const symbol = (value: string) =>
+    value === '\t'
+      ? t('import.mapping.tab')
+      : value === ' '
+        ? t('import.mapping.space')
+        : value === ''
+          ? t('import.mapping.noThousands')
+          : value;
+
+  const testLine = columns ? (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: Spacing.two,
+        paddingHorizontal: Spacing.three,
+        paddingVertical: Spacing.compact,
+        borderRadius: Radii.control,
+        backgroundColor: tested
+          ? tested.errorRowCount || !tested.parsedRowCount
+            ? theme.statusWarningSubtle
+            : theme.statusGainSubtle
+          : theme.bgSubtle,
+      }}
+    >
+      {tested && tested.parsedRowCount && !tested.errorRowCount ? (
+        <Icon name="check" size={18} color={theme.statusGain} />
+      ) : null}
       <Text
-        accessibilityRole="header"
-        style={{ ...TypeScale.headingSmall, color: theme.textPrimary }}
-      >
-        {t('import.mapping.title')}
-      </Text>
-      <View
         style={{
-          flexDirection: desktop ? 'row' : 'column',
-          flexWrap: desktop ? 'wrap' : 'nowrap',
-          gap: Spacing.two,
+          ...TypeScale.labelMedium,
+          flex: 1,
+          minWidth: 160,
+          color: tested
+            ? tested.errorRowCount || !tested.parsedRowCount
+              ? theme.statusWarning
+              : theme.statusGain
+            : theme.textSecondary,
         }}
       >
-        <View style={{ width: desktop ? 94 : undefined }}>
-          <TextField
-            label={t('import.mapping.header')}
-            value={header}
-            keyboardType="number-pad"
-            maxLength={3}
-            editable={!fieldsLocked}
-            error={validHeader ? undefined : t('import.mapping.headerInvalid')}
-            onChangeText={(text) => settingsChanged(() => setHeader(text), true)}
-          />
+        {tested
+          ? t('import.mapping.counts', {
+              read: tested.parsedRowCount,
+              errors: tested.errorRowCount,
+              skipped: tested.skippedRowCount,
+            })
+          : t(pending === 'preview' ? 'import.mapping.reading' : 'import.mapping.untested')}
+      </Text>
+      {/* #833 item 5: "Test again" is a link inside the preview line. */}
+      {!saved ? (
+        <Pressable
+          accessibilityRole="button"
+          aria-disabled={fieldsLocked || !validHeader}
+          disabled={fieldsLocked || !validHeader}
+          onPress={preview}
+          style={{
+            minHeight: 44,
+            justifyContent: 'center',
+            opacity: fieldsLocked || !validHeader ? 0.5 : 1,
+          }}
+        >
+          <Text style={{ ...TypeScale.labelSmall, color: theme.brandLink }}>
+            {t(tested ? 'import.mapping.test' : 'import.mapping.testFirst')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  ) : null;
+
+  const institutionField = (
+    <SelectField
+      label={t('import.mapping.institution')}
+      value={institution}
+      options={bankOptions}
+      disabled={fieldsLocked}
+      hint={t('import.mapping.institutionHint')}
+      onQueryChange={setLookup}
+      onEndReached={() => {
+        if (catalogue.hasNextPage && !catalogue.isFetchingNextPage) void catalogue.fetchNextPage();
+      }}
+      onChange={(value) => {
+        setInstitution(value);
+        setChosenInstitution(
+          value ? bankOptions.find((option) => option.value === value) : undefined,
+        );
+      }}
+    />
+  );
+  const nameField = (
+    <TextField
+      label={t('import.mapping.name')}
+      value={name}
+      onChangeText={setName}
+      maxLength={200}
+      editable={!fieldsLocked}
+    />
+  );
+
+  return (
+    <View style={{ gap: Spacing.three }}>
+      {showHeading ? (
+        <View style={{ gap: Spacing.one }}>
+          <Text numberOfLines={1} style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+            {t('import.mapping.kicker', { file: file.name })}
+          </Text>
+          <Text
+            accessibilityRole="header"
+            style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
+          >
+            {t('import.mapping.title')}
+          </Text>
         </View>
+      ) : null}
+      {/* #833 item 4: the file settings as a row of compact chips. */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
+        <SelectField
+          variant="chip"
+          label={t('import.mapping.chip.header')}
+          value={header}
+          options={HEADER_ROWS.map((value) => ({ value, label: value }))}
+          disabled={fieldsLocked}
+          error={validHeader ? undefined : t('import.mapping.headerInvalid')}
+          onChange={(value) => settingsChanged(() => setHeader(value), true)}
+        />
         {csv ? (
-          <>
-            <SelectField
-              label={t('import.mapping.delimiter')}
-              value={delimiter}
-              options={[
-                { value: ',', label: t('import.mapping.comma') },
-                { value: ';', label: t('import.mapping.semicolon') },
-                { value: '\t', label: t('import.mapping.tab') },
-                { value: '|', label: t('import.mapping.pipe') },
-              ]}
-              disabled={fieldsLocked}
-              onChange={(value) => settingsChanged(() => setDelimiter(value), true)}
-            />
-            <SelectField
-              label={t('import.mapping.encoding')}
-              value={encoding}
-              options={ENCODINGS.map((value) => ({ value, label: value }))}
-              disabled={fieldsLocked}
-              onChange={(value) => {
-                const next = ENCODINGS.find((option) => option === value);
-                if (next) settingsChanged(() => setEncoding(next), true);
-              }}
-            />
-          </>
+          <SelectField
+            variant="chip"
+            label={t('import.mapping.chip.delimiter')}
+            chipValue={symbol(delimiter)}
+            value={delimiter}
+            options={[
+              { value: ',', label: t('import.mapping.comma') },
+              { value: ';', label: t('import.mapping.semicolon') },
+              { value: '\t', label: t('import.mapping.tab') },
+              { value: '|', label: t('import.mapping.pipe') },
+            ]}
+            disabled={fieldsLocked}
+            onChange={(value) => settingsChanged(() => setDelimiter(value), true)}
+          />
         ) : null}
         <SelectField
-          label={t('import.mapping.decimal')}
+          variant="chip"
+          label={t('import.mapping.chip.decimal')}
           value={decimal}
           options={['.', ','].map((value) => ({ value, label: value }))}
           disabled={fieldsLocked}
@@ -283,7 +377,9 @@ export function MappingPanel({
           }
         />
         <SelectField
-          label={t('import.mapping.thousands')}
+          variant="chip"
+          label={t('import.mapping.chip.thousands')}
+          chipValue={symbol(thousands)}
           value={thousands}
           options={[
             { value: '', label: t('import.mapping.noThousands') },
@@ -296,18 +392,29 @@ export function MappingPanel({
           onChange={(value) => settingsChanged(() => setThousands(value))}
         />
         <SelectField
-          label={t('import.mapping.date')}
+          variant="chip"
+          label={t(desktop ? 'import.mapping.chip.date' : 'import.mapping.chip.dateShort')}
           value={date}
           options={DATE_FORMATS.map((value) => ({ value, label: value }))}
           disabled={fieldsLocked}
           onChange={(value) => settingsChanged(() => setDate(value))}
         />
+        {csv ? (
+          <SelectField
+            variant="chip"
+            label={t('import.mapping.chip.encoding')}
+            value={encoding}
+            options={ENCODINGS.map((value) => ({ value, label: value }))}
+            disabled={fieldsLocked}
+            onChange={(value) => {
+              const next = ENCODINGS.find((option) => option === value);
+              if (next) settingsChanged(() => setEncoding(next), true);
+            }}
+          />
+        ) : null}
       </View>
       {columns ? (
         <SectionCard>
-          <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-            {t('import.mapping.required')}
-          </Text>
           {desktop ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
               {['columnLabel', 'exampleLabel', 'meansLabel'].map((key, index) => (
@@ -316,6 +423,7 @@ export function MappingPanel({
                   style={{
                     flex: index === 2 ? 0.7 : 0.5,
                     ...TypeScale.overline,
+                    textTransform: 'uppercase',
                     color: theme.textSecondary,
                   }}
                 >
@@ -335,7 +443,8 @@ export function MappingPanel({
                   gap: Spacing.two,
                   alignItems: desktop ? 'center' : 'stretch',
                   paddingVertical: Spacing.one,
-                  borderTopWidth: 1,
+                  // M33: dividers between the columns; W17b also under its table header.
+                  borderTopWidth: desktop || index > 0 ? 1 : 0,
                   borderColor: theme.borderDefault,
                 }}
               >
@@ -344,18 +453,29 @@ export function MappingPanel({
                     flex: desktop ? 1 : undefined,
                     minWidth: 0,
                     flexDirection: 'row',
+                    alignItems: 'baseline',
                     gap: Spacing.one,
                   }}
                 >
-                  <Text style={{ flex: 1, color: theme.textPrimary }}>{label}</Text>
+                  <Text style={{ flex: 1, ...TypeScale.labelMedium, color: theme.textPrimary }}>
+                    {label}
+                  </Text>
                   {examples[index] || desktop ? (
                     <Text
                       numberOfLines={1}
-                      style={{ flex: 1, ...TypeScale.caption, color: theme.textSecondary }}
+                      accessibilityLabel={
+                        examples[index]
+                          ? t('import.mapping.example', { value: examples[index] })
+                          : undefined
+                      }
+                      style={{
+                        flex: 1,
+                        ...TypeScale.caption,
+                        color: theme.textSecondary,
+                        textAlign: desktop ? 'left' : 'right',
+                      }}
                     >
-                      {desktop
-                        ? examples[index]
-                        : t('import.mapping.example', { value: examples[index] })}
+                      {examples[index]}
                     </Text>
                   ) : null}
                 </View>
@@ -397,87 +517,46 @@ export function MappingPanel({
           })}
         />
       ) : null}
-      {tested ? (
-        <>
-          <Banner
-            tone={tested.errorRowCount ? 'warning' : 'success'}
-            accessibilityLiveRegion="polite"
-          >
-            <Text style={{ color: theme.textPrimary }}>
-              {t('import.mapping.counts', {
-                read: tested.parsedRowCount,
-                errors: tested.errorRowCount,
-                skipped: tested.skippedRowCount,
-              })}
-            </Text>
-          </Banner>
-          {!tested.parsedRowCount ? <ErrorBanner message={t('import.mapping.noRows')} /> : null}
-        </>
+      {testLine}
+      {tested && !tested.parsedRowCount ? (
+        <ErrorBanner message={t('import.mapping.noRows')} />
       ) : null}
       {error ? <ErrorBanner error={error} message={errorKey ? t(errorKey) : undefined} /> : null}
-      {!saved ? (
+      {!columns && !saved ? (
         <ActionButton
           variant="secondary"
-          label={t(
-            pending === 'preview'
-              ? 'import.mapping.reading'
-              : columns
-                ? 'import.mapping.test'
-                : 'import.mapping.readColumns',
-          )}
+          label={t(pending === 'preview' ? 'import.mapping.reading' : 'import.mapping.readColumns')}
           disabled={fieldsLocked || !validHeader}
           onPress={preview}
         />
       ) : null}
       {columns && !saved ? (
-        <>
-          <TextField
-            label={t('import.mapping.bankSearch')}
-            value={lookup}
-            onChangeText={setLookup}
-            editable={!fieldsLocked}
-            autoCorrect={false}
-          />
-          <SelectField
-            label={t('import.mapping.institution')}
-            value={institution}
-            options={bankOptions}
-            disabled={fieldsLocked}
-            onChange={(value) => {
-              setInstitution(value);
-              setChosenInstitution(
-                value ? bankOptions.find((option) => option.value === value) : undefined,
-              );
-            }}
-          />
-          {catalogue.isError ? (
-            <ErrorBanner error={catalogue.error} onRetry={() => void catalogue.refetch()} />
-          ) : null}
-          {catalogue.hasNextPage ? (
-            <ActionButton
-              variant="text"
-              label={t('addPortfolio.loadMore')}
-              disabled={fieldsLocked || catalogue.isFetchingNextPage}
-              onPress={() => void catalogue.fetchNextPage()}
-            />
-          ) : null}
-          <TextField
-            label={t('import.mapping.name')}
-            value={name}
-            onChangeText={setName}
-            maxLength={200}
-            editable={!fieldsLocked}
-          />
-        </>
+        desktop ? (
+          // #833 item 6: "Save as format for" and the name side by side.
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three }}>
+            <View style={{ flex: 1, minWidth: 0 }}>{institutionField}</View>
+            <View style={{ flex: 1, minWidth: 0 }}>{nameField}</View>
+          </View>
+        ) : (
+          <SectionCard>
+            {institutionField}
+            {nameField}
+          </SectionCard>
+        )
+      ) : null}
+      {catalogue.isError && columns && !saved ? (
+        <ErrorBanner error={catalogue.error} onRetry={() => void catalogue.refetch()} />
       ) : null}
       {saved ? readError : null}
       <View
         style={{
           flexDirection: desktop ? 'row' : 'column',
           justifyContent: 'flex-end',
+          alignItems: desktop ? 'center' : 'stretch',
           gap: Spacing.two,
         }}
       >
+        {/* #833 item 7: W17b's secondary action is Cancel; M33 goes back with ×. */}
         {desktop ? (
           <ActionButton
             variant="text"

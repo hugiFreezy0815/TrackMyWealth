@@ -175,12 +175,11 @@ import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BAT
 |---|---|---|
 | M34 and W17 have no filter chips | Filter chips in the review | Accepted by the PO 2026-12-04 |
 | Trade rows | Hidden | Need #274 |
-| ⋯ "Correct" and "Edited" | Hidden | Need #698 |
-| Several files | Global Import queues files. Account-detail Import keeps a single fixed-account file. | Scope of #688 |
+| ⋯ "Correct" and "Edited" | Hidden | The API is ready (#698); the app part is #854 |
 | M34 tiles: New, Possible duplicates, Errors | The same three tiles; Skipped only as a chip, warnings on their rows | PO 2026-12-05 (#755) |
 | W17 has no × | × on every width | without the bottom Cancel (#755) it is the one way to discard an open import |
 | M34 title is the review heading | The screen title "Import statement" stays above it | one header per screen; the review heading sits in the content |
-| M34 has no way back to the file | "Back to the file" above the review on a phone | the file card is the only place to change the file or account |
+| M34 has no way back to the file | "Back to files" above the review on a phone | the way back to the other files; the account changes from the review heading (#833) |
 | Eye control in the header | None | PO 2026-12-05 (#755): no eye in S5–S7 |
 
 ## Acceptance checks for the UI story
@@ -315,10 +314,20 @@ Description (and for trades Units, Price). Saving marks the row `Edited` (badge 
 original" with the raw value). **The duplicate check runs again** on the corrected row: the
 server answers with the new status, and a row that became a duplicate switches off with the
 hint (PO rule).
-- **Gap G7-4 (#698):** `PATCH …/rows/{rowNumber}` accepts only `included`. Row correction needs a
-  server endpoint that stores the override and re-runs the duplicate check.
+- **G7-4 (#698), API ready:** `PUT …/imports/{batchId}/rows/{rowNumber}/correction`
+  `{ transactionType, bookingDate, amount, description }` + `If-Match: "{batch.version}"` →
+  `{ batch, row }`: the batch's new counts and version, and the row with its new status. Send all
+  four values, prefilled from `canonical`. Other rows can change too, so reload the rows shown.
+- `row.correction != null` marks the row `Edited`; "Show original" reads `correction.fileValues`
+  (`null` when the file's row was unreadable), `correction.fileError` and `rawData`.
+- ERROR rows can be corrected as well and become importable; an unreadable one is in the account's
+  currency. SKIPPED rows cannot. A changed description has at most 500 characters; the file's own
+  may be longer and stays valid unchanged. Values the ledger refuses are a 422 whose `detail` is
+  the reason:
+  keep the sheet open and show it.
 
-**Undo for the member.** "Edited" rows can be reset ("Use the file's value").
+**Undo for the member.** "Edited" rows can be reset ("Use the file's value"):
+`DELETE …/rows/{rowNumber}/correction` + `If-Match`, same answer. An ERROR row is then an error again.
 
 ### Step 3 v2: done
 
@@ -337,17 +346,24 @@ after a holdings import.
 | A file list with "Analyzing…" and no account shown | each file names its institution and account before review | the member must see where the rows go |
 | Long raw file names as titles | file name + recognised institution · account | readable |
 
-### Differences from Figma for #688
+### Differences from Figma after #833
 
-| Frames | Implementation |
-|---|---|
-| M32, W17 | Action sizes and the page header follow the existing import shell. The list shows waiting files and keeps committed summaries available. |
-| M33, W17b | The mapping controls use the app’s shared fields and selectors. The institution catalogue has a text search. The server’s initial dry run fills the sample columns. The member assigns the fields and tests them before saving. |
-| M34, W17 | The existing review keeps its filter chips and same-file warning. Trade rows and row editing follow #274 and #698. |
-| W17b | Unknown PDF formats show support guidance. The format-report action depends on FR-NAV-11. |
+#833 aligned M32–M34, W17 and W17b with Figma
+([comparisons](../evidence/833-web-check/README.md)). These gaps remain. Each waits for the
+function named in the right column.
 
-The fields and actions above use the English and German node IDs linked under Version 2. Review of the
-visual differences is pending.
+| Frames | Figma | App | Waits for |
+|---|---|---|---|
+| W17, W17b | "Data checks" button in the header | not shown | #689 / #699 (S15 data checks) |
+| M34, W17 | "Trades" table | not shown, cash bookings only | #274 |
+| M34, W17 | ⋯ per row, "Edited · Show original" | not shown | #698 |
+| W17b | Info box "PDF files cannot be mapped here. Report an unknown PDF format…" | not shown | FR-NAV-11 (format report) |
+| M33, W17b | Bank logo in "Save as format for" | name only | logos in the institution catalogue |
+| W17, W17b | Member name and e-mail at the foot of the sidebar | not shown | #760 |
+
+The accepted differences in the table [Differences from Figma](#differences-from-figma) above
+(filter chips, × on every width, screen title above the review, "Back to files" on a phone) still
+apply.
 
 ### Acceptance checks (version 2)
 

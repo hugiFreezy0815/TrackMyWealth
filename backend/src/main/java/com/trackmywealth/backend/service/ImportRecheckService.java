@@ -147,7 +147,11 @@ public class ImportRecheckService {
         UUID holder = held.get(row.getId());
         UUID now = holder != null ? holder : match;
         if (now == null) {
-          changed.put(row.getId(), ImportRowRecheck.becameNew(row.isIncluded()));
+          changed.put(
+              row.getId(),
+              row.isLeftOut()
+                  ? ImportRowRecheck.becameNewLeftOut()
+                  : ImportRowRecheck.becameNew(row.isIncluded()));
         } else if (!now.equals(row.getDuplicateOfTransactionId())) {
           changed.put(row.getId(), ImportRowRecheck.repointed(now, row.isIncluded()));
         }

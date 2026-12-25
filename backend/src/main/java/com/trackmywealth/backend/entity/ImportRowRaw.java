@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -82,6 +83,28 @@ public class ImportRowRaw {
   @Column(name = "resulting_transaction_id", updatable = false)
   private UUID resultingTransactionId;
 
+  // V129 (US-07-43): set together, once a member corrected the row; written in bulk like the rest.
+  @Column(name = "corrected_at", updatable = false)
+  private OffsetDateTime correctedAt;
+
+  @Column(name = "corrected_by", updatable = false)
+  private UUID correctedBy;
+
+  // Set by a correction of a row the member had left out; cleared when the member includes it.
+  @Column(name = "left_out", nullable = false)
+  private boolean leftOut;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "file_canonical_data", columnDefinition = JSONB, updatable = false)
+  private String fileCanonicalData;
+
+  @Column(name = "file_error_code", updatable = false)
+  private String fileErrorCode;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "file_error_args", columnDefinition = JSON, updatable = false)
+  private String fileErrorArgs;
+
   public UUID getId() {
     return id;
   }
@@ -112,6 +135,7 @@ public class ImportRowRaw {
 
   public void setIncluded(boolean included) {
     this.included = included;
+    this.leftOut = leftOut && !included;
   }
 
   public UUID getDuplicateOfTransactionId() {
@@ -148,5 +172,35 @@ public class ImportRowRaw {
 
   public UUID getResultingTransactionId() {
     return resultingTransactionId;
+  }
+
+  /** Whether a member corrected the row: its values are theirs, the file's in {@code file*}. */
+  public boolean isCorrected() {
+    return correctedAt != null;
+  }
+
+  /** Whether the member had left the row out when it was corrected, and has not included it. */
+  public boolean isLeftOut() {
+    return leftOut;
+  }
+
+  public OffsetDateTime getCorrectedAt() {
+    return correctedAt;
+  }
+
+  public UUID getCorrectedBy() {
+    return correctedBy;
+  }
+
+  public String getFileCanonicalData() {
+    return fileCanonicalData;
+  }
+
+  public String getFileErrorCode() {
+    return fileErrorCode;
+  }
+
+  public String getFileErrorArgs() {
+    return fileErrorArgs;
   }
 }

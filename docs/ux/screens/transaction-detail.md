@@ -105,6 +105,7 @@ Change history rendering uses the catalogue keys and ICU arguments below.
 | `kind` | Catalogue key and arguments |
 |---|---|
 | `IMPORTED` | `txn.history.imported` (`format`, `date`) or `txn.history.imported.unknown` |
+| `IMPORT_CORRECTED` | The member corrected the file's row before the import (#698). Shown as unknown (`txn.history.other`) until it has a text of its own |
 | `CREATED` | `txn.history.created` (`actor`) |
 | `CATEGORY_ASSIGNED` | `txn.history.assigned` (`to`) |
 | `CATEGORY_CHANGED` | `txn.history.changed` (`from`, `to`, `actor`) |

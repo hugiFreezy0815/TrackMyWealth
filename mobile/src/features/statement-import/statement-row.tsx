@@ -1,10 +1,11 @@
 import { useIntl } from 'react-intl';
-import { Switch, Text, View } from 'react-native';
+import { Switch, Text, View, useWindowDimensions } from 'react-native';
 
 import type { components } from '@/api/schema';
-import { Amount, amountTexts, IconText } from '@/components/shared';
+import { Amount, amountTexts, Badge, IconText } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { LinkPocket } from '@/features/savings-pocket/link-pocket';
+import { layoutFor } from '@/features/shell/navigation';
 import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
@@ -38,10 +39,13 @@ export function StatementRow({ row, disabled, onSwitch, account, divider = false
   const amountText = (value: string, currency: string) =>
     amountTexts(intl, { value, currency, masked: hidden }).display;
   const type = canonical ? transactionTypeLabel(intl, canonical.transactionType) : null;
+  const desktop = layoutFor(useWindowDimensions().width) === 'desktop';
+  const date = canonical?.bookingDate ? formatDate(canonical.bookingDate, intl.locale) : null;
+  // M34/W17: the date has its own column on a desktop; a duplicate shows its badge instead.
   const subtitle = [
     type,
-    canonical?.bookingDate ? formatDate(canonical.bookingDate, intl.locale) : null,
-    t(`statement.filter.${row.status}`),
+    desktop ? null : date,
+    row.status === 'SKIPPED' ? t('statement.filter.SKIPPED') : null,
   ].filter(Boolean);
   const dimmed = row.status === 'SKIPPED' || (canToggleRow(row) && !row.included);
 
@@ -49,7 +53,7 @@ export function StatementRow({ row, disabled, onSwitch, account, divider = false
     <View
       style={{
         flexDirection: 'row',
-        alignItems: 'flex-start',
+        alignItems: desktop ? 'center' : 'flex-start',
         gap: Spacing.three,
         paddingVertical: Spacing.compact,
         borderTopWidth: divider ? 1 : 0,
@@ -65,9 +69,14 @@ export function StatementRow({ row, disabled, onSwitch, account, divider = false
         >
           {description}
         </Text>
-        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-          {subtitle.join(' · ')}
-        </Text>
+        {subtitle.length ? (
+          <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
+            {subtitle.join(' · ')}
+          </Text>
+        ) : null}
+        {row.status === 'DUPLICATE' ? (
+          <Badge tone="info" icon="copy" label={t('statement.row.possibleDuplicate')} />
+        ) : null}
         {row.duplicateOf ? (
           <Text style={{ ...TypeScale.caption, color: theme.statusInfo }}>
             {t('statement.row.duplicate', {
@@ -96,7 +105,25 @@ export function StatementRow({ row, disabled, onSwitch, account, divider = false
           </IconText>
         ) : null}
       </View>
-      <View style={{ alignItems: 'flex-end', gap: Spacing.one, flexShrink: 0, maxWidth: '50%' }}>
+      {desktop ? (
+        <Text
+          style={{ ...TypeScale.bodyMedium, color: theme.textSecondary, width: 96, flexShrink: 0 }}
+        >
+          {date}
+        </Text>
+      ) : null}
+      <View
+        style={{
+          flexDirection: desktop ? 'row' : 'column',
+          alignItems: desktop ? 'center' : 'flex-end',
+          justifyContent: 'flex-end',
+          gap: desktop ? Spacing.compact : Spacing.one,
+          flexShrink: 0,
+          maxWidth: '50%',
+          // W17: a fixed amount column keeps the dates aligned, with or without a switch.
+          ...(desktop ? { width: 200 } : null),
+        }}
+      >
         {canonical ? <Amount value={canonical.amount} currency={canonical.currency} /> : null}
         {canToggleRow(row) ? (
           <Switch

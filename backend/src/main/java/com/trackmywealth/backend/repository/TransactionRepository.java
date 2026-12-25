@@ -2,6 +2,7 @@ package com.trackmywealth.backend.repository;
 
 import com.trackmywealth.backend.dto.AccountDayAmount;
 import com.trackmywealth.backend.dto.FuzzyCategoryCandidate;
+import com.trackmywealth.backend.dto.ImportCorrectedBooking;
 import com.trackmywealth.backend.dto.ImportDuplicateCandidate;
 import com.trackmywealth.backend.dto.KeyedAmount;
 import com.trackmywealth.backend.dto.KeyedCount;
@@ -151,6 +152,10 @@ public interface TransactionRepository
   String SIGNED_SUM_ON_ACCOUNTS =
       "select t.bookingDate, t.currency, sum(t.amount) from Transaction t"
           + " where t.account.id in :accountIds";
+
+  // Two columns of every ImportDuplicateCandidate query.
+  String DUPLICATE_CURRENCY_AND_DESCRIPTION =
+      " t.currency AS currency, t.merchant_description AS merchantDescription,";
 
   // US-07-02: neither a voided original nor its reversing row - the pair nets to zero in a
   // balance, but must not count as spending or pair with a settlement.
@@ -1026,7 +1031,7 @@ public interface TransactionRepository
   @Query(
       value =
           "SELECT t.id AS id, t.booking_date AS bookingDate, t.amount AS amount,"
-              + " t.currency AS currency, t.merchant_description AS merchantDescription,"
+              + DUPLICATE_CURRENCY_AND_DESCRIPTION
               + " t.source AS source, t.external_id AS externalId"
               + " FROM transaction t WHERE t.account_id = :accountId AND t.source = :source"
               + " AND t.external_id IN (:externalIds) AND t.voided_at IS NULL",
@@ -1045,7 +1050,7 @@ public interface TransactionRepository
   @Query(
       value =
           "SELECT t.id AS id, t.booking_date AS bookingDate, t.amount AS amount,"
-              + " t.currency AS currency, t.merchant_description AS merchantDescription,"
+              + DUPLICATE_CURRENCY_AND_DESCRIPTION
               + " t.source AS source, t.external_id AS externalId"
               + " FROM transaction t WHERE t.id IN (:ids) AND (t.account_id = :accountId"
               + " OR t.id IN (SELECT p.interest_transaction_id FROM loan_payment p"
@@ -1063,7 +1068,7 @@ public interface TransactionRepository
   @Query(
       value =
           "SELECT t.id AS id, t.booking_date AS bookingDate, t.amount AS amount,"
-              + " t.currency AS currency, t.merchant_description AS merchantDescription,"
+              + DUPLICATE_CURRENCY_AND_DESCRIPTION
               + " t.source AS source, t.external_id AS externalId,"
               + " t.fx_rate_to_account_currency AS fxRateToAccountCurrency,"
               + " t.fx_rate_estimated AS fxRateEstimated, a.native_currency AS accountCurrency"
@@ -1075,6 +1080,43 @@ public interface TransactionRepository
               + " ORDER BY t.created_at, t.id",
       nativeQuery = true)
   List<ImportDuplicateCandidate> findLiveForDuplicateCheck(
+      @Param(ACCOUNT_ID) UUID accountId, @Param(FROM) LocalDate from, @Param("to") LocalDate to);
+
+  /**
+   * US-07-43: the account's live rows whose import row a member corrected before the commit, and
+   * whose booking date in the file was from {@code from} to {@code to}, with the file's values. A
+   * row corrected or restored in the ledger since is followed to the one in effect now, as {@code
+   * ImportRowRawRepository#findDuplicateHolds} does. A rollback clears {@code
+   * resulting_transaction_id}.
+   */
+  @Query(
+      value =
+          "WITH RECURSIVE chain (file_data, transaction_id) AS ("
+              + " SELECT r.file_canonical_data, r.resulting_transaction_id FROM import_batch b"
+              + " JOIN import_row_raw r ON r.import_batch_id = b.id"
+              + " WHERE b.account_id = :accountId AND r.corrected_at IS NOT NULL"
+              + " AND r.resulting_transaction_id IS NOT NULL"
+              + " AND CAST(r.file_canonical_data ->> 'bookingDate' AS date)"
+              + " BETWEEN :from AND :to"
+              + " UNION ALL"
+              + " SELECT c.file_data, n.id FROM chain c"
+              + " JOIN transaction p ON p.id = c.transaction_id"
+              + " CROSS JOIN LATERAL ("
+              + " SELECT s.id FROM transaction s"
+              + " WHERE s.corrects_transaction_id = p.id AND s.account_id = p.account_id"
+              + " UNION ALL"
+              + " SELECT s.id FROM transaction s"
+              + " WHERE s.restores_transaction_id = p.id AND s.account_id = p.account_id) n"
+              + " WHERE p.voided_at IS NOT NULL OR p.deleted_at IS NOT NULL)"
+              + " SELECT t.id AS id, t.booking_date AS bookingDate, t.amount AS amount,"
+              + DUPLICATE_CURRENCY_AND_DESCRIPTION
+              + " t.source AS source, t.external_id AS externalId,"
+              + " CAST(c.file_data AS text) AS fileCanonicalData"
+              + " FROM chain c JOIN transaction t ON t.id = c.transaction_id"
+              + " WHERE t.deleted_at IS NULL AND t.voided_at IS NULL"
+              + " ORDER BY t.created_at, t.id",
+      nativeQuery = true)
+  List<ImportCorrectedBooking> findLiveCorrectedImports(
       @Param(ACCOUNT_ID) UUID accountId, @Param(FROM) LocalDate from, @Param("to") LocalDate to);
 
   /**

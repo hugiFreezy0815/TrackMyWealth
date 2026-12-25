@@ -50,7 +50,12 @@ public record ImportRowResponse(
                     + " status, included, duplicateOfTransactionId and duplicateOf already show"
                     + " what the commit will do. Null for every other row.",
             allowableValues = {"NEW", "REPOINTED", "DUPLICATE"})
-        @Nullable String recheck) {
+        @Nullable String recheck,
+    @Schema(
+            description =
+                "Set for a row a member corrected (US-07-43), also once committed: canonical then"
+                    + " holds the corrected values, this the file's. Null for every other row.")
+        @Nullable ImportRowCorrectionResponse correction) {
 
   public ImportRowResponse {
     rawData = Collections.unmodifiableMap(new LinkedHashMap<>(rawData));

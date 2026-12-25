@@ -5185,6 +5185,441 @@ paths:
       - IMPORT_ROW_NOT_INCLUDABLE
       - APP_UPDATE_REQUIRED
       - INTERNAL
+  /api/v1/accounts/{accountId}/imports/{batchId}/rows/{rowNumber}/correction:
+    put:
+      tags:
+      - Imports
+      summary: Correct one preview row
+      operationId: correctImportRow
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: batchId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rowNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int32
+      - name: If-Match
+        in: header
+        description: "Strong ETag of the resource version last read, for example \"\
+          7\". Missing values return 428 VERSION_REQUIRED; stale values return 412\
+          \ VERSION_CONFLICT."
+        required: true
+        schema:
+          type: string
+      - name: X-Correlation-Id
+        in: header
+        description: "Optional caller correlation id. Must match [A-Za-z0-9._-]{8,64};\
+          \ otherwise the server generates a UUID."
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 8
+          pattern: "[A-Za-z0-9._-]{8,64}"
+      - $ref: "#/components/parameters/Traceparent"
+      - $ref: "#/components/parameters/AppVersion"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRowCorrectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorrectedImportRowResponse"
+        "400":
+          description: |-
+            Problem codes:
+            - `VALIDATION_FAILED`: The request body or parameters are malformed or fail validation; errors lists each rejected field. Also any other 4xx without a code of its own (e.g. 405, 415).
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "401":
+          description: |-
+            Problem codes:
+            - `UNAUTHENTICATED`: No valid access token, or a sign-in was refused.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "404":
+          description: |-
+            Problem codes:
+            - `NOT_FOUND`: Not found, or not visible to the caller; the two are never told apart.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "409":
+          description: |-
+            Problem codes:
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
+            - `IMPORT_BATCH_STATE`: The import batch's status (status) does not allow this step; a retried commit gets this, never a second import.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "412":
+          description: |-
+            Problem codes:
+            - `VERSION_CONFLICT`: The record changed since it was read: 412 with If-Match, 409 for a lost race without it.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "422":
+          description: |-
+            Problem codes:
+            - `UNPROCESSABLE`: Well-formed, but breaks a business rule; detail names the rule.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "426":
+          description: |-
+            Problem codes:
+            - `APP_UPDATE_REQUIRED`: The X-App-Version sent is older than the oldest app version this server serves (#576).
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "428":
+          description: |-
+            Problem codes:
+            - `VERSION_REQUIRED`: A state-changing request omitted the If-Match version it must protect.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "500":
+          description: |-
+            Problem codes:
+            - `INTERNAL`: Unexpected; quote the correlationId when reporting it. Also any other 5xx without a code of its own.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        default:
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+          $ref: "#/components/responses/ApiProblemResponse"
+      x-problem-codes:
+      - VALIDATION_FAILED
+      - UNAUTHENTICATED
+      - NOT_FOUND
+      - VERSION_REQUIRED
+      - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
+      - UNPROCESSABLE
+      - IMPORT_BATCH_STATE
+      - APP_UPDATE_REQUIRED
+      - INTERNAL
+    delete:
+      tags:
+      - Imports
+      summary: Reset one preview row to the file's values
+      operationId: resetImportRowCorrection
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: batchId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rowNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int32
+      - name: If-Match
+        in: header
+        description: "Strong ETag of the resource version last read, for example \"\
+          7\". Missing values return 428 VERSION_REQUIRED; stale values return 412\
+          \ VERSION_CONFLICT."
+        required: true
+        schema:
+          type: string
+      - name: X-Correlation-Id
+        in: header
+        description: "Optional caller correlation id. Must match [A-Za-z0-9._-]{8,64};\
+          \ otherwise the server generates a UUID."
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 8
+          pattern: "[A-Za-z0-9._-]{8,64}"
+      - $ref: "#/components/parameters/Traceparent"
+      - $ref: "#/components/parameters/AppVersion"
+      responses:
+        "200":
+          description: OK
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorrectedImportRowResponse"
+        "400":
+          description: |-
+            Problem codes:
+            - `VALIDATION_FAILED`: The request body or parameters are malformed or fail validation; errors lists each rejected field. Also any other 4xx without a code of its own (e.g. 405, 415).
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "401":
+          description: |-
+            Problem codes:
+            - `UNAUTHENTICATED`: No valid access token, or a sign-in was refused.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "404":
+          description: |-
+            Problem codes:
+            - `NOT_FOUND`: Not found, or not visible to the caller; the two are never told apart.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "409":
+          description: |-
+            Problem codes:
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
+            - `IMPORT_BATCH_STATE`: The import batch's status (status) does not allow this step; a retried commit gets this, never a second import.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "412":
+          description: |-
+            Problem codes:
+            - `VERSION_CONFLICT`: The record changed since it was read: 412 with If-Match, 409 for a lost race without it.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "422":
+          description: |-
+            Problem codes:
+            - `UNPROCESSABLE`: Well-formed, but breaks a business rule; detail names the rule.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "426":
+          description: |-
+            Problem codes:
+            - `APP_UPDATE_REQUIRED`: The X-App-Version sent is older than the oldest app version this server serves (#576).
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "428":
+          description: |-
+            Problem codes:
+            - `VERSION_REQUIRED`: A state-changing request omitted the If-Match version it must protect.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "500":
+          description: |-
+            Problem codes:
+            - `INTERNAL`: Unexpected; quote the correlationId when reporting it. Also any other 5xx without a code of its own.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        default:
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+          $ref: "#/components/responses/ApiProblemResponse"
+      x-problem-codes:
+      - VALIDATION_FAILED
+      - UNAUTHENTICATED
+      - NOT_FOUND
+      - VERSION_REQUIRED
+      - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
+      - UNPROCESSABLE
+      - IMPORT_BATCH_STATE
+      - APP_UPDATE_REQUIRED
+      - INTERNAL
   /api/v1/accounts/{accountId}/opening-balance:
     get:
       tags:
@@ -25376,6 +25811,16 @@ components:
       - bookingDate
       - currency
       - transactionType
+    CorrectedImportRowResponse:
+      type: object
+      properties:
+        batch:
+          $ref: "#/components/schemas/ImportBatchResponse"
+        row:
+          $ref: "#/components/schemas/ImportRowResponse"
+      required:
+      - batch
+      - row
     CreateAccountRequest:
       type: object
       properties:
@@ -27146,6 +27591,52 @@ components:
       - batch
       - outcome
       - templateCandidates
+    ImportRowCorrectionRequest:
+      type: object
+      properties:
+        transactionType:
+          type: string
+          minLength: 1
+        bookingDate:
+          type: string
+          format: date
+        amount:
+          type: string
+          format: decimal
+          description: "Signed like the row's canonical amount (negative leaves the\
+            \ account), in the row's currency; never zero. For a row the file left\
+            \ unreadable, in the account's currency."
+        description:
+          type: string
+          description: "At most 500 characters, unless it is the file's own description\
+            \ unchanged, which may be longer."
+      required:
+      - amount
+      - bookingDate
+      - transactionType
+    ImportRowCorrectionResponse:
+      type: object
+      properties:
+        correctedAt:
+          type: string
+          format: date-time
+          description: When the row was last corrected.
+        fileValues:
+          anyOf:
+          - $ref: "#/components/schemas/CanonicalImportRow"
+          - type: "null"
+          description: The file's own values. Null when the file's row could not be
+            read.
+        fileError:
+          anyOf:
+          - $ref: "#/components/schemas/ImportRowErrorResponse"
+          - type: "null"
+          description: Why the file's own row was not importable; null when it was.
+            Resetting the row brings this error back.
+      required:
+      - correctedAt
+      - fileError
+      - fileValues
     ImportRowErrorResponse:
       type: object
       properties:
@@ -27308,8 +27799,16 @@ components:
           - REPOINTED
           - DUPLICATE
           - null
+        correction:
+          anyOf:
+          - $ref: "#/components/schemas/ImportRowCorrectionResponse"
+          - type: "null"
+          description: "Set for a row a member corrected (US-07-43), also once committed:\
+            \ canonical then holds the corrected values, this the file's. Null for\
+            \ every other row."
       required:
       - canonical
+      - correction
       - duplicateOf
       - duplicateOfTransactionId
       - error
@@ -29760,9 +30259,11 @@ components:
         kind:
           type: string
           description: "Open set; a client shows an unknown kind generically. Known:\
-            \ IMPORTED, CREATED, CATEGORY_ASSIGNED (automatic, or an older reset),\
-            \ CATEGORY_CHANGED (a member's choice), CATEGORY_RESET (a member's reset\
-            \ to automatic), CORRECTED, VOIDED, DELETED, RESTORED."
+            \ IMPORTED, IMPORT_CORRECTED (a member corrected the file's row in the\
+            \ import's preview, before it was recorded), CREATED, CATEGORY_ASSIGNED\
+            \ (automatic, or an older reset), CATEGORY_CHANGED (a member's choice),\
+            \ CATEGORY_RESET (a member's reset to automatic), CORRECTED, VOIDED, DELETED,\
+            \ RESTORED."
         actorDisplayName:
           type:
           - string
@@ -29792,7 +30293,7 @@ components:
           anyOf:
           - $ref: "#/components/schemas/TransactionImportBatchResponse"
           - type: "null"
-          description: "IMPORTED: the import the row came from."
+          description: "IMPORTED, IMPORT_CORRECTED: the import the row came from."
         reason:
           type:
           - string

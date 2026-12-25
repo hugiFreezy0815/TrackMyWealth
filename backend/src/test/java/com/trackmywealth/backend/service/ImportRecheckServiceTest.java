@@ -115,6 +115,21 @@ class ImportRecheckServiceTest {
     assertThat(recheck.of(voided.getId()).status()).isEqualTo(ImportBatchValues.ROW_PARSED);
   }
 
+  /** US-07-43: left out as a new row, then corrected into a duplicate whose booking is gone. */
+  @Test
+  void aDuplicateTheMemberHadLeftOutBeforeBecomesNewButStaysOut() {
+    ImportRowRaw row = row(1, ImportBatchValues.ROW_DUPLICATE, false, null);
+    when(row.isLeftOut()).thenReturn(true);
+    holds();
+    nowDuplicates(Map.of());
+
+    ImportRowRecheck recheck = service.recheck(parsed(), List.of(row)).of(row.getId());
+
+    assertThat(recheck).isEqualTo(ImportRowRecheck.becameNewLeftOut());
+    assertThat(recheck.included()).isFalse();
+    assertThat(recheck.status()).isEqualTo(ImportBatchValues.ROW_PARSED);
+  }
+
   @Test
   void anIncludedNewRowTheLedgerHasGainedBecomesAnExcludedDuplicateAnExcludedOneStays() {
     UUID gained = UUID.randomUUID();

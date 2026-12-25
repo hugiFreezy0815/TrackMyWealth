@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.trackmywealth.backend.dto.CanonicalImportRow;
 import com.trackmywealth.backend.dto.ImportBatchValues;
+import com.trackmywealth.backend.dto.ImportCorrectedBooking;
 import com.trackmywealth.backend.dto.ImportDuplicateCandidate;
 import com.trackmywealth.backend.dto.ParsedImportRow;
 import com.trackmywealth.backend.entity.Account;
@@ -27,24 +28,30 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * US-07-04's duplicate rules without a database: reference, the fallback on booking date, amount
- * and currency across sources (US-07-17), and multiplicity. That the two queries read the right
- * ledger rows is {@code ImportBatchControllerTest}'s part.
+ * and currency across sources (US-07-17), and multiplicity. That the queries read the right ledger
+ * rows is {@code ImportBatchControllerTest}'s part.
  */
 class ImportDuplicateServiceTest {
 
   private static final UUID ACCOUNT = UUID.randomUUID();
   private static final LocalDate DAY = LocalDate.of(2019, 1, 5);
   private static final String CSV = "CSV";
+  private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final String DOCUMENT = "DOCUMENT";
 
   private final TransactionRepository transactionRepository = mock(TransactionRepository.class);
   private final LoanPaymentRepository loanPaymentRepository = mock(LoanPaymentRepository.class);
   private final AccountRepository accountRepository = mock(AccountRepository.class);
   private final ImportDuplicateService service =
-      new ImportDuplicateService(transactionRepository, loanPaymentRepository, accountRepository);
+      new ImportDuplicateService(
+          transactionRepository,
+          loanPaymentRepository,
+          accountRepository,
+          new ImportRowJsonService(JSON));
 
   // --- rule 4 (#337): a loan payment recorded by hand ----------------------------------------
 
@@ -742,7 +749,86 @@ class ImportDuplicateServiceTest {
         .isEmpty();
   }
 
+  // --- bookings a member corrected in the preview (US-07-43) ------------------------------------
+
+  @Test
+  void aCorrectedBookingIsTheDuplicateOfTheFilesOwnRow() {
+    UUID corrected = UUID.randomUUID();
+    correctedBookings(correctedBooking(corrected, "-2.00", "-20.00"));
+
+    assertThat(service.findDuplicates(ACCOUNT, CSV, List.of(row(1, "-2.00", "Shop", null))))
+        .containsExactly(Map.entry(1, corrected));
+    // Another format may say what the member did.
+    assertThat(service.findDuplicates(ACCOUNT, CSV, List.of(row(1, "-20.00", "Shop", null))))
+        .containsExactly(Map.entry(1, corrected));
+    assertThat(service.findDuplicates(ACCOUNT, CSV, List.of(row(1, "-3.00", "Shop", null))))
+        .isEmpty();
+  }
+
+  // The same file again, now with a real booking of the corrected amount: that one is new.
+  @Test
+  void aCorrectedBookingIsTheDuplicateOfOneRowTheFilesOwnFirst() {
+    UUID corrected = UUID.randomUUID();
+    ledger(candidate(corrected, "-20.00", "Shop", CSV, null));
+    correctedBookings(correctedBooking(corrected, "-2.00", "-20.00"));
+
+    assertThat(
+            service.findDuplicates(
+                ACCOUNT,
+                CSV,
+                List.of(row(1, "-20.00", "Shop", null), row(2, "-2.00", "Shop", null))))
+        .containsExactly(Map.entry(2, corrected));
+  }
+
+  // The -2.00 row has a booking of its own, so it must not keep the corrected one from the -20.00.
+  @Test
+  void aRowWithABookingOfItsOwnLeavesTheCorrectedOneToTheRowThatNeedsIt() {
+    UUID corrected = UUID.randomUUID();
+    UUID own = UUID.randomUUID();
+    ledger(
+        candidate(corrected, "-20.00", "Shop", CSV, null),
+        candidate(own, "-2.00", "Other", "MANUAL", null));
+    correctedBookings(correctedBooking(corrected, "-2.00", "-20.00"));
+
+    assertThat(
+            service.findDuplicates(
+                ACCOUNT,
+                CSV,
+                List.of(row(1, "-2.00", "Shop", null), row(2, "-20.00", "Shop", null))))
+        .containsOnly(Map.entry(1, own), Map.entry(2, corrected));
+  }
+
+  @Test
+  void aCorrectedBookingAnotherRowHoldsIsNotMatchedAgain() {
+    UUID corrected = UUID.randomUUID();
+    correctedBookings(correctedBooking(corrected, "-2.00", "-20.00"));
+
+    assertThat(
+            service.findDuplicates(
+                ACCOUNT, CSV, List.of(row(1, "-2.00", "Shop", null)), Set.of(corrected)))
+        .isEmpty();
+  }
+
   // --- fixtures --------------------------------------------------------------------------------
+
+  private void correctedBookings(ImportCorrectedBooking... bookings) {
+    when(transactionRepository.findLiveCorrectedImports(eq(ACCOUNT), any(), any()))
+        .thenReturn(List.of(bookings));
+  }
+
+  private static ImportCorrectedBooking correctedBooking(
+      UUID id, String fileAmount, String bookedAmount) {
+    ImportCorrectedBooking booking = mock(ImportCorrectedBooking.class);
+    when(booking.getId()).thenReturn(id);
+    when(booking.getBookingDate()).thenReturn(DAY);
+    when(booking.getAmount()).thenReturn(new BigDecimal(bookedAmount));
+    when(booking.getCurrency()).thenReturn("EUR");
+    when(booking.getMerchantDescription()).thenReturn("Shop");
+    when(booking.getSource()).thenReturn(CSV);
+    when(booking.getFileCanonicalData())
+        .thenReturn(JSON.writeValueAsString(row(1, fileAmount, "Shop", null).canonical()));
+    return booking;
+  }
 
   private void ledger(ImportDuplicateCandidate... candidates) {
     when(transactionRepository.findLiveForDuplicateCheck(eq(ACCOUNT), any(), any()))

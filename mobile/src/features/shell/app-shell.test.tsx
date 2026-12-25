@@ -234,7 +234,9 @@ describe('AppShell navigation per device (US-01-13)', () => {
       expect(view.getSegments()).toEqual(['imports', 'new']);
       expect(systemTabs()).toEqual([]);
     } else {
-      expect(screen.getByRole('link', { name: 'Overview' })).toHaveProp('aria-current', 'page');
+      // M32–M34: the phone web shows no bottom menu on the import either (#833 item 10).
+      expect(screen.queryByRole('navigation')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull();
     }
   });
 

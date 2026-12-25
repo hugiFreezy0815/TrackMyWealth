@@ -230,6 +230,7 @@ function RowIcon({ icon, tone }: { icon: IconName; tone: BadgeTone }) {
     gain: { background: theme.statusGainSubtle, color: theme.statusGain },
     warning: { background: theme.statusWarningSubtle, color: theme.statusWarning },
     brand: { background: theme.brandSubtle, color: theme.brandLink },
+    info: { background: theme.statusInfoSubtle, color: theme.statusInfo },
   }[tone];
   return (
     <View style={{ padding: 9, borderRadius: 12, backgroundColor: background }}>
