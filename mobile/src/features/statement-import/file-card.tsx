@@ -28,6 +28,7 @@ import {
   importProblemCode,
   isOpenBatch,
   proposalPortfolio,
+  reviewableBatch,
   type AccountCandidate,
   type AccountProposal,
   type FileCardStatus,
@@ -473,6 +474,10 @@ export function FileCard({
   const statusText = t(imported ? 'import.queue.imported' : `import.card.status.${status}`);
   // An open batch is discarded first (asked in the screen's dialog); anything else just leaves.
   const remove = open ? flow.askDiscard : onRemove;
+  // Outside the queue a closed batch (imported or discarded) has nothing to remove.
+  const removable = status !== 'READING' && (queued || open || flow.batch === null);
+  // The review heading offers the change (#833 item 12); a file without a review keeps it here.
+  const changeHere = flow.routed && open && !reviewableBatch(flow.batch);
 
   return (
     <View
@@ -534,7 +539,14 @@ export function FileCard({
               />
             )
           ) : null}
-          {status !== 'READING' ? (
+          {changeHere ? (
+            <LinkAction
+              label={t('import.card.change')}
+              disabled={!flow.canUpload}
+              onPress={() => flow.openPanel('change')}
+            />
+          ) : null}
+          {removable ? (
             <LinkAction
               label={t('import.card.remove')}
               disabled={flow.busy || (open && !flow.online)}
@@ -553,7 +565,7 @@ export function FileCard({
         <NeedsFormat flow={flow} onMap={onMap} />
       ) : null}
       {status === 'NEEDS_ACCOUNT' ? <NeedsAccount flow={flow} /> : null}
-      {status === 'NEEDS_ACCOUNT' ? <ChangeAccountPanel flow={flow} /> : null}
+      {status === 'NEEDS_ACCOUNT' || changeHere ? <ChangeAccountPanel flow={flow} /> : null}
     </View>
   );
 }

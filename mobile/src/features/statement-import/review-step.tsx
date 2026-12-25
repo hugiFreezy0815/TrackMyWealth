@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
@@ -217,6 +217,19 @@ function Rows({ flow, rows }: { flow: StatementImport; rows: ReturnType<typeof u
   const loaded: ImportRow[] = (rows.data?.pages.flatMap((page) => page.content) ?? []).filter(
     (row) => row.status !== 'ERROR',
   );
+  // The rows API takes one status, so "All" pages include the failed rows. A page of failed rows
+  // only would leave this card empty above "More": the next page loads by itself instead.
+  const lastPage = rows.data?.pages.at(-1)?.content;
+  const onlyErrors =
+    lastPage !== undefined &&
+    lastPage.length > 0 &&
+    lastPage.every((row) => row.status === 'ERROR');
+  const loadOn =
+    flow.filter !== 'ERROR' && onlyErrors && rows.hasNextPage && !rows.isFetchingNextPage;
+  const { fetchNextPage } = rows;
+  useEffect(() => {
+    if (loadOn) void fetchNextPage();
+  }, [loadOn, fetchNextPage]);
   if (flow.filter === 'ERROR') return null;
   return (
     <View style={{ gap: Spacing.two }}>

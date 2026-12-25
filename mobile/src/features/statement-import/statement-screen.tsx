@@ -216,6 +216,13 @@ export function StatementImportScreen({
   useEffect(() => {
     queuedWork.current.queued?.onBatch(accountId, batchId);
   }, [accountId, batchId]);
+  // Every step of the details needs a batch. A change of account discards it and reads the file
+  // again: the file list shows the card then, with "Cancel upload" and, if the new upload fails or
+  // is cancelled, the account choice.
+  const emptyDetails = queued?.showDetails === true && !mapping && batch == null;
+  useEffect(() => {
+    if (emptyDetails) queuedWork.current.queued?.closeDetails();
+  }, [emptyDetails]);
   const holdings = batch != null && isUnsupportedHoldings(batch);
   const isDone = batch?.status === 'COMMITTED';
   useEffect(() => {

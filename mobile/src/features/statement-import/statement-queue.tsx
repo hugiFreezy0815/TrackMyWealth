@@ -139,8 +139,12 @@ export function StatementImportQueue({
   // back to the files (#833 item 11).
   const phoneMapping = active?.mapping === true && !desktop;
   const mappedFile = phoneMapping ? entries.find((entry) => entry.id === active.id)?.file.name : '';
+  // × and the system back (Android back, iOS swipe) wait while a test or a save runs.
+  function backToFiles() {
+    if (!busy) setActive(null);
+  }
   useFormHeader(phoneMapping ? { title: t('import.mapping.title'), context: mappedFile } : null);
-  useFormClose(phoneMapping ? () => setActive(null) : () => askLeave(), busy);
+  useFormClose(phoneMapping ? backToFiles : () => askLeave(), busy);
 
   async function discardAndLeave() {
     if (discardLock.current || busy || (!online && hasOpenTargets)) return;
@@ -321,6 +325,7 @@ export function StatementImportQueue({
           exitRequested={leaving}
           onConfirmNeeded={() => askLeave()}
           onExit={exit}
+          onBack={phoneMapping ? backToFiles : undefined}
         />
       ) : null}
       <Dialog

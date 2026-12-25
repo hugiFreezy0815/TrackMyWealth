@@ -33,6 +33,7 @@ let mockHidden = false;
 const mockUseEffect = useEffect;
 const mockUseRef = useRef;
 let mockBack: (() => void) | undefined;
+let mockStepBack: (() => void) | undefined;
 let mockGuard: { blocked: boolean; busy: boolean } | null = null;
 
 jest.mock('@/global.css', () => ({}));
@@ -46,10 +47,12 @@ jest.mock('./native-import-back-guard', () => ({
     exitRequested: boolean;
     onExit: () => void;
     onConfirmNeeded: () => void;
+    onBack?: () => void;
   }) {
     const { exitRequested, onExit } = props;
     const exited = mockUseRef(false);
     mockBack = props.onConfirmNeeded;
+    mockStepBack = props.onBack;
     mockGuard = { blocked: props.blocked, busy: props.busy };
     mockUseEffect(() => {
       if (exitRequested && !exited.current) {
@@ -2047,5 +2050,147 @@ describe('S9 statement-file queue (#688)', () => {
 
     expect(onExit).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(en['import.queue.discardTitle'])).toBeNull();
+  });
+});
+
+describe('#833 review fixes (#853)', () => {
+  const preview = {
+    headerColumns: ['Datum', 'Betrag'],
+    parsedRowCount: 1,
+    errorRowCount: 0,
+    skippedRowCount: 0,
+    rows: [{ rawData: { Datum: '2026-11-08', Betrag: '-12.50' } }],
+  };
+
+  it('on a phone, × and the system back wait for a running test, then go back to the files', async () => {
+    const fake = reviewFixture();
+    fake.routeAnswers = [syntheticRouting({ outcome: 'NO_TEMPLATE' })];
+    let answer: (value: typeof preview) => void = () => {};
+    jest.mocked(typedApi.upload).mockImplementation((async (path, options) =>
+      path === '/api/v1/import-templates/test'
+        ? new Promise((resolve) => {
+            answer = resolve as never;
+          })
+        : fake.upload(path, {
+            ...options,
+            signal: options.signal ?? undefined,
+          })) as typeof typedApi.upload);
+
+    await mountQueue('unknown.csv');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Choose format' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Map columns' }));
+    // The first dry run is still running: × is greyed out and does nothing.
+    await waitFor(() => expect(mockCloseDisabled).toBe(true));
+    await pressHeaderClose();
+    await act(async () => mockStepBack?.());
+    expect(screen.queryByRole('button', { name: 'Choose format' })).toBeNull();
+
+    await act(async () => answer(preview));
+    expect(await screen.findByText('2026-11-08')).toBeTruthy();
+    await waitFor(() => expect(mockCloseDisabled).toBe(false));
+    // The system back (Android back, iOS swipe) goes where × goes: back to the files.
+    expect(mockStepBack).toBeDefined();
+    await act(async () => mockStepBack?.());
+    expect(await screen.findByRole('button', { name: 'Choose format' })).toBeTruthy();
+    expect(screen.queryByText('2026-11-08')).toBeNull();
+    expect(mockStepBack).toBeUndefined();
+
+    // × does the same, and the card is back to its plain "Choose format" state.
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose format' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Map columns' }));
+    await act(async () => answer(preview));
+    expect(await screen.findByText('2026-11-08')).toBeTruthy();
+    await pressHeaderClose();
+    expect(await screen.findByRole('button', { name: 'Choose format' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en['import.card.map'] })).toBeNull();
+  });
+
+  it('offers Change on the card of a holdings statement, which has no review', async () => {
+    listedAccounts('a-1', 'a-2');
+    pickFile();
+    const holdings = { holdings: {} as Batch['holdings'] };
+    const fake = reviewFixture(holdings);
+    fake.routeAnswers = [
+      syntheticRouting({ outcome: 'BATCH_CREATED', batch: syntheticBatch(holdings) }),
+    ];
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+
+    await fireEvent.press(await screen.findByRole('button', { name: en['import.card.change'] }));
+    expect(screen.getByText(en['import.card.changeTitle'])).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'DKB · Account a-2' })).toBeTruthy();
+  });
+
+  it('keeps Change in the review heading only, for a recognised file with a review', async () => {
+    listedAccounts('a-1', 'a-2');
+    pickFile();
+    const fake = reviewFixture();
+    fake.routeAnswers = [syntheticRouting({ outcome: 'BATCH_CREATED', batch: syntheticBatch() })];
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+
+    expect(await screen.findByText('Recognised')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en['import.card.change'] })).toBeNull();
+  });
+
+  it('in the phone queue, shows the card again when the upload after a change of account is cancelled', async () => {
+    listedAccounts('a-1', 'a-2');
+    const { routing } = serveQueue(syntheticBatch({ id: 'one', sourceFileName: 'one.csv' }));
+    await mountQueue('one.csv');
+    await openChangeFromReview();
+    routing.hangUploads = true;
+    await fireEvent.press(screen.getByRole('radio', { name: 'DKB · Account a-2' }));
+
+    // The batch is discarded and the file read again: the card with "Cancel upload" is on screen.
+    await fireEvent.press(await screen.findByRole('button', { name: 'Cancel upload' }));
+    expect(await screen.findByText('Needs account')).toBeTruthy();
+    expect(screen.getByText('Choose the account')).toBeTruthy();
+    expect(screen.getByText('one.csv')).toBeTruthy();
+  });
+
+  it('offers no Remove on a single file whose import is done', async () => {
+    pickFile();
+    const fake = reviewFixture();
+    fake.routeAnswers = [syntheticRouting({ outcome: 'BATCH_CREATED', batch: syntheticBatch() })];
+    await mount({ accountId: undefined });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose file' }));
+    expect(await screen.findByRole('button', { name: en['import.card.remove'] })).toBeTruthy();
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Review' }));
+    await fireEvent.press(await commitButton(41));
+    await fireEvent.press(await screen.findByRole('button', { name: en['import.backToFile'] }));
+    expect(await screen.findByText('synthetic-dkb.csv')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en['import.card.remove'] })).toBeNull();
+  });
+
+  it('loads the next page by itself when an "All" page holds only failed rows', async () => {
+    const rows = [
+      ...Array.from({ length: 50 }, (_, i) =>
+        syntheticRow(i + 1, 'ERROR', {
+          error: { code: 'IMPORT_ROW_DATE_UNPARSEABLE', message: 'The date cannot be read.' },
+        } as Partial<ImportRow>),
+      ),
+      syntheticRow(51, 'PARSED'),
+    ];
+    reviewFixture(
+      {
+        counts: {
+          ...syntheticBatch().counts,
+          total: 51,
+          newRows: 1,
+          duplicates: 0,
+          errors: 50,
+          included: 1,
+        },
+      },
+      rows,
+    );
+    await mount({ initialBatchId: 'b-1' });
+
+    expect(await screen.findByText('Synthetic shop 51')).toBeTruthy();
+    expect(listRowCalls().map((call) => (call.options.query as { page?: number }).page)).toEqual([
+      0, 1,
+    ]);
+    expect(screen.queryByRole('button', { name: 'Load more rows' })).toBeNull();
   });
 });
