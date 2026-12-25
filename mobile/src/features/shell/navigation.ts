@@ -57,6 +57,11 @@ export function isCurrentRoute(pathname: string, href: NavigationItem['href']): 
 }
 
 /** Both concrete URLs and file-based route names match these add/import destinations. */
+/** The statement import pages (M32–M34): on a phone they have no bottom menu (#833 item 10). */
+export function isImportRoute(pathname: string): boolean {
+  return /^\/(?:imports|accounts\/[^/]+\/imports)\/new$/.test(pathname);
+}
+
 export function isFormRoute(pathname: string): boolean {
   return /^\/(?:imports|accounts\/[^/]+\/imports|portfolios(?:\/[^/]+\/accounts)?)\/new$/.test(
     pathname,

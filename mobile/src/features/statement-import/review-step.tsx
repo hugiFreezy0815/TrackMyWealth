@@ -1,3 +1,4 @@
+import { useEffect, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
@@ -8,6 +9,8 @@ import {
   ChipGroup,
   CountTile,
   ErrorBanner,
+  Icon,
+  IconText,
   LoadingSkeleton,
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
@@ -17,12 +20,13 @@ import { useTheme } from '@/hooks/use-theme';
 import { usePortfolios } from '@/api/queries/resources';
 
 import { useImportRows, useImportTemplate } from './api';
+import { ChangeAccountPanel } from './file-card';
 import {
   canCommit,
   FILTERS,
   filterCount,
+  isOpenBatch,
   needsAccountConfirmation,
-  statementPeriod,
   type Batch,
   type ImportRow,
   type RowFilter,
@@ -40,30 +44,52 @@ const TILES = [
   { filter: 'ERROR', tone: 'loss' },
 ] as const;
 
-/** "Read as {templateName}", or "CAMT bank statement" for a CAMT file (no template). */
+/** The template's name, or "CAMT bank statement" for a CAMT file (no template). */
 function useFormatName(batch: Batch): string | null {
   const t = useText();
   const template = useImportTemplate(batch.templateId);
-  if (template.data) return t('statement.template.readAs', { name: template.data.name });
+  if (template.data) return template.data.name;
   if (!batch.templateId && batch.sourceKind === 'DOCUMENT') return t('statement.template.camt');
   return null;
 }
 
-/** M34: the context line over "Review N rows", then the file and anything to check first. */
+/**
+ * M34/W17: the account over "Review N rows", then "{file} · {format}" (#833 item 15). In the
+ * global import the account is a link: it opens "Import into another account" (#833 item 12).
+ */
 function Heading({ flow, batch }: { flow: StatementImport; batch: Batch }) {
-  const intl = useIntl();
   const t = useText();
   const theme = useTheme();
-  const period = statementPeriod(batch);
   const format = useFormatName(batch);
   const account = flow.account.data;
   const portfolios = usePortfolios();
   const portfolio = portfolios.data?.find((candidate) => candidate.id === account?.portfolioId);
+  const accountName = [portfolio?.name, account?.name].filter(Boolean).join(' · ');
+  const canChange = flow.routed && isOpenBatch(batch);
   return (
     <View style={{ gap: Spacing.one }}>
-      <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-        {[portfolio?.name, account?.name, format].filter(Boolean).join(' · ')}
-      </Text>
+      {canChange && accountName ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('statement.review.changeAccount', { account: accountName })}
+          aria-expanded={flow.panel === 'change'}
+          disabled={!flow.canUpload}
+          onPress={() => flow.openPanel('change')}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            alignSelf: 'flex-start',
+            gap: Spacing.half,
+            minHeight: 24,
+            opacity: flow.canUpload ? 1 : 0.5,
+          }}
+        >
+          <Text style={{ ...TypeScale.labelSmall, color: theme.brandLink }}>{accountName}</Text>
+          <Icon name="chevron-right" size={14} color={theme.brandLink} />
+        </Pressable>
+      ) : accountName ? (
+        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{accountName}</Text>
+      ) : null}
       <Text
         accessibilityRole="header"
         style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
@@ -71,14 +97,9 @@ function Heading({ flow, batch }: { flow: StatementImport; batch: Batch }) {
         {t('statement.review.heading', { count: batch.counts.total })}
       </Text>
       <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-        {batch.sourceFileName}
-        {period
-          ? ` · ${t('statement.review.period', {
-              from: formatDate(period.from, intl.locale),
-              to: formatDate(period.to, intl.locale),
-            })}`
-          : ''}
+        {[batch.sourceFileName, format].filter(Boolean).join(' · ')}
       </Text>
+      <ChangeAccountPanel flow={flow} />
     </View>
   );
 }
@@ -189,35 +210,31 @@ function Counts({ flow, batch }: { flow: StatementImport; batch: Batch }) {
   );
 }
 
-function Rows({
-  flow,
-  batch,
-  rows,
-}: {
-  flow: StatementImport;
-  batch: Batch;
-  rows: ReturnType<typeof useImportRows>;
-}) {
+function Rows({ flow, rows }: { flow: StatementImport; rows: ReturnType<typeof useImportRows> }) {
   const t = useText();
   const theme = useTheme();
-  const loaded: ImportRow[] = rows.data?.pages.flatMap((page) => page.content) ?? [];
+  // Failed rows have their own card below (#833 item 14).
+  const loaded: ImportRow[] = (rows.data?.pages.flatMap((page) => page.content) ?? []).filter(
+    (row) => row.status !== 'ERROR',
+  );
+  // The rows API takes one status, so "All" pages include the failed rows. A page of failed rows
+  // only would leave this card empty above "More": the next page loads by itself instead.
+  const lastPage = rows.data?.pages.at(-1)?.content;
+  const onlyErrors =
+    lastPage !== undefined &&
+    lastPage.length > 0 &&
+    lastPage.every((row) => row.status === 'ERROR');
+  const loadOn =
+    flow.filter !== 'ERROR' && onlyErrors && rows.hasNextPage && !rows.isFetchingNextPage;
+  const { fetchNextPage } = rows;
+  useEffect(() => {
+    if (loadOn) void fetchNextPage();
+  }, [loadOn, fetchNextPage]);
+  if (flow.filter === 'ERROR') return null;
   return (
     <View style={{ gap: Spacing.two }}>
-      <Text
-        accessibilityRole="header"
-        style={{ ...TypeScale.overline, textTransform: 'uppercase', color: theme.textSecondary }}
-      >
-        {t('statement.rows.title')}
-      </Text>
-      <View
-        style={{
-          backgroundColor: theme.bgSurface,
-          borderRadius: Radii.card,
-          borderWidth: 1,
-          borderColor: theme.borderDefault,
-          paddingHorizontal: Spacing.three,
-        }}
-      >
+      <SectionTitle>{t('statement.review.cashBookings')}</SectionTitle>
+      <RowCard>
         {rows.isPending ? <LoadingSkeleton count={4} /> : null}
         {rows.isError ? (
           <ErrorBanner error={rows.error} onRetry={() => void rows.refetch()} />
@@ -232,7 +249,18 @@ function Rows({
             account={flow.account.isError ? undefined : flow.account.data}
           />
         ))}
-      </View>
+        {rows.isSuccess && loaded.length === 0 && !rows.hasNextPage ? (
+          <Text
+            style={{
+              ...TypeScale.bodyMedium,
+              color: theme.textSecondary,
+              paddingVertical: Spacing.compact,
+            }}
+          >
+            {t('statement.rows.none')}
+          </Text>
+        ) : null}
+      </RowCard>
       {rows.hasNextPage ? (
         <ActionButton
           variant="secondary"
@@ -241,13 +269,94 @@ function Rows({
           onPress={() => void rows.fetchNextPage()}
         />
       ) : null}
-      {batch.counts.errors > 0 ? (
+    </View>
+  );
+}
+
+function SectionTitle({ children }: { children: string }) {
+  const theme = useTheme();
+  return (
+    <Text
+      accessibilityRole="header"
+      style={{ ...TypeScale.overline, textTransform: 'uppercase', color: theme.textSecondary }}
+    >
+      {children}
+    </Text>
+  );
+}
+
+function RowCard({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        backgroundColor: theme.bgSurface,
+        borderRadius: Radii.card,
+        borderWidth: 1,
+        borderColor: theme.borderDefault,
+        paddingHorizontal: Spacing.three,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
+/**
+ * M34/W17 "Errors · not imported" (#833 item 14): each failed row with its reason, then the
+ * download of the error rows. Shown with All and with the Errors filter.
+ */
+function ErrorRows({ flow, batch }: { flow: StatementImport; batch: Batch }) {
+  const t = useText();
+  const theme = useTheme();
+  const shown = batch.counts.errors > 0 && (flow.filter === 'ALL' || flow.filter === 'ERROR');
+  const rows = useImportRows(flow.accountId, shown ? batch.id : '', 'ERROR');
+  if (!shown) return null;
+  const loaded: ImportRow[] = rows.data?.pages.flatMap((page) => page.content) ?? [];
+  return (
+    <View style={{ gap: Spacing.two }}>
+      <SectionTitle>{t('statement.review.errorRows')}</SectionTitle>
+      <RowCard>
+        {rows.isPending ? <LoadingSkeleton count={2} /> : null}
+        {rows.isError ? (
+          <ErrorBanner error={rows.error} onRetry={() => void rows.refetch()} />
+        ) : null}
+        {loaded.map((row, index) => (
+          <View
+            key={row.rowNumber}
+            style={{
+              gap: Spacing.one,
+              paddingVertical: Spacing.compact,
+              borderTopWidth: index > 0 ? 1 : 0,
+              borderTopColor: theme.borderDefault,
+            }}
+          >
+            <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
+              {t('statement.review.errorRow', { number: row.rowNumber })}
+            </Text>
+            {row.error ? (
+              <IconText icon="x" color={theme.statusLoss}>
+                {row.error.message}
+              </IconText>
+            ) : null}
+          </View>
+        ))}
+      </RowCard>
+      {rows.hasNextPage ? (
+        <ActionButton
+          variant="secondary"
+          label={t('statement.rows.more')}
+          disabled={rows.isFetchingNextPage}
+          onPress={() => void rows.fetchNextPage()}
+        />
+      ) : null}
+      <View style={{ alignSelf: 'flex-start' }}>
         <ActionButton
           variant="secondary"
           label={t('statement.errors.download')}
           onPress={() => void flow.downloadErrors(t('statement.errors.download'))}
         />
-      ) : null}
+      </View>
     </View>
   );
 }
@@ -323,7 +432,8 @@ export function ReviewStep({
       <Heading flow={flow} batch={batch} />
       <Notices flow={flow} batch={batch} />
       <Counts flow={flow} batch={batch} />
-      <Rows flow={flow} batch={batch} rows={rows} />
+      <Rows flow={flow} rows={rows} />
+      <ErrorRows flow={flow} batch={batch} />
       <Commit flow={flow} batch={batch} unknownRow={unknownRow} blockCommit={blockCommit} />
     </>
   );

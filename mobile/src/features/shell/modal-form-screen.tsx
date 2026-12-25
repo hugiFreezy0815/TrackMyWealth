@@ -48,6 +48,24 @@ type CloseControl = {
   setDisabled: (disabled: boolean) => void;
 };
 const CloseContext = createContext<CloseControl | null>(null);
+type HeaderOverride = { title: string; context?: string } | null;
+const HeaderContext = createContext<((header: HeaderOverride) => void) | null>(null);
+
+/**
+ * Lets the form show another page heading while a step is open, e.g. M33 "Map the columns" with
+ * the file above it. `null` keeps the form's own title.
+ */
+export function useFormHeader(header: HeaderOverride) {
+  const setHeader = useContext(HeaderContext);
+  const title = header?.title;
+  const context = header?.context;
+  useEffect(() => {
+    if (!setHeader) return;
+    setHeader(title === undefined ? null : { title, context });
+    return () => setHeader(null);
+  }, [setHeader, title, context]);
+}
+
 /** True only inside the W11 dialog, so a form embedded elsewhere keeps its page buttons. */
 const FormDialogContext = createContext(false);
 
@@ -99,19 +117,30 @@ type Props = {
 export function ModalFormScreen(props: Props) {
   const handler = useRef<CloseHandler>(null);
   const [closeDisabled, setDisabled] = useState(false);
+  const [header, setHeader] = useState<HeaderOverride>(null);
   const control = useMemo(() => ({ handler, setDisabled }), []);
   const root = useRef<ComponentRef<typeof View>>(null);
   return (
     <CloseContext.Provider value={control}>
-      <RootContext.Provider value={root}>
-        <Frame {...props} handler={handler} closeDisabled={closeDisabled} root={root} />
-      </RootContext.Provider>
+      <HeaderContext.Provider value={setHeader}>
+        <RootContext.Provider value={root}>
+          <Frame
+            {...props}
+            title={header?.title ?? props.title}
+            context={header?.context}
+            handler={handler}
+            closeDisabled={closeDisabled}
+            root={root}
+          />
+        </RootContext.Provider>
+      </HeaderContext.Provider>
     </CloseContext.Provider>
   );
 }
 
 function Frame({
   title,
+  context,
   children,
   kind = 'add',
   fill = false,
@@ -120,7 +149,12 @@ function Frame({
   handler,
   closeDisabled,
   root,
-}: Props & { handler: MutableRefObject<CloseHandler>; closeDisabled: boolean; root: RootRef }) {
+}: Props & {
+  context?: string;
+  handler: MutableRefObject<CloseHandler>;
+  closeDisabled: boolean;
+  root: RootRef;
+}) {
   const router = useAppRouter();
   const intl = useIntl();
   const theme = useTheme();
@@ -167,13 +201,15 @@ function Frame({
         // W17 has no ×; the app keeps it on every width, the one way to discard an open import.
         <ScreenHeader
           title={title}
+          context={context}
           privacyToggle={false}
           actions={<IconButton icon="x" {...closeButton} />}
         />
       );
     if (fill) return <FillFrame header={header}>{children}</FillFrame>;
     return (
-      <ShellScreen>
+      // W17/W17b: the files and the review side by side use the whole content area.
+      <ShellScreen wide={kind === 'import'}>
         {header}
         {children}
       </ShellScreen>
@@ -183,7 +219,12 @@ function Frame({
   // An iOS page sheet covers the shell, so its banner, toast and safe area don't reach in here.
   const sheet = Platform.OS === 'ios';
   const header = (
-    <ScreenHeader title={title} privacyToggle={false} back={{ icon: 'x', ...closeButton }} />
+    <ScreenHeader
+      title={title}
+      context={context}
+      privacyToggle={false}
+      back={{ icon: 'x', ...closeButton }}
+    />
   );
   const bottomInset = sheet ? (insets?.bottom ?? 0) : 0;
   return (
@@ -196,7 +237,11 @@ function Frame({
           </FillFrame>
         ) : (
           <KeyboardFrame enabled={kind === 'import'} focused={focused}>
-            <ShellScreen bottomInset={bottomInset} keyboardAware={kind === 'import'}>
+            <ShellScreen
+              bottomInset={bottomInset}
+              keyboardAware={kind === 'import'}
+              wide={kind === 'import'}
+            >
               {header}
               {children}
             </ShellScreen>

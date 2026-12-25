@@ -4,7 +4,13 @@ import { Platform, Text, TextInput, useWindowDimensions } from 'react-native';
 
 import { renderWithIntl } from '@/i18n/test-utils';
 
-import { ModalFormScreen, useFormClose, useFormDialog, useFormRoot } from './modal-form-screen';
+import {
+  ModalFormScreen,
+  useFormClose,
+  useFormDialog,
+  useFormHeader,
+  useFormRoot,
+} from './modal-form-screen';
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
@@ -276,4 +282,35 @@ describe('The import page and the keyboard (#804)', () => {
     expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(false);
     expect(scroll.props.keyboardShouldPersistTaps).toBeUndefined();
   });
+});
+
+describe('A step that replaces the page heading (#833 item 11)', () => {
+  function Step({ open }: { open: boolean }) {
+    useFormHeader(open ? { title: 'Map the columns', context: 'export(3).csv' } : null);
+    return <Text>step</Text>;
+  }
+
+  it.each(['web', 'android'] as const)(
+    'shows the step heading with its file while open, then the page title again (%s)',
+    async (os) => {
+      jest.replaceProperty(Platform, 'OS', os);
+      width(390);
+      const view = await renderWithIntl(
+        <ModalFormScreen kind="import" title="Import statements">
+          <Step open />
+        </ModalFormScreen>,
+      );
+      expect(screen.getByText('Map the columns')).toBeTruthy();
+      expect(screen.getByText('export(3).csv')).toBeTruthy();
+      expect(screen.queryByText('Import statements')).toBeNull();
+
+      await view.rerender(
+        <ModalFormScreen kind="import" title="Import statements">
+          <Step open={false} />
+        </ModalFormScreen>,
+      );
+      expect(screen.getByText('Import statements')).toBeTruthy();
+      expect(screen.queryByText('export(3).csv')).toBeNull();
+    },
+  );
 });
