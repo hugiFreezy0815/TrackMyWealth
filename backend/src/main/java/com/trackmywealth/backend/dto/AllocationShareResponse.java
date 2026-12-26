@@ -14,6 +14,7 @@ public record AllocationShareResponse(
     @Schema(description = "Percent of totalValue, two decimals.") BigDecimal share,
     @Schema(
             description =
-                "Whether part of the group rests on a declared classification instead of the"
-                    + " security's actual contents.")
+                "Whether part of the group is not certain: an asset class declared for the security"
+                    + " instead of taken from its contents, or a currency known only from the"
+                    + " statement that quoted it.")
         boolean estimated) {}

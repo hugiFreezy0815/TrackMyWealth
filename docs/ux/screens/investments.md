@@ -244,7 +244,8 @@ Both reads cover every active account that holds positions, Pillar 3a included, 
 
 - **Securities only.** Cash in a depot is not part of the shares, so `totalValue` can be lower than
   the depot's market value.
-- **Currency** is the security's denomination currency, not what a fund invests in.
+- **Currency** is the security's denomination currency, not what a fund invests in. A group is
+  `estimated` when an import only took that currency from the statement (#779).
 - **Region** comes from the security's country. Every fund and ETF is `UNKNOWN` until fund contents
   exist (#780): its country is only its domicile.
 - **Cost and gain** of a security in several depots are totalled only in a currency that every

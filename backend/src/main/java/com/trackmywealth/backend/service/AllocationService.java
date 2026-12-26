@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,10 +72,13 @@ public class AllocationService {
         securityPositionService.positionsOf(
             accounts, securityPositionService.displayCurrency(requestedCurrency, actor));
 
+    // Only what counts in the shares also decides their date and whether pensions are in them.
+    List<SecurityPositionResponse> counted = new ArrayList<>();
     Map<UUID, BigDecimal> values = new HashMap<>();
     for (SecurityPositionResponse position : held.positions()) {
       BigDecimal value = position.value();
       if (value != null && value.signum() > 0) {
+        counted.add(position);
         values.put(position.securityId(), value);
       }
     }
@@ -82,21 +86,30 @@ public class AllocationService {
         securityRepository.findAllById(values.keySet()).stream()
             .collect(Collectors.toMap(Security::getId, Function.identity()));
 
+    // #779: an imported security's currency can be only the one its statement quoted it in.
+    Set<UUID> derivedCurrency =
+        values.isEmpty()
+            ? Set.of()
+            : securityRepository.findIdsWithDerivedCurrency(values.keySet());
+
     return new AllocationResponse(
         held.currency(),
-        held.asOf(),
+        counted.stream()
+            .map(SecurityPositionResponse::asOf)
+            .min(Comparator.naturalOrder())
+            .orElse(null),
         held.totalValue(),
         held.complete(),
-        pensionIncluded(accounts, held),
+        pensionIncluded(accounts, counted),
         byAssetClass(values),
-        by(values, securities, Security::getDenominationCurrency),
-        by(values, securities, security -> regionOf(security).name()));
+        by(values, securities, Security::getDenominationCurrency, derivedCurrency),
+        by(values, securities, security -> regionOf(security).name(), Set.of()));
   }
 
   // FR-ALL-009: whether a pension account's positions are part of the figures.
-  private boolean pensionIncluded(List<Account> accounts, SecurityPositionsResponse held) {
+  private boolean pensionIncluded(List<Account> accounts, List<SecurityPositionResponse> counted) {
     Set<UUID> holding =
-        held.positions().stream()
+        counted.stream()
             .flatMap(position -> position.accountIds().stream())
             .collect(Collectors.toSet());
     return accountService.portfolioPlacementsOf(accounts).entrySet().stream()
@@ -143,15 +156,19 @@ public class AllocationService {
   private static List<AllocationShareResponse> by(
       Map<UUID, BigDecimal> values,
       Map<UUID, Security> securities,
-      Function<Security, String> group) {
+      Function<Security, String> group,
+      Set<UUID> estimatedSecurities) {
     Map<String, BigDecimal> groups = new HashMap<>();
+    Set<String> estimated = new HashSet<>();
     values.forEach(
-        (securityId, value) ->
-            groups.merge(
-                group.apply(Objects.requireNonNull(securities.get(securityId), "security")),
-                value,
-                BigDecimal::add));
-    return sharesOf(groups, Set.of());
+        (securityId, value) -> {
+          String key = group.apply(Objects.requireNonNull(securities.get(securityId), "security"));
+          groups.merge(key, value, BigDecimal::add);
+          if (estimatedSecurities.contains(securityId)) {
+            estimated.add(key);
+          }
+        });
+    return sharesOf(groups, estimated);
   }
 
   // Without an instrument type the security could be a fund, so its region is unknown as well.

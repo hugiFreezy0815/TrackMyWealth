@@ -212,8 +212,14 @@ public class SecurityPositionService {
     int missingCosts =
         (int) holdings.stream().filter(holding -> holding.getReportedCostBasis() == null).count();
 
+    List<String> costCurrencies =
+        missingCosts > 0 ? List.of() : commonCostCurrencies(holdings, currency, accountCurrencies);
+    // One without an exchange rate for the value must not hide the gain another one gives.
     String costCurrency =
-        missingCosts > 0 ? null : commonCostCurrency(holdings, currency, accountCurrencies);
+        costCurrencies.stream()
+            .filter(candidate -> totalValue(holdings, candidate, rates, new ArrayList<>()) != null)
+            .findFirst()
+            .orElse(costCurrencies.isEmpty() ? null : costCurrencies.get(0));
     BigDecimal cost = null;
     BigDecimal gain = null;
     boolean comparable =
@@ -293,11 +299,11 @@ public class SecurityPositionService {
   }
 
   /**
-   * The currency to total the costs in, or null when no currency has them all. The display currency
-   * comes first, then the first account's own, then that of its cost basis; one the values are
-   * stated in goes before one that gives no gain.
+   * The currencies the costs can be totalled in, best first; empty when none has them all. The
+   * display currency comes first, then the first account's own, then that of its cost basis. Only
+   * those the values are stated in, or without any such one a single one that gives no gain.
    */
-  private static @Nullable String commonCostCurrency(
+  private static List<String> commonCostCurrencies(
       List<ReportedHoldingValue> holdings,
       String displayCurrency,
       Map<UUID, String> accountCurrencies) {
@@ -307,10 +313,11 @@ public class SecurityPositionService {
     if (candidates.remove(displayCurrency)) {
       candidates.add(0, displayCurrency);
     }
-    return candidates.stream()
-        .filter(candidate -> valueStatedIn(candidate, holdings, accountCurrencies))
-        .findFirst()
-        .orElse(candidates.isEmpty() ? null : candidates.get(0));
+    List<String> stated =
+        candidates.stream()
+            .filter(candidate -> valueStatedIn(candidate, holdings, accountCurrencies))
+            .toList();
+    return stated.isEmpty() ? candidates.stream().limit(1).toList() : stated;
   }
 
   // A position's cost per currency it is known in: the account's currency first, then its own.

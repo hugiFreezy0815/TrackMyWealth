@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.trackmywealth.backend.dto.AccountSnapshotResponse;
 import com.trackmywealth.backend.dto.AccountSummaryResponse;
@@ -238,6 +239,59 @@ class SecurityPositionControllerTest {
         .isFalse();
   }
 
+  // A pension position without a value is in no share, so neither it nor its date is claimed.
+  @Test
+  void aPensionPositionWithoutAValueIsNotIncluded() {
+    String token = bootstrapStandardUser();
+    UUID depot = createAccount(token, "Depot", "SECURITIES").id();
+    UUID pension =
+        createAccount(
+                token,
+                AccountRequests.account("3a", "PENSION", "CHF")
+                    .holdsPositions(true)
+                    .pensionScheme("CH_PILLAR_3A")
+                    .build())
+            .id();
+    UUID stock = createSecurity(token, "CH0038863350", "Nestle", "CHF", "EQUITY", "CH");
+    UUID fund = createSecurity(token, "IE00B4L5Y983", "World", "USD", "ETF", null);
+    record(token, depot, null, held(stock, "1", "100", "CHF", null, false));
+    recordOn(
+        today().minusDays(20),
+        token,
+        pension,
+        null,
+        new SnapshotHoldingRequest(fund, BigDecimal.ONE, null, null));
+
+    AllocationResponse allocation = get(token, ALLOCATION, AllocationResponse.class);
+
+    assertThat(allocation.complete()).isFalse();
+    assertThat(allocation.pensionIncluded()).isFalse();
+    assertThat(allocation.asOf()).isEqualTo(today());
+  }
+
+  // #779: a currency an import only took from the statement is marked, a stated one is not.
+  @Test
+  void aCurrencyKnownOnlyFromAStatementIsEstimated() throws SQLException {
+    String token = bootstrapStandardUser();
+    UUID depot = createAccount(token, "Depot", "SECURITIES").id();
+    UUID imported = createSecurity(token, "IE00B4L5Y983", "World", "CHF", "ETF", null);
+    UUID stated = createSecurity(token, "US9220427424", "US bond", "USD", "BOND", "US");
+    execute(
+        "UPDATE security_field_provenance SET confidence = 'DERIVED'"
+            + " WHERE security_id = ? AND field_name = 'denominationCurrency'",
+        imported);
+    record(
+        token,
+        depot,
+        null,
+        held(imported, "1", "300", "CHF", null, false),
+        held(stated, "1", "100", "CHF", null, false));
+
+    assertThat(get(token, ALLOCATION, AllocationResponse.class).byCurrency())
+        .extracting(AllocationShareResponse::key, AllocationShareResponse::estimated)
+        .containsExactly(tuple("CHF", true), tuple("USD", false));
+  }
+
   // FR-LIF-005: an archived depot is no part of the current figures.
   @Test
   void anArchivedDepotIsLeftOut() throws SQLException {
@@ -327,13 +381,22 @@ class SecurityPositionControllerTest {
 
   private void record(
       String token, UUID accountId, String cash, SnapshotHoldingRequest... holdings) {
+    recordOn(today(), token, accountId, cash, holdings);
+  }
+
+  private void recordOn(
+      LocalDate date,
+      String token,
+      UUID accountId,
+      String cash,
+      SnapshotHoldingRequest... holdings) {
     client(token)
         .post()
         .uri("/api/v1/accounts/" + accountId + "/snapshots")
         .contentType(MediaType.APPLICATION_JSON)
         .body(
             new RecordAccountSnapshotRequest(
-                today(), cash == null ? null : new BigDecimal(cash), List.of(holdings)))
+                date, cash == null ? null : new BigDecimal(cash), List.of(holdings)))
         .exchange()
         .expectStatus()
         .isCreated()

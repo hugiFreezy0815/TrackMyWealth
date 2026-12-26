@@ -15,13 +15,15 @@ public record AllocationResponse(
     String currency,
     @Schema(
             description =
-                "Date of the oldest holdings statement included; null without any position.")
+                "Date of the oldest holdings statement in the shares; null when they are empty.")
         @Nullable LocalDate asOf,
     @Schema(description = "Sum of the known position values, without cash held in the accounts.")
         BigDecimal totalValue,
     @Schema(description = "False when at least one position's value is unknown and left out.")
         boolean complete,
-    @Schema(description = "Whether positions of a pension account (Pillar 3a included) are in it.")
+    @Schema(
+            description =
+                "Whether the shares include positions of a pension account, such as a Pillar 3a.")
         boolean pensionIncluded,
     @Schema(
             description =

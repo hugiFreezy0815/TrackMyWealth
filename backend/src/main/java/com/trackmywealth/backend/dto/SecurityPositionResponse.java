@@ -58,7 +58,11 @@ public record SecurityPositionResponse(
         @Nullable BigDecimal unrealisedGainPercent,
     @Schema(description = "Why unrealisedGain is null; null when it is known.")
         @Nullable MissingGainReason missingGainReason,
-    @Schema(description = "The worst status of the accounts' values.") ValueStatus valueStatus) {
+    @Schema(
+            description =
+                "The worst status of the accounts' values. As on an account's own positions, the"
+                    + " age of the statement does not count; asOf gives it.")
+        ValueStatus valueStatus) {
 
   public SecurityPositionResponse {
     accountIds = List.copyOf(accountIds);

@@ -2148,7 +2148,7 @@ export interface components {
       currency: string;
       /**
        * Format: date
-       * @description Date of the oldest holdings statement included; null without any position.
+       * @description Date of the oldest holdings statement in the shares; null when they are empty.
        */
       asOf: string | null;
       /**
@@ -2158,7 +2158,7 @@ export interface components {
       totalValue: DecimalString;
       /** @description False when at least one position's value is unknown and left out. */
       complete: boolean;
-      /** @description Whether positions of a pension account (Pillar 3a included) are in it. */
+      /** @description Whether the shares include positions of a pension account, such as a Pillar 3a. */
       pensionIncluded: boolean;
       /** @description By the weighted asset classes of each security; a weight missing to 100 % counts as UNKNOWN. By value descending, UNKNOWN last. */
       byAssetClass: components['schemas']['AllocationShareResponse'][];
@@ -2180,7 +2180,7 @@ export interface components {
        * @description Percent of totalValue, two decimals.
        */
       share: DecimalString;
-      /** @description Whether part of the group rests on a declared classification instead of the security's actual contents. */
+      /** @description Whether part of the group is not certain: an asset class declared for the security instead of taken from its contents, or a currency known only from the statement that quoted it. */
       estimated: boolean;
     };
     AmortisationScheduleEntryRequest: {
@@ -4085,7 +4085,7 @@ export interface components {
        */
       missingGainReason: 'COST_BASIS_MISSING' | 'COST_CURRENCY' | 'VALUE_UNKNOWN' | null;
       /**
-       * @description The worst status of the accounts' values.
+       * @description The worst status of the accounts' values. As on an account's own positions, the age of the statement does not count; asOf gives it.
        * @enum {string}
        */
       valueStatus: 'CURRENT' | 'ESTIMATED' | 'STALE' | 'UNRECONCILED' | 'UNKNOWN';

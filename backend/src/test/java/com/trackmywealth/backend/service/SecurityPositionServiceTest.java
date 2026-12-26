@@ -180,6 +180,20 @@ class SecurityPositionServiceTest {
     assertThat(only(read("USD")).unrealisedGain()).isEqualByComparingTo("300");
   }
 
+  // Without a USD/CHF rate the CHF cost gives no gain, but the USD one needs no rate.
+  @Test
+  void aMissingRateToOneCostCurrencyDoesNotHideTheGainInAnother() {
+    rate("USD", "EUR", "0.9", false);
+    lines.add(line(depot("CHF"), world).value("1000", "USD").cost("800", "USD").costInOwn("760"));
+
+    SecurityPositionResponse position = only(read("EUR"));
+
+    assertThat(position.value()).isEqualByComparingTo("900");
+    assertThat(position.costBasisCurrency()).isEqualTo("USD");
+    assertThat(position.unrealisedGain()).isEqualByComparingTo("200");
+    assertThat(position.missingGainReason()).isNull();
+  }
+
   @Test
   void aCostInAThirdCurrencyIsShownWithoutAGain() {
     lines.add(line(depot("CHF"), world).value("1000", "CHF").cost("900", "GBP"));
