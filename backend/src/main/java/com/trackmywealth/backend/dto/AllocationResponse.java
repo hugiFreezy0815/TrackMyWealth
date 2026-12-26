@@ -23,6 +23,11 @@ public record AllocationResponse(
         boolean complete,
     @Schema(
             description =
+                "The worst status of the positions in the shares; a position left out for its"
+                    + " unknown value shows only in complete.")
+        ValueStatus valueStatus,
+    @Schema(
+            description =
                 "Whether the shares include positions of a pension account, such as a Pillar 3a.")
         boolean pensionIncluded,
     @Schema(

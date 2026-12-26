@@ -185,6 +185,7 @@ class SecurityPositionControllerTest {
 
     assertThat(allocation.totalValue()).isEqualByComparingTo("300");
     assertThat(allocation.pensionIncluded()).isFalse();
+    assertThat(allocation.valueStatus()).isEqualTo(ValueStatus.CURRENT);
     assertThat(groups(allocation.byAssetClass()))
         .containsExactly("EQUITY 53.33", "FIXED_INCOME 10.00", "UNKNOWN 36.67");
     assertThat(allocation.byAssetClass())
@@ -267,6 +268,32 @@ class SecurityPositionControllerTest {
     assertThat(allocation.complete()).isFalse();
     assertThat(allocation.pensionIncluded()).isFalse();
     assertThat(allocation.asOf()).isEqualTo(today());
+  }
+
+  // PR-011: shares at an outdated rate say so, even beside a position left out for its value.
+  @Test
+  void theAllocationIsStaleWhenARateInItIs() {
+    String token = bootstrapStandardUser();
+    UUID depot = createAccount(token, "Depot", "SECURITIES").id();
+    UUID stock = createSecurity(token, "CH0038863350", "Nestle", "CHF", "EQUITY", "CH");
+    UUID bond = createSecurity(token, "US9220427424", "US bond", "USD", "BOND", "US");
+    UUID unvalued = createSecurity(token, "IE00B4L5Y983", "World", "USD", "ETF", null);
+    saveFxRate("0.80", today().minusDays(30));
+    record(
+        token,
+        depot,
+        null,
+        held(stock, "1", "100", "CHF", null, false),
+        held(bond, "1", "100", "USD", null, false),
+        new SnapshotHoldingRequest(unvalued, BigDecimal.ONE, null, null));
+
+    AllocationResponse allocation = get(token, ALLOCATION, AllocationResponse.class);
+    assertThat(allocation.totalValue()).isEqualByComparingTo("180");
+    assertThat(allocation.complete()).isFalse();
+    assertThat(allocation.valueStatus()).isEqualTo(ValueStatus.STALE);
+    // In USD the franc position needs the same old rate.
+    assertThat(get(token, ALLOCATION + "?currency=USD", AllocationResponse.class).valueStatus())
+        .isEqualTo(ValueStatus.STALE);
   }
 
   // #779: a currency an import only took from the statement is marked, a stated one is not.
@@ -451,10 +478,14 @@ class SecurityPositionControllerTest {
   }
 
   private void saveFxRate(String usdToChf) {
+    saveFxRate(usdToChf, today());
+  }
+
+  private void saveFxRate(String usdToChf, LocalDate date) {
     FxRate rate = new FxRate();
     rate.setBaseCurrency("USD");
     rate.setQuoteCurrency("CHF");
-    rate.setRateDate(today());
+    rate.setRateDate(date);
     rate.setRate(new BigDecimal(usdToChf));
     rate.setSource("ECB"); // app.fx.default-source
     fxRateRepository.saveAndFlush(rate);

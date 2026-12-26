@@ -2195,6 +2195,11 @@ export interface components {
       totalValue: DecimalString;
       /** @description False when at least one position's value is unknown and left out. */
       complete: boolean;
+      /**
+       * @description The worst status of the positions in the shares; a position left out for its unknown value shows only in complete.
+       * @enum {string}
+       */
+      valueStatus: 'CURRENT' | 'ESTIMATED' | 'STALE' | 'UNRECONCILED' | 'UNKNOWN';
       /** @description Whether the shares include positions of a pension account, such as a Pillar 3a. */
       pensionIncluded: boolean;
       /** @description By the weighted asset classes of each security; a weight missing to 100 % counts as UNKNOWN. By value descending, UNKNOWN last. */

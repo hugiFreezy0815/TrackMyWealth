@@ -7,6 +7,7 @@ import com.trackmywealth.backend.dto.PortfolioSection;
 import com.trackmywealth.backend.dto.Region;
 import com.trackmywealth.backend.dto.SecurityPositionResponse;
 import com.trackmywealth.backend.dto.SecurityPositionsResponse;
+import com.trackmywealth.backend.dto.ValueStatus;
 import com.trackmywealth.backend.entity.Account;
 import com.trackmywealth.backend.entity.Security;
 import com.trackmywealth.backend.entity.SecurityAssetClassWeight;
@@ -72,7 +73,7 @@ public class AllocationService {
         securityPositionService.positionsOf(
             accounts, securityPositionService.displayCurrency(requestedCurrency, actor));
 
-    // Only what counts in the shares also decides their date and whether pensions are in them.
+    // Only what counts in the shares also decides their date, status and pensions.
     List<SecurityPositionResponse> counted = new ArrayList<>();
     Map<UUID, BigDecimal> values = new HashMap<>();
     for (SecurityPositionResponse position : held.positions()) {
@@ -100,6 +101,7 @@ public class AllocationService {
             .orElse(null),
         held.totalValue(),
         held.complete(),
+        ValueStatus.worstOf(counted.stream().map(SecurityPositionResponse::valueStatus).toList()),
         pensionIncluded(accounts, counted),
         byAssetClass(values),
         by(values, securities, Security::getDenominationCurrency, derivedCurrency),

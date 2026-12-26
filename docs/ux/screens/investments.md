@@ -251,8 +251,9 @@ Both reads cover every active account that holds positions, Pillar 3a included, 
 - **Cost and gain** of a security in several depots are totalled only in a currency that every
   depot's cost is known in. Otherwise they are null and `missingGainReason` says why.
 
-The card must say whether pensions are included (`pensionIncluded`, US-17-03) and mark a group with
-`estimated = true`.
+The card must say whether pensions are included (`pensionIncluded`, US-17-03), mark a group with
+`estimated = true`, and show `valueStatus` when it is not `CURRENT`, for example shares at an
+outdated exchange rate (PR-011).
 
 ## Differences from Figma
 

@@ -25399,6 +25399,16 @@ components:
           type: boolean
           description: False when at least one position's value is unknown and left
             out.
+        valueStatus:
+          type: string
+          description: The worst status of the positions in the shares; a position
+            left out for its unknown value shows only in complete.
+          enum:
+          - CURRENT
+          - ESTIMATED
+          - STALE
+          - UNRECONCILED
+          - UNKNOWN
         pensionIncluded:
           type: boolean
           description: "Whether the shares include positions of a pension account,\
@@ -25433,6 +25443,7 @@ components:
       - currency
       - pensionIncluded
       - totalValue
+      - valueStatus
     AllocationShareResponse:
       type: object
       properties:
