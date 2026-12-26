@@ -414,6 +414,28 @@ class DataCheckControllerTest {
     assertThat(ofKind(token, DataCheckKind.STATEMENT_GAP)).isEmpty();
   }
 
+  // The file was exported before the day's last booking. What it lists - booked by it, found in the
+  // ledger, or corrected since - is in its balance; only the rest may explain the change.
+  @Test
+  void aBookingAfterTheExportOfItsDayExplainsTheGap() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse cash = createAccount(token, "Everyday", "CASH");
+    LocalDate closed = today().minusDays(60);
+    LocalDate opened = today().minusDays(30);
+    UUID earlier = statement(cash.id(), "COMMITTED", closed.minusDays(30), "50", closed, "100");
+    statement(cash.id(), "COMMITTED", opened, "80", today(), "70");
+    TransactionResponse listed = book(token, cash.id(), "-20", "Listed", closed);
+    imported(listed, earlier);
+    correctAmount(token, cash.id(), listed, "-21");
+    foundAsDuplicate(earlier, 1, book(token, cash.id(), "-7", "Listed too", closed));
+    assertThat(only(token, DataCheckKind.STATEMENT_GAP).differenceAmount())
+        .isEqualByComparingTo("-20");
+
+    book(token, cash.id(), "-20", "In the evening", closed);
+
+    assertThat(ofKind(token, DataCheckKind.STATEMENT_GAP)).isEmpty();
+  }
+
   @Test
   void equalBookingsOfDifferentOriginAreSuspectedAndEqualRowsOfOneFileAreNot() {
     String token = bootstrapStandardUser();

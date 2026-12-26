@@ -16,8 +16,9 @@ import org.jspecify.annotations.Nullable;
  * AMBIGUOUS} (two different balances on the latest date). Only a {@code FOUND} or {@code
  * OUT_OF_RANGE} balance has {@code date}, {@code balance} and {@code currency}: the statement's
  * closing balance, in the account's currency and with a snapshot's sign (a liability's is the
- * positive amount owed). {@code openingDate}/{@code openingBalance} are the earliest other balance
- * the file states, shown only: it never becomes the account's opening balance by itself.
+ * positive amount owed). {@code openingDate}/{@code openingBalance} are the opening balance the
+ * file states, otherwise the earliest other one: it never becomes the account's opening balance by
+ * itself.
  *
  * <p>{@code snapshot}: before the commit, {@code NEW} (it will be recorded), {@code
  * ALREADY_RECORDED} or {@code CONFLICTING} (an imported snapshot of that date exists, with the same

@@ -2,7 +2,9 @@ package com.trackmywealth.backend.service;
 
 import com.trackmywealth.backend.dto.AccountDayAmount;
 import com.trackmywealth.backend.dto.ImportedStatement;
+import com.trackmywealth.backend.dto.LedgerMovement;
 import com.trackmywealth.backend.dto.StatementGap;
+import com.trackmywealth.backend.dto.UnlistedBookings;
 import com.trackmywealth.backend.repository.ImportBatchRepository;
 import com.trackmywealth.backend.repository.TransactionRepository;
 import java.math.BigDecimal;
@@ -17,7 +19,9 @@ import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,8 +39,12 @@ import org.springframework.stereotype.Service;
  *       or two of the same day, have no days between them.
  *   <li>A change of balance that the ledger's transactions between the two explain is no gap: they
  *       were entered by hand, or imported from a file that states no balance. Without this the
- *       check could not be settled that way. An opening balance may be stated before or after the
- *       bookings of its own day, so either reading may explain it.
+ *       check could not be settled that way. Unless the file says so, an opening balance may be
+ *       stated before or after the bookings of its own day, so either reading may explain it.
+ *   <li>A file may be exported before the last bookings of its closing day. Those it does not list
+ *       may be missing from its balance, so the change may include them or not.
+ *   <li>Converted bookings may miss the bank's balance by the rounding difference a reconciliation
+ *       allows them.
  * </ul>
  */
 @Service
@@ -58,7 +66,7 @@ public class StatementGapService {
   }
 
   /**
-   * The gaps of {@code accountIds}, which the caller is authorized to read. At most two queries.
+   * The gaps of {@code accountIds}, which the caller is authorized to read. At most three queries.
    *
    * @param liabilities those of them whose balance is an amount owed
    */
@@ -91,6 +99,12 @@ public class StatementGapService {
                     .orElseThrow())
             .stream()
             .collect(Collectors.groupingBy(AccountDayAmount::accountId));
+    Map<UUID, UnlistedBookings> unlisted =
+        transactionRepository
+            .sumUnlistedOnClosingDay(
+                candidates.stream().map(gap -> gap.earlier().importBatchId()).distinct().toList())
+            .stream()
+            .collect(Collectors.toMap(UnlistedBookings::getImportBatchId, Function.identity()));
     return unconnected.stream()
         .map(
             pairs ->
@@ -99,6 +113,7 @@ public class StatementGapService {
                         gap ->
                             explainedBy(
                                 ledger.getOrDefault(gap.later().accountId(), List.of()),
+                                unlisted.get(gap.earlier().importBatchId()),
                                 gap,
                                 liabilities.contains(gap.later().accountId())))
                     .min(SMALLEST_FIRST)
@@ -142,26 +157,52 @@ public class StatementGapService {
     return gaps;
   }
 
-  /** The gap less what the account's {@code ledger} moved in it; zero when that explains it all. */
+  /**
+   * The gap less what the account's {@code ledger} moved in it; zero when that explains it all.
+   *
+   * @param unlisted the bookings of the earlier statement's closing day that its file does not
+   *     list, {@code null} for none
+   */
   static StatementGap explainedBy(
-      List<AccountDayAmount> ledger, StatementGap gap, boolean liability) {
+      List<AccountDayAmount> ledger,
+      @Nullable UnlistedBookings unlisted,
+      StatementGap gap,
+      boolean liability) {
     LocalDate opens = openingDate(gap.later());
-    BigDecimal before = BigDecimal.ZERO;
-    BigDecimal onOpeningDay = BigDecimal.ZERO;
+    LedgerMovement between = LedgerMovement.NONE;
+    LedgerMovement onOpeningDay = LedgerMovement.NONE;
     for (AccountDayAmount day : ledger) {
       if (day.date().equals(opens)) {
-        onOpeningDay = onOpeningDay.add(day.amount());
+        onOpeningDay = onOpeningDay.plus(day.amount(), day.converted());
       } else if (day.date().isAfter(gap.earlier().closingDate()) && day.date().isBefore(opens)) {
-        before = before.add(day.amount());
+        between = between.plus(day.amount(), day.converted());
       }
     }
+    // The first reading is the one whose remainder is reported.
+    List<LedgerMovement> readings = new ArrayList<>();
+    if (gap.later().openingAfterDay()) {
+      readings.add(between.plus(onOpeningDay));
+    } else {
+      readings.add(between);
+      readings.add(between.plus(onOpeningDay));
+    }
+    if (unlisted != null) {
+      LedgerMovement late = LedgerMovement.NONE.plus(unlisted.getAmount(), unlisted.getConverted());
+      readings.addAll(readings.stream().map(late::plus).toList());
+    }
     // Money leaving a liability increases what is owed.
-    BigDecimal left = gap.unexplained().subtract(liability ? before.negate() : before);
-    BigDecimal leftAfterDay = left.subtract(liability ? onOpeningDay.negate() : onOpeningDay);
+    BigDecimal change = liability ? gap.unexplained().negate() : gap.unexplained();
+    boolean explained = readings.stream().anyMatch(reading -> explains(reading, change));
+    BigDecimal left = atMoneyScale(change.subtract(readings.get(0).amount()));
     return new StatementGap(
-        gap.earlier(),
-        gap.later(),
-        atMoneyScale(leftAfterDay).signum() == 0 ? BigDecimal.ZERO : atMoneyScale(left));
+        gap.earlier(), gap.later(), explained ? BigDecimal.ZERO : liability ? left.negate() : left);
+  }
+
+  private static boolean explains(LedgerMovement movement, BigDecimal change) {
+    BigDecimal left = atMoneyScale(change.subtract(movement.amount())).abs();
+    BigDecimal allowed =
+        movement.converted() > 0 ? ReconciliationService.FX_ROUNDING_LIMIT : BigDecimal.ZERO;
+    return left.compareTo(allowed) <= 0;
   }
 
   private static BigDecimal atMoneyScale(BigDecimal amount) {

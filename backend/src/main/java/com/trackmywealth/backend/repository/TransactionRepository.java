@@ -12,6 +12,7 @@ import com.trackmywealth.backend.dto.SuspectedDuplicate;
 import com.trackmywealth.backend.dto.TradeLeg;
 import com.trackmywealth.backend.dto.TransactionSearchFilter;
 import com.trackmywealth.backend.dto.UnitMovement;
+import com.trackmywealth.backend.dto.UnlistedBookings;
 import com.trackmywealth.backend.entity.Account;
 import com.trackmywealth.backend.entity.Transaction;
 import jakarta.persistence.LockModeType;
@@ -1178,13 +1179,57 @@ public interface TransactionRepository
   @Query(
       "select new com.trackmywealth.backend.dto.AccountDayAmount(t.account.id, t.bookingDate, "
           + LEDGER_SUM
-          + ") from Transaction t"
+          + ", sum(case when t.voidedAt is null and t.replacesTransactionId is null"
+          + " and t.fxRateToAccountCurrency is not null then 1 else 0 end)) from Transaction t"
           + " where t.account.id in :accountIds and t.bookingDate between :from and :to"
           + " group by t.account.id, t.bookingDate")
   List<AccountDayAmount> sumByAccountAndDay(
       @Param(ACCOUNT_IDS) Collection<UUID> accountIds,
       @Param(FROM) LocalDate from,
       @Param("to") LocalDate to);
+
+  /**
+   * US-07-45: the live bookings of each statement's closing day that its file does not list: it
+   * neither booked them nor found them in the ledger, so it may have been exported before them. A
+   * correction or a restored void counts as the row it goes back to. A reconciliation adjustment is
+   * left out: it brings the ledger to the statement's balance, not past it. A statement without
+   * such bookings has no row.
+   */
+  @Query(
+      value =
+          """
+          WITH RECURSIVE closing_day AS (
+            SELECT b.id AS batch_id, t.id, t.amount, t.fx_rate_to_account_currency AS rate
+            FROM import_batch b
+            JOIN transaction t
+              ON t.account_id = b.account_id AND t.booking_date = b.statement_balance_date
+            WHERE b.id IN (:batchIds)
+              AND t.deleted_at IS NULL AND t.voided_at IS NULL
+              AND t.replaces_transaction_id IS NULL AND t.reconciliation_result_id IS NULL
+          ), chain (batch_id, id, step_id, step_batch_id, earlier_id) AS (
+            SELECT d.batch_id, d.id, t.id, t.import_batch_id,
+                   coalesce(t.corrects_transaction_id, t.restores_transaction_id)
+            FROM closing_day d JOIN transaction t ON t.id = d.id
+            UNION ALL
+            SELECT c.batch_id, c.id, t.id, t.import_batch_id,
+                   coalesce(t.corrects_transaction_id, t.restores_transaction_id)
+            FROM chain c JOIN transaction t ON t.id = c.earlier_id
+          )
+          SELECT d.batch_id AS "importBatchId", sum(d.amount * coalesce(d.rate, 1)) AS "amount",
+                 count(d.rate) AS "converted"
+          FROM closing_day d
+          WHERE NOT EXISTS (
+              SELECT 1 FROM chain c
+              WHERE c.batch_id = d.batch_id AND c.id = d.id
+                AND (c.step_batch_id = d.batch_id
+                     OR EXISTS (
+                         SELECT 1 FROM import_row_raw r
+                         WHERE r.duplicate_of_transaction_id = c.step_id
+                           AND r.import_batch_id = d.batch_id)))
+          GROUP BY d.batch_id
+          """,
+      nativeQuery = true)
+  List<UnlistedBookings> sumUnlistedOnClosingDay(@Param("batchIds") Collection<UUID> batchIds);
 
   /**
    * US-07-45: bookings an account may hold twice - live rows (as {@link #findLiveForDuplicateCheck}

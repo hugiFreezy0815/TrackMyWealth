@@ -90,8 +90,11 @@ Details of the rules:
   ledger has no splits, so a sale after one can be reported until a later statement is imported.
 - **Statement gap.** A file that states no opening balance is not compared with the one before
   it. A later statement must open after the earlier one closed. A difference that the ledger's
-  transactions in between explain is not reported. Statements that close on the same day count
-  together: there is a gap only if none of them connects.
+  transactions in between explain is not reported; bookings of the earlier statement's closing day
+  that its file does not list may explain it too, and converted bookings may miss it by up to
+  0.05. Statements that close on the same day count together: there is a gap only if none of them
+  connects. A CAMT file imported before this check has no opening balance until it is imported
+  again.
 - **Duplicates.** Equal rows of one file, and a duplicate the member forced into an import, are
   not reported. Nor are bookings the import told apart: one file lists both (an export with two
   coffees after one with the first of them), or one source gave them different references.

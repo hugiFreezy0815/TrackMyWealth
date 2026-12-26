@@ -64,7 +64,8 @@ public interface ImportBatchRepository extends JpaRepository<ImportBatch, UUID> 
    */
   @Query(
       "select new com.trackmywealth.backend.dto.ImportedStatement(b.id, b.accountId,"
-          + " b.openingBalanceDate, b.openingBalance, b.statementBalanceDate, b.statementBalance,"
+          + " b.openingBalanceDate, b.openingBalance, b.openingBalanceAfterDay,"
+          + " b.statementBalanceDate, b.statementBalance,"
           + " b.statementBalanceCurrency)"
           + " from ImportBatch b where b.accountId in :accountIds"
           + " and b.status = 'COMMITTED' and b.statementBalanceOutcome = 'FOUND'")

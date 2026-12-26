@@ -138,7 +138,7 @@ public class ImportHoldingsService {
           ProblemCode.IMPORT_FILE_NO_DATA_ROWS, "The statement holds no position or cash.");
     }
     // A holdings batch states no balance of its own: its cash is part of the statement (V99).
-    batch.recordStatementBalance(null, null, null, null, null, null);
+    batch.recordStatementBalance(null, null, null, null, null);
     batch.recordHoldingsStatement(statement.date(), statement.dateSource());
     List<ImportHoldingRow> rows = new ArrayList<>();
     for (ImportHoldingsStatement.Line line : statement.lines()) {

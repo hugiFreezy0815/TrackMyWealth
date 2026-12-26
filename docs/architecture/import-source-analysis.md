@@ -498,7 +498,7 @@ import booked entries only and never store an intraday balance as a closing bala
 | `Ntry/BkTxCd` (or `TxDtls/BkTxCd`) | `iso20022BankTransactionCode` | Domain/family/sub-family, or the proprietary code with its issuer |
 | `TxDtls/RltdPties/Cdtr` / `Dbtr` | `counterpartyName` | Direction-dependent: the creditor for a debit, the debtor for a credit |
 | `TxDtls/RmtInf/Ustrd` / `Strd` | `description` | Bounded concatenation; never log the full text |
-| `Stmt/Bal` (type, date, currency) | `account_snapshot`, source `DOCUMENT`, at commit | Closing booked `CLBD` only, never a sum of balances; verify against the ledger |
+| `Stmt/Bal` (type, date, currency) | `account_snapshot`, source `DOCUMENT`, at commit | Closing booked `CLBD` only, never a sum of balances; verify against the ledger. `OPBD` and `PRCD` are kept on the import batch as its opening balance, for the statement gap check (#699) |
 
 **Grouping is essential:** one `Ntry` can hold several `TxDtls` (a collective booking) with
 their own amounts and references. Emit one row per entry when there is a single detail; split

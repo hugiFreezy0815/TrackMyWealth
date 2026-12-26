@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.entity;
 
 import com.trackmywealth.backend.dto.ImportBatchValues;
+import com.trackmywealth.backend.dto.ImportStatementBalances;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -11,6 +12,7 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -133,6 +135,10 @@ public class ImportBatch {
 
   @Column(name = "opening_balance")
   private BigDecimal openingBalance;
+
+  // US-07-45: whether the opening balance is known to include its own day's bookings.
+  @Column(name = "opening_balance_after_day", nullable = false)
+  private boolean openingBalanceAfterDay;
 
   @Column(name = "statement_balance_snapshot")
   private String statementBalanceSnapshot;
@@ -359,14 +365,15 @@ public class ImportBatch {
       LocalDate date,
       BigDecimal balance,
       String currency,
-      LocalDate openingDate,
-      BigDecimal opening) {
+      ImportStatementBalances.Stated opening) {
     this.statementBalanceOutcome = outcome;
     this.statementBalanceDate = date;
     this.statementBalance = balance;
     this.statementBalanceCurrency = currency;
-    this.openingBalanceDate = openingDate;
-    this.openingBalance = opening;
+    Optional<ImportStatementBalances.Stated> stated = Optional.ofNullable(opening);
+    this.openingBalanceDate = stated.map(ImportStatementBalances.Stated::date).orElse(null);
+    this.openingBalance = stated.map(ImportStatementBalances.Stated::amount).orElse(null);
+    this.openingBalanceAfterDay = opening != null && opening.afterDay();
   }
 
   /**
@@ -399,6 +406,10 @@ public class ImportBatch {
 
   public BigDecimal getOpeningBalance() {
     return openingBalance;
+  }
+
+  public boolean isOpeningBalanceAfterDay() {
+    return openingBalanceAfterDay;
   }
 
   public String getStatementBalanceSnapshot() {

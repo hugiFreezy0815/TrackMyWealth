@@ -73,15 +73,19 @@ import org.springframework.stereotype.Service;
  * the duplicate check compares booking date, amount and currency, two equal bookings as two.
  *
  * <p>The account is named by the statements' IBAN; a file of several accounts is refused. Only a
- * {@code camt.053} states a statement balance - its closing booked balance ({@code CLBD}) - never a
- * {@code camt.052}, whose balances are intraday. A date-time becomes the calendar date it is in the
- * deployment's zone ({@link BusinessDateService#zone}).
+ * {@code camt.053} states a statement balance - its closing booked balance ({@code CLBD}), and
+ * where it starts ({@code OPBD}, {@code PRCD}) - never a {@code camt.052}, whose balances are
+ * intraday. A date-time becomes the calendar date it is in the deployment's zone ({@link
+ * BusinessDateService#zone}).
  */
 @Service
 public class CamtImportReaderService {
 
   static final String BOOKED = "BOOK";
   static final String CLOSING_BOOKED = "CLBD";
+  // Where a statement starts: its opening booked balance, or the previous statement's closing one.
+  static final String OPENING_BOOKED = "OPBD";
+  static final String PREVIOUS_CLOSING_BOOKED = "PRCD";
   static final String ENTRY_REFERENCE = ImportBatchValues.CAMT_REFERENCE_PREFIX + "NTRY:";
   static final String TRANSACTION_REFERENCE = ImportBatchValues.CAMT_REFERENCE_PREFIX + "TX:";
   static final String REFUND = "REFUND";
@@ -661,12 +665,16 @@ public class CamtImportReaderService {
   // --- balances ----------------------------------------------------------------------------------
 
   // A camt.053's closing booked balances; null (no balance rule) for camt.052 reports only. A CLBD
-  // that cannot be read hides the statement balance rather than a wrong one being recorded.
+  // that cannot be read hides the statement balance rather than a wrong one being recorded; an
+  // opening balance that cannot be read is only not known. A closing balance, also the previous
+  // statement's, includes its day's bookings; banks date an OPBD on the first day or the one
+  // before.
   private ImportStatementBalances balances(List<CamtMessage> messages) {
     if (messages.stream().noneMatch(CamtMessage::isStatement)) {
       return null;
     }
     List<ImportStatementBalances.Stated> stated = new ArrayList<>();
+    List<ImportStatementBalances.Stated> openings = new ArrayList<>();
     List<String> unreadable = new ArrayList<>();
     for (CamtMessage message : messages) {
       if (!message.isStatement()) {
@@ -674,25 +682,31 @@ public class CamtImportReaderService {
       }
       for (CamtStatement statement : message.statements()) {
         for (CamtBalance balance : statement.balances()) {
-          if (!CLOSING_BOOKED.equals(balance.type())) {
+          boolean closing = CLOSING_BOOKED.equals(balance.type());
+          if (!closing
+              && !OPENING_BOOKED.equals(balance.type())
+              && !PREVIOUS_CLOSING_BOOKED.equals(balance.type())) {
             continue;
           }
           try {
-            stated.add(
-                new ImportStatementBalances.Stated(
-                    requiredDate(balance.date(), FIELD_BALANCE),
-                    signed(
-                        unsigned(balance.amount(), FIELD_BALANCE),
-                        balance.creditDebit(),
-                        FIELD_BALANCE),
-                    currency(balance.amount(), FIELD_BALANCE)));
+            (closing ? stated : openings).add(stated(balance));
           } catch (ImportRowRejectedException e) {
-            unreadable.add(readableCurrency(balance.amount()));
+            if (closing) {
+              unreadable.add(readableCurrency(balance.amount()));
+            }
           }
         }
       }
     }
-    return new ImportStatementBalances(stated, unreadable, false);
+    return new ImportStatementBalances(stated, openings, unreadable, false);
+  }
+
+  private ImportStatementBalances.Stated stated(CamtBalance balance) {
+    return new ImportStatementBalances.Stated(
+        requiredDate(balance.date(), FIELD_BALANCE),
+        signed(unsigned(balance.amount(), FIELD_BALANCE), balance.creditDebit(), FIELD_BALANCE),
+        currency(balance.amount(), FIELD_BALANCE),
+        !OPENING_BOOKED.equals(balance.type()));
   }
 
   private static String readableCurrency(CamtAmount amount) {
