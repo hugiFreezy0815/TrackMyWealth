@@ -378,7 +378,7 @@ public class AccountPositionsService {
    * currency, else the reported cost at the purchase-date rate(s); null when neither is known. A
    * cost basis of unknown currency (older rows) has none (FR-PERF-018).
    */
-  private static @Nullable BigDecimal accountCost(
+  static @Nullable BigDecimal accountCost(
       @Nullable BigDecimal costBasis,
       @Nullable String costBasisCurrency,
       @Nullable BigDecimal costBasisInAccountCurrency,
@@ -390,15 +390,14 @@ public class AccountPositionsService {
   }
 
   /** Value minus cost, both in one currency; null when either is unknown. */
-  private static @Nullable BigDecimal difference(
-      @Nullable BigDecimal value, @Nullable BigDecimal cost) {
+  static @Nullable BigDecimal difference(@Nullable BigDecimal value, @Nullable BigDecimal cost) {
     if (value == null || cost == null) {
       return null;
     }
     return value.subtract(cost).setScale(FxRateService.MONEY_SCALE, RoundingMode.HALF_UP);
   }
 
-  private static @Nullable BigDecimal gainPercent(BigDecimal gain, BigDecimal costBasis) {
+  static @Nullable BigDecimal gainPercent(BigDecimal gain, BigDecimal costBasis) {
     return costBasis.signum() == 0
         ? null
         : gain.multiply(BigDecimal.valueOf(100)).divide(costBasis.abs(), 2, RoundingMode.HALF_UP);
@@ -408,7 +407,7 @@ public class AccountPositionsService {
    * Best to worst as in {@link ValueStatus#of}: an FX rate older than {@code app.fx.stale-after}
    * makes the value STALE (PR-011), an estimated cost basis makes it ESTIMATED.
    */
-  private static ValueStatus status(
+  static ValueStatus status(
       @Nullable BigDecimal valueInAccountCurrency,
       @Nullable CurrencyConversionResult rate,
       boolean costBasisEstimated) {
@@ -422,7 +421,7 @@ public class AccountPositionsService {
   }
 
   /** The rate at the valuation date, or null when none is needed or none is known. */
-  private static @Nullable CurrencyConversionResult rate(
+  static @Nullable CurrencyConversionResult rate(
       @Nullable BigDecimal value,
       @Nullable String from,
       String to,
@@ -433,7 +432,7 @@ public class AccountPositionsService {
     return rates.apply(from).orElse(null);
   }
 
-  private @Nullable BigDecimal inAccountCurrency(
+  @Nullable BigDecimal inAccountCurrency(
       @Nullable BigDecimal value,
       @Nullable String from,
       String to,

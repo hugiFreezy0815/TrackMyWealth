@@ -699,6 +699,11 @@ class AccountPositionsServiceTest {
       implements ReportedHoldingValue {
 
     @Override
+    public boolean isCostBasisEstimated() {
+      return false;
+    }
+
+    @Override
     public UUID getSecurityId() {
       return securityId;
     }

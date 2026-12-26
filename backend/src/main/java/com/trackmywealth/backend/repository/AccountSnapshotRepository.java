@@ -79,7 +79,8 @@ public interface AccountSnapshotRepository extends JpaRepository<AccountSnapshot
                  parts.cost_basis AS "reportedCostBasis",
                  parts.cost_basis_currency AS "reportedCostBasisCurrency",
                  parts.cost_in_account AS "costBasisInAccountCurrency",
-                 parts.security_id AS "securityId", parts.quantity AS "quantity"
+                 parts.security_id AS "securityId", parts.quantity AS "quantity",
+                 parts.cost_estimated AS "costBasisEstimated"
           FROM flagged s
           CROSS JOIN LATERAL (
               SELECT coalesce(s.balance, CASE WHEN EXISTS (
@@ -87,15 +88,16 @@ public interface AccountSnapshotRepository extends JpaRepository<AccountSnapshot
                        THEN 0 END) AS amount,
                      s.currency AS currency, false AS holding, NULL::numeric AS cost_basis,
                      NULL::char(3) AS cost_basis_currency, NULL::numeric AS cost_in_account,
-                     NULL::uuid AS security_id, NULL::numeric AS quantity
+                     NULL::uuid AS security_id, NULL::numeric AS quantity,
+                     false AS cost_estimated
               UNION ALL
               SELECT c.amount, c.currency, false, NULL::numeric, NULL::char(3), NULL::numeric,
-                     NULL::uuid, NULL::numeric
+                     NULL::uuid, NULL::numeric, false
               FROM snapshot_foreign_cash c WHERE c.snapshot_id = s.id
               UNION ALL
               SELECT h.reported_value, h.reported_currency, true, h.reported_cost_basis,
                      h.reported_cost_basis_currency, h.cost_basis_in_account_currency,
-                     h.security_id, h.quantity
+                     h.security_id, h.quantity, h.cost_basis_is_estimated
               FROM snapshot_holding h WHERE h.snapshot_id = s.id
           ) parts
           """,

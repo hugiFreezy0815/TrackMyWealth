@@ -214,7 +214,7 @@ Errors on these actions:
 | M06 "Invested", "Dividends YTD", "Cash in depot" | Hidden | No source; EPIC 15/16. The desktop web shows the cash (W03) |
 | W03 "Invested", TWR, MWR, "Securities total", Performance tab | Hidden | Need #695 |
 | W03 "Dividends YTD" | Hidden | Needs #697 |
-| W03 "Weight" column, allocation card | Hidden | Need #696 |
+| W03 "Weight" column, allocation card | Hidden | API ready (#696: `share` and the allocation, with `accountId`), not built yet |
 | W03 Snapshots tab, "View snapshot" | Hidden | Figma draws no content for them |
 | W03 "Add transaction" | Hidden until #769 ships | The form is planned in #769 |
 | W03 scope menu, Search, bell, "Group: none" | Hidden | No stories yet |
