@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.repository;
 
 import com.trackmywealth.backend.entity.SecurityAssetClassWeight;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -30,4 +31,14 @@ public interface SecurityAssetClassWeightRepository
           + " WHERE w.securityId = :securityId AND w.effectiveDate <= CURRENT_DATE"
           + " ORDER BY w.effectiveDate DESC, w.weight DESC, w.assetClass ASC")
   List<SecurityAssetClassWeight> findEffectiveBySecurityId(@Param("securityId") UUID securityId);
+
+  /**
+   * #696: the weights in force today of several securities - for each, only its newest vintage, by
+   * the same rule as {@link #findEffectiveBySecurityId}.
+   */
+  @Query(
+      "SELECT w FROM SecurityAssetClassWeight w WHERE w.securityId IN :securityIds"
+          + " AND w.effectiveDate = (SELECT max(v.effectiveDate) FROM SecurityAssetClassWeight v"
+          + " WHERE v.securityId = w.securityId AND v.effectiveDate <= CURRENT_DATE)")
+  List<SecurityAssetClassWeight> findInForce(@Param("securityIds") Collection<UUID> securityIds);
 }

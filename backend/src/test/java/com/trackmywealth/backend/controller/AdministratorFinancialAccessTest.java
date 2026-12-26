@@ -150,6 +150,8 @@ class AdministratorFinancialAccessTest {
         List.of(
             transactionPath,
             "/api/v1/net-worth",
+            "/api/v1/positions",
+            "/api/v1/positions/allocation",
             "/api/v1/transactions",
             "/api/v1/cash-flow?month=2026-09",
             "/api/v1/categories",

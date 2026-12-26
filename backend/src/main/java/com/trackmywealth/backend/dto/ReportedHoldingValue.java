@@ -35,4 +35,7 @@ public interface ReportedHoldingValue {
 
   /** #527: a foreign cost basis in the account currency at the purchase-date rate(s), if known. */
   @Nullable BigDecimal getCostBasisInAccountCurrency();
+
+  /** #696: whether the reported cost basis is flagged as estimated; always false for cash. */
+  boolean isCostBasisEstimated();
 }
