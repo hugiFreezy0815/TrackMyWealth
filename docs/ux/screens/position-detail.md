@@ -70,9 +70,8 @@ available now (PO 2026-12-04).
    warning and Retry. A partial first load or access denial (401, 403 or 404) hides the holding
    figures and count. A 404 also reloads the portfolio list and views: once they no longer name
    the removed portfolio or account, the remaining holdings show again.
-3. Activity: **Gap G12-1.** Per-account transactions can be filtered by `uncategorized` only.
-   A `securityId` filter (on the account list or the workspace list G9-2) is needed. Until then
-   the Activity block is **hidden**.
+3. Activity: `GET /api/v1/transactions?securityId={id}` (G12-1, served since #692), across all
+   accounts. The app does not show the Activity block yet.
 
 ## Fields
 
@@ -85,7 +84,7 @@ available now (PO 2026-12-04).
 | 5 | Unrealised gain | (2) `unrealisedGain`, `unrealisedGainPercent` | `PLChip`; null rules as in S11 |
 | 6 | Cost basis | (2) `costBasis`, `costBasisEstimated`, `costBasisSource` | null ⇒ "No cost basis" + "Add cost basis" (→ S15 item). `costBasisSource = ORDERS` (calculated from the buys and sells, US-15-15 #714) ⇒ tag `portfolio.position.fromOrders` "Cost basis from orders", as on S2; never "Estimated" |
 | 7 | Held-in rows | (2) per depot | tap → S3 of that depot |
-| 8 | Activity row | G12-1: `transactionType`, `tradeDate`, `quantity`, `unitPrice`, `feeAmount`, `taxWithheldAmount`, `netAmount` | "Buy · {q} units at {price}"; fee and tax as a second line |
+| 8 | Activity row | (3) `transactionType`, `tradeDate`, `quantity`, `unitPrice`, `feeAmount`, `taxWithheldAmount`, `netAmount` | "Buy · {q} units at {price}"; fee and tax as a second line |
 | 9 | Data completeness `[advanced]` | (1) `completeness.missingFields[]` | "Missing: asset class, country". This explains the "Unknown" share in the allocation |
 | 10 | Price and chart | #767: daily closing prices | Periods 1W, 1M, YTD, 1Y, Max. No prices within the day (FR-IMD-20). The change is sent by the server |
 | 11 | Dividends you received | #697 | One bar per year, with the amount received after tax. No forecast |
@@ -120,7 +119,6 @@ The PO asked for more detail on this page, with getquin's stock and ETF pages as
 | Gap | Needed for | Owner story |
 |---|---|---|
 | G11-3 position aggregated per security | header total for several depots | see [investments.md](investments.md) |
-| G12-1 transaction filter by `securityId` | Activity | #692 |
 | Price history, fund facts, key figures, description, logos | blocks 1, 4, 8–10 and 12 | #767 |
 | Fund contents | block 7 | #768 |
 | Income per security and year | block 6 | #697 |

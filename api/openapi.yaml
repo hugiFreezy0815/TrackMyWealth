@@ -22631,6 +22631,38 @@ paths:
           items:
             type: string
             format: uuid
+      - name: section
+        in: query
+        description: Only transactions of the active accounts in this section of the
+          net worth. An archived account's transactions are not included.
+        required: false
+        schema:
+          type: string
+          enum:
+          - CASH_AND_SAVINGS
+          - PILLAR_3A
+          - PENSION
+          - DEPOT
+          - CRYPTO
+          - CARDS
+          - PROPERTY_AND_MORTGAGE
+          - OTHER
+      - name: transactionType
+        in: query
+        description: "Only transactions of these types, as transactionType names them\
+          \ in the response. An unknown type is a 400 VALIDATION_FAILED."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - name: securityId
+        in: query
+        description: "Only transactions booked on this security, in every account."
+        required: false
+        schema:
+          type: string
+          format: uuid
       - name: bookingDateFrom
         in: query
         required: false
