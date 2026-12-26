@@ -259,7 +259,7 @@ U4 as one line. U5 keeps ⋯ in the web table and long press on native. U6 is pl
 | U3 | In/out marker | A direction icon (↙ in, ↗ out) next to the date, with the accessible text "incoming" / "outgoing". The sign on the amount stays | sign of `amount` (reading a sign is not a computation) |
 | U4 | Purpose as a second line | Title = `counterpartyName`, else `merchantDescription`. Subtitle = `merchantDescription` (the bank's purpose text) when the title is the counterparty: two lines, then an ellipsis, with the full text in S4 | `TransactionResponse` |
 | U5 | Row overflow menu | ⋯ on web hover / phone long-press: Change category, Show details (S4), Copy purpose text. Edit and delete stay hidden until M18 / correction ships | – |
-| U6 | Data-check marker | ⚠ on a row a check names, and a banner linking to [S15](data-checks.md) | G15-1 |
+| U6 | Data-check marker | ⚠ on a row a check names, and a banner linking to [S15](data-checks.md) | `transactionIds` of `GET /api/v1/data-checks` (#699) |
 | U7 | Liability panels | Loans and cards add the [S10](loan-detail.md) panels | S10 |
 
 The getquin example shows bank purpose texts with reference numbers and card numbers in full.

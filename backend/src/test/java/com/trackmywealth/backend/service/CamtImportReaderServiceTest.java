@@ -518,7 +518,7 @@ class CamtImportReaderServiceTest {
   // --- balances --------------------------------------------------------------------------------
 
   @Test
-  void aStatementStatesItsClosingBookedBalancesOnly() {
+  void aStatementStatesItsClosingBookedBalancesAndWhereItStarts() {
     byte[] statement =
         camt053("001.08")
             .statement(
@@ -537,9 +537,15 @@ class CamtImportReaderServiceTest {
     assertThat(balances.balances())
         .containsExactly(
             new ImportStatementBalances.Stated(
-                LocalDate.of(2031, 1, 31), new BigDecimal("-12.50"), "EUR"),
+                LocalDate.of(2031, 1, 31), new BigDecimal("-12.50"), "EUR", true),
             new ImportStatementBalances.Stated(
-                LocalDate.of(2031, 3, 1), new BigDecimal("20.00"), "EUR"));
+                LocalDate.of(2031, 3, 1), new BigDecimal("20.00"), "EUR", true));
+    assertThat(balances.openings())
+        .containsExactly(
+            new ImportStatementBalances.Stated(
+                LocalDate.of(2031, 1, 1), new BigDecimal("30.00"), "EUR", false),
+            new ImportStatementBalances.Stated(
+                LocalDate.of(2030, 12, 31), new BigDecimal("30.00"), "EUR", true));
     assertThat(balances.unreadable()).isZero();
     assertThat(balances.fileOrdered()).isFalse();
   }
@@ -561,6 +567,25 @@ class CamtImportReaderServiceTest {
 
     assertThat(balances.balances()).isEmpty();
     assertThat(balances.unreadableCurrencies()).containsExactly("EUR", null);
+  }
+
+  @Test
+  void anUnreadableOpeningBalanceIsNotKnownAndHidesNothing() {
+    byte[] statement =
+        camt053("001.08")
+            .statement(
+                IBAN,
+                s ->
+                    s.balance("OPBD", "abc", "CRDT", "2031-01-01")
+                        .balance("CLBD", "12.50", "CRDT", "2031-01-31")
+                        .entry(entry("1.00", "CRDT", DAY)))
+            .bytes();
+
+    ImportStatementBalances balances = service.parse(statement, CASH).statementBalances();
+
+    assertThat(balances.balances()).hasSize(1);
+    assertThat(balances.openings()).isEmpty();
+    assertThat(balances.unreadable()).isZero();
   }
 
   // Product owner decision (2026-10-18): a camt.052 import stores no balance, not even its CLBD

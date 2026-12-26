@@ -178,15 +178,8 @@ public class AccountSnapshotService {
       ReplaceAccountSnapshotRequest request,
       Integer expectedVersion,
       AuthenticatedUserPrincipal actor) {
-    Account account = accountLookupService.findAccountOrThrow(accountId, actor);
-    accessControlService.requireAccountAccess(actor, account);
-    AccountSnapshot snapshot =
-        snapshotRepository
-            .findForUpdate(snapshotId, accountId)
-            .orElseThrow(
-                () -> accessControlService.denyAsNotFound(actor, "AccountSnapshot", snapshotId));
-    versionPreconditionService.requireCurrent(
-        expectedVersion, snapshot.getVersion(), "account snapshot");
+    AccountSnapshot snapshot = lockCurrent(accountId, snapshotId, expectedVersion, actor);
+    Account account = snapshot.getAccount();
     if (!MANUAL.equals(snapshot.getSource())) {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT,
@@ -224,6 +217,10 @@ public class AccountSnapshotService {
     // shows the same instant a later read returns.
     snapshot.setUpdatedAt(OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
     snapshot.setUpdatedBy(actor.userId());
+    if (snapshot.getUnitsConfirmedAt() != null
+        && !sameUnits(holdingRepository.findBySnapshotId(snapshotId), request.holdings())) {
+      snapshot.withdrawUnitsConfirmation();
+    }
     snapshot = snapshotRepository.saveAndFlush(snapshot);
 
     holdingRepository.deleteBySnapshotId(snapshotId);
@@ -236,6 +233,75 @@ public class AccountSnapshotService {
     }
     reconciliationService.reconcileLatest(account, actor.userId());
     return toResponse(snapshot, holdings, securities, cash);
+  }
+
+  /**
+   * US-07-45: a member confirms that the units of a holdings snapshot match the broker, whoever
+   * reported it. Confirming twice keeps the first confirmation. It covers the units only, so it
+   * survives a replacement that leaves them as they are, e.g. one that adds a cost basis.
+   *
+   * @throws ResponseStatusException 422 for a snapshot without holdings, 409 for a withdrawn one
+   */
+  @Transactional
+  public AccountSnapshotResponse confirmUnits(
+      UUID accountId, UUID snapshotId, Integer expectedVersion, AuthenticatedUserPrincipal actor) {
+    AccountSnapshot snapshot = lockCurrent(accountId, snapshotId, expectedVersion, actor);
+    if (snapshot.getWithdrawnAt() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "This snapshot was withdrawn with its import.");
+    }
+    if (holdingRepository.findBySnapshotId(snapshotId).isEmpty()) {
+      throw unprocessable("This snapshot has no holdings, so there are no units to confirm.");
+    }
+    if (snapshot.getUnitsConfirmedAt() == null) {
+      snapshot.confirmUnits(
+          OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS), actor.userId());
+      snapshot = snapshotRepository.saveAndFlush(snapshot);
+    }
+    return toResponse(snapshot);
+  }
+
+  /** US-07-45: takes a confirmation back; without one, nothing changes. */
+  @Transactional
+  public AccountSnapshotResponse withdrawUnitsConfirmation(
+      UUID accountId, UUID snapshotId, Integer expectedVersion, AuthenticatedUserPrincipal actor) {
+    AccountSnapshot snapshot = lockCurrent(accountId, snapshotId, expectedVersion, actor);
+    if (snapshot.getUnitsConfirmedAt() != null) {
+      snapshot.withdrawUnitsConfirmation();
+      snapshot = snapshotRepository.saveAndFlush(snapshot);
+    }
+    return toResponse(snapshot);
+  }
+
+  // The snapshot, locked, once access and then its version are checked (ADR 0004's order).
+  private AccountSnapshot lockCurrent(
+      UUID accountId, UUID snapshotId, Integer expectedVersion, AuthenticatedUserPrincipal actor) {
+    Account account = accountLookupService.findAccountOrThrow(accountId, actor);
+    accessControlService.requireAccountAccess(actor, account);
+    AccountSnapshot snapshot =
+        snapshotRepository
+            .findForUpdate(snapshotId, accountId)
+            .orElseThrow(
+                () -> accessControlService.denyAsNotFound(actor, "AccountSnapshot", snapshotId));
+    versionPreconditionService.requireCurrent(
+        expectedVersion, snapshot.getVersion(), "account snapshot");
+    return snapshot;
+  }
+
+  // Both list a security once (validated, and uq_snapshot_holding_security).
+  private static boolean sameUnits(
+      List<SnapshotHolding> stored, List<SnapshotHoldingRequest> requested) {
+    Map<UUID, BigDecimal> units =
+        stored.stream()
+            .collect(
+                Collectors.toMap(SnapshotHolding::getSecurityId, SnapshotHolding::getQuantity));
+    return units.size() == requested.size()
+        && requested.stream()
+            .allMatch(
+                holding -> {
+                  BigDecimal held = units.get(holding.securityId());
+                  return held != null && held.compareTo(holding.quantity()) == 0;
+                });
   }
 
   /**
@@ -291,13 +357,17 @@ public class AccountSnapshotService {
             .findByIdAndAccountId(snapshotId, accountId)
             .orElseThrow(
                 () -> accessControlService.denyAsNotFound(actor, "AccountSnapshot", snapshotId));
-    List<SnapshotHolding> holdings = holdingRepository.findBySnapshotIdIn(List.of(snapshotId));
+    return toResponse(snapshot);
+  }
+
+  private AccountSnapshotResponse toResponse(AccountSnapshot snapshot) {
+    List<SnapshotHolding> holdings = holdingRepository.findBySnapshotId(snapshot.getId());
     return toResponse(
         snapshot,
         holdings,
         securitiesById(
             holdings.stream().map(SnapshotHolding::getSecurityId).collect(Collectors.toSet())),
-        cashRepository.findBySnapshotIdOrderByCurrency(snapshotId));
+        cashRepository.findBySnapshotIdOrderByCurrency(snapshot.getId()));
   }
 
   // Returns the referenced securities by id, for the response.
@@ -555,6 +625,7 @@ public class AccountSnapshotService {
         snapshot.isOpeningBalance(),
         snapshot.getCreatedAt(),
         snapshot.getUpdatedAt(),
+        snapshot.getUnitsConfirmedAt(),
         VersionPreconditionService.persistedVersion(snapshot.getVersion(), "account snapshot"),
         holdingResponses,
         cashBalances(cash));

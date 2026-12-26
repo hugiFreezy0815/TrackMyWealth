@@ -213,6 +213,41 @@ class ImportStatementBalanceServiceTest {
   }
 
   @Test
+  void theOpeningBalanceAStatementNamesIsKeptEvenOnItsClosingDay() {
+    service.record(
+        batch,
+        account,
+        camt(
+            List.of(new ImportStatementBalances.Stated(END, new BigDecimal("120"), "CHF", true)),
+            balance(END, "100.00", "CHF"),
+            balance(START, "7.00", "EUR"),
+            balance(END.plusDays(1), "8.00", "CHF")));
+
+    assertThat(batch.getStatementBalance()).isEqualByComparingTo("120");
+    assertThat(batch.getOpeningBalanceDate()).isEqualTo(END);
+    assertThat(batch.getOpeningBalance()).isEqualByComparingTo("100.00");
+    assertThat(batch.isOpeningBalanceAfterDay()).isFalse();
+  }
+
+  @Test
+  void ofSeveralStatementsTheFirstOnesOpeningBalanceCountsBeforeItsClosingOne() {
+    List<ImportStatementBalances.Stated> closings =
+        List.of(
+            new ImportStatementBalances.Stated(START, new BigDecimal("130"), "CHF", true),
+            new ImportStatementBalances.Stated(END, new BigDecimal("120"), "CHF", true));
+
+    service.record(batch, account, camt(closings, balance(START, "140.00", "CHF")));
+    assertThat(batch.getOpeningBalance()).isEqualByComparingTo("140.00");
+    assertThat(batch.isOpeningBalanceAfterDay()).isFalse();
+
+    service.record(batch, account, camt(closings));
+    assertThat(batch.getOpeningBalance()).isEqualByComparingTo("130");
+    assertThat(batch.isOpeningBalanceAfterDay())
+        .as("the first statement's closing balance includes its day")
+        .isTrue();
+  }
+
+  @Test
   void aBalanceTheAccountsDatesDoNotAdmitIsShownButNeverBlocksTheCommit() {
     when(account.getOpenedAt()).thenReturn(END.plusDays(1));
     service.record(batch, account, stated(balance(END, "100.00", "CHF")));
@@ -483,7 +518,7 @@ class ImportStatementBalanceServiceTest {
 
   private void found(String balance) {
     batch.recordStatementBalance(
-        ImportBatchValues.BALANCE_FOUND, END, new BigDecimal(balance), "CHF", null, null);
+        ImportBatchValues.BALANCE_FOUND, END, new BigDecimal(balance), "CHF", null);
   }
 
   private void existingDocumentSnapshot(String balance) {
@@ -509,6 +544,11 @@ class ImportStatementBalanceServiceTest {
     ReflectionTestUtils.setField(result, "id", UUID.randomUUID());
     result.setStatus(status);
     return result;
+  }
+
+  private static ImportStatementBalances camt(
+      List<ImportStatementBalances.Stated> closings, ImportStatementBalances.Stated... openings) {
+    return new ImportStatementBalances(closings, List.of(openings), List.of(), false);
   }
 
   private static ImportStatementBalances stated(ImportStatementBalances.Stated... balances) {

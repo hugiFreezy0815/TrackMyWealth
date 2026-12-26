@@ -1,12 +1,18 @@
 package com.trackmywealth.backend.repository;
 
+import com.trackmywealth.backend.dto.AccountDayAmount;
 import com.trackmywealth.backend.dto.FuzzyCategoryCandidate;
+import com.trackmywealth.backend.dto.ImportBatchValues;
 import com.trackmywealth.backend.dto.ImportCorrectedBooking;
 import com.trackmywealth.backend.dto.ImportDuplicateCandidate;
 import com.trackmywealth.backend.dto.KeyedAmount;
+import com.trackmywealth.backend.dto.KeyedCount;
 import com.trackmywealth.backend.dto.KeyedDate;
+import com.trackmywealth.backend.dto.SuspectedDuplicate;
 import com.trackmywealth.backend.dto.TradeLeg;
 import com.trackmywealth.backend.dto.TransactionSearchFilter;
+import com.trackmywealth.backend.dto.UnitMovement;
+import com.trackmywealth.backend.dto.UnlistedBookings;
 import com.trackmywealth.backend.entity.Account;
 import com.trackmywealth.backend.entity.Transaction;
 import jakarta.persistence.LockModeType;
@@ -1143,4 +1149,170 @@ public interface TransactionRepository
       @Param("accountIds") Collection<UUID> accountIds,
       @Param("securityIds") Collection<UUID> securityIds,
       @Param("asOf") LocalDate asOf);
+
+  /**
+   * US-07-45: every buy and sell in effect of each security an account sold. Securities it only
+   * bought are left out: their units cannot run short.
+   */
+  @Query(
+      "select new com.trackmywealth.backend.dto.UnitMovement(t.id, t.account.id, t.securityId,"
+          + " t.quantity, coalesce(t.tradeDate, t.bookingDate))"
+          + " from Transaction t"
+          + " where t.account.id in :accountIds and t.transactionType in ('BUY', 'SELL')"
+          + " and exists (select s.id from Transaction s where s.account.id = t.account.id"
+          + " and s.securityId = t.securityId and s.transactionType = 'SELL'"
+          + " and s.voidedAt is null and s.replacesTransactionId is null)"
+          + NOT_VOIDED_OR_REVERSAL)
+  List<UnitMovement> findMovementsOfSoldSecurities(@Param(ACCOUNT_IDS) Collection<UUID> accountIds);
+
+  /** US-07-45: how many live rows of each account are in {@code categoryId}, by account id. */
+  @Query(
+      "select new com.trackmywealth.backend.dto.KeyedCount(t.account.id, count(t))"
+          + " from Transaction t"
+          + " where t.account.id in :accountIds and t.categoryId = :categoryId"
+          + NOT_VOIDED_OR_REVERSAL
+          + " group by t.account.id")
+  List<KeyedCount> countLiveByAccountInCategory(
+      @Param(ACCOUNT_IDS) Collection<UUID> accountIds, @Param("categoryId") UUID categoryId);
+
+  /** US-07-45: what each account's ledger moved per booking date, {@code from} to {@code to}. */
+  @Query(
+      "select new com.trackmywealth.backend.dto.AccountDayAmount(t.account.id, t.bookingDate, "
+          + LEDGER_SUM
+          + ", sum(case when t.voidedAt is null and t.replacesTransactionId is null"
+          + " and t.fxRateToAccountCurrency is not null then 1 else 0 end)) from Transaction t"
+          + " where t.account.id in :accountIds and t.bookingDate between :from and :to"
+          + " group by t.account.id, t.bookingDate")
+  List<AccountDayAmount> sumByAccountAndDay(
+      @Param(ACCOUNT_IDS) Collection<UUID> accountIds,
+      @Param(FROM) LocalDate from,
+      @Param("to") LocalDate to);
+
+  /**
+   * US-07-45: the live bookings of each statement's closing day that its file does not list: it
+   * neither booked them nor found them in the ledger, so it may have been exported before them. A
+   * correction or a restored void counts as the row it goes back to. A reconciliation adjustment is
+   * left out: it brings the ledger to the statement's balance, not past it. A statement without
+   * such bookings has no row.
+   */
+  @Query(
+      value =
+          """
+          WITH RECURSIVE closing_day AS (
+            SELECT b.id AS batch_id, t.id, t.amount, t.fx_rate_to_account_currency AS rate
+            FROM import_batch b
+            JOIN transaction t
+              ON t.account_id = b.account_id AND t.booking_date = b.statement_balance_date
+            WHERE b.id IN (:batchIds)
+              AND t.deleted_at IS NULL AND t.voided_at IS NULL
+              AND t.replaces_transaction_id IS NULL AND t.reconciliation_result_id IS NULL
+          ), chain (batch_id, id, step_id, step_batch_id, earlier_id) AS (
+            SELECT d.batch_id, d.id, t.id, t.import_batch_id,
+                   coalesce(t.corrects_transaction_id, t.restores_transaction_id)
+            FROM closing_day d JOIN transaction t ON t.id = d.id
+            UNION ALL
+            SELECT c.batch_id, c.id, t.id, t.import_batch_id,
+                   coalesce(t.corrects_transaction_id, t.restores_transaction_id)
+            FROM chain c JOIN transaction t ON t.id = c.earlier_id
+          )
+          SELECT d.batch_id AS "importBatchId", sum(d.amount * coalesce(d.rate, 1)) AS "amount",
+                 count(d.rate) AS "converted"
+          FROM closing_day d
+          WHERE NOT EXISTS (
+              SELECT 1 FROM chain c
+              WHERE c.batch_id = d.batch_id AND c.id = d.id
+                AND (c.step_batch_id = d.batch_id
+                     OR EXISTS (
+                         SELECT 1 FROM import_row_raw r
+                         WHERE r.duplicate_of_transaction_id = c.step_id
+                           AND r.import_batch_id = d.batch_id)))
+          GROUP BY d.batch_id
+          """,
+      nativeQuery = true)
+  List<UnlistedBookings> sumUnlistedOnClosingDay(@Param("batchIds") Collection<UUID> batchIds);
+
+  /**
+   * US-07-45: bookings an account may hold twice - live rows (as {@link #findLiveForDuplicateCheck}
+   * reads them) of one booking date, amount and currency that came from different places: two
+   * imports, or an import and a manual entry. Equal rows of one file, or entered by hand, are taken
+   * for real bookings, and a duplicate a member forced into an import is a decision, so it is left
+   * out (product owner, 2026-12-25).
+   *
+   * <p>Two rows the import told apart are different bookings too, as in {@code
+   * ImportDuplicateService}: one committed file lists both - it booked them, or found them in the
+   * ledger as the duplicates of two of its rows - or one source gave them different references of
+   * one scheme. A booking is reported while any two of its rows are not told apart, with all of
+   * them.
+   *
+   * <p>A correction and a restored void do not name their import, so a row's origin is that of the
+   * first row of its chain. Newest booking first.
+   */
+  @Query(
+      value =
+          """
+          WITH RECURSIVE live AS (
+            SELECT t.id, t.account_id, t.booking_date, t.amount, t.currency, t.created_at,
+                   count(*) OVER (
+                       PARTITION BY t.account_id, t.booking_date, t.amount, t.currency) AS equal
+            FROM transaction t
+            WHERE t.account_id IN (:accountIds)
+              AND t.deleted_at IS NULL AND t.voided_at IS NULL
+              AND t.replaces_transaction_id IS NULL AND t.reconciliation_result_id IS NULL
+          ), chain (id, step_id, earlier_id) AS (
+            SELECT l.id, t.id, coalesce(t.corrects_transaction_id, t.restores_transaction_id)
+            FROM live l JOIN transaction t ON t.id = l.id
+            WHERE l.equal > 1
+            UNION ALL
+            SELECT c.id, t.id, coalesce(t.corrects_transaction_id, t.restores_transaction_id)
+            FROM chain c JOIN transaction t ON t.id = c.earlier_id
+          ), listed (id, batch_id) AS (
+            SELECT c.id, t.import_batch_id
+            FROM chain c JOIN transaction t ON t.id = c.step_id
+            WHERE t.import_batch_id IS NOT NULL
+            UNION ALL
+            SELECT c.id, r.import_batch_id
+            FROM chain c
+            JOIN import_row_raw r ON r.duplicate_of_transaction_id = c.step_id
+            JOIN import_batch b ON b.id = r.import_batch_id AND b.status = 'COMMITTED'
+          ), files AS (
+            SELECT id, array_agg(batch_id) AS batch_ids FROM listed GROUP BY id
+          ), origin AS (
+            SELECT l.id, l.account_id, l.booking_date, l.amount, l.currency, l.created_at,
+                   t.import_batch_id, t.source, t.external_id, f.batch_ids,
+                   starts_with(t.external_id, '"""
+              + ImportBatchValues.CAMT_REFERENCE_PREFIX
+              + "') AS is_camt"
+              + """
+
+            FROM chain c
+            JOIN transaction t ON t.id = c.step_id
+            JOIN live l ON l.id = c.id
+            LEFT JOIN files f ON f.id = c.id
+            WHERE c.earlier_id IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM import_row_raw r
+                  WHERE r.resulting_transaction_id = c.step_id
+                    AND r.parse_status = 'DUPLICATE')
+          ), suspected AS (
+            SELECT DISTINCT o.account_id, o.booking_date, o.amount, o.currency
+            FROM origin o
+            JOIN origin p
+              ON p.account_id = o.account_id AND p.booking_date = o.booking_date
+              AND p.amount = o.amount AND p.currency = o.currency AND p.id > o.id
+            WHERE o.import_batch_id IS DISTINCT FROM p.import_batch_id
+              AND (o.batch_ids && p.batch_ids) IS NOT TRUE
+              AND (o.source = p.source AND o.external_id <> p.external_id
+                   AND o.is_camt = p.is_camt) IS NOT TRUE
+          )
+          SELECT o.account_id AS "accountId", o.booking_date AS "bookingDate",
+                 string_agg(o.id::text, ',' ORDER BY o.created_at, o.id) AS "transactionIds"
+          FROM origin o
+          JOIN suspected s
+            ON s.account_id = o.account_id AND s.booking_date = o.booking_date
+            AND s.amount = o.amount AND s.currency = o.currency
+          GROUP BY o.account_id, o.booking_date, o.amount, o.currency
+          ORDER BY o.booking_date DESC, o.amount, o.currency
+          """,
+      nativeQuery = true)
+  List<SuspectedDuplicate> findSuspectedDuplicates(@Param(ACCOUNT_IDS) Collection<UUID> accountIds);
 }

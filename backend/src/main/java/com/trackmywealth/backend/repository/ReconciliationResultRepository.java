@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.repository;
 
 import com.trackmywealth.backend.entity.ReconciliationResult;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +39,27 @@ public interface ReconciliationResultRepository extends JpaRepository<Reconcilia
 
   List<ReconciliationResult> findByAccountIdAndStatusAndAffectedSecurityIdIsNull(
       UUID accountId, String status);
+
+  /** US-07-45: the accounts' open balance differences. */
+  @Query(
+      "SELECT r FROM ReconciliationResult r JOIN FETCH r.snapshot"
+          + " WHERE r.account.id IN :accountIds AND r.status = 'OPEN'"
+          + " AND r.affectedSecurityId IS NULL ORDER BY r.snapshot.snapshotDate DESC, r.id")
+  List<ReconciliationResult> findOpenBalanceDifferences(
+      @Param("accountIds") Collection<UUID> accountIds);
+
+  /**
+   * US-07-45: the accounts' balance differences settled since {@code since}, newest first. A
+   * superseded one was overtaken by a newer comparison, not settled.
+   */
+  @Query(
+      "SELECT r FROM ReconciliationResult r JOIN FETCH r.snapshot"
+          + " WHERE r.account.id IN :accountIds"
+          + " AND r.status IN ('RESOLVED', 'ACCEPTED', 'DISMISSED')"
+          + " AND r.affectedSecurityId IS NULL AND r.resolvedAt >= :since"
+          + " ORDER BY r.resolvedAt DESC, r.id")
+  List<ReconciliationResult> findBalanceDifferencesSettledSince(
+      @Param("accountIds") Collection<UUID> accountIds, @Param("since") OffsetDateTime since);
 
   boolean existsByAccountIdAndStatusAndAffectedSecurityIdIsNull(UUID accountId, String status);
 
