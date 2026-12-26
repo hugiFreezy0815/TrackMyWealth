@@ -100,6 +100,13 @@ public class AccountSnapshot {
   @Column(name = "withdrawn_by", columnDefinition = UUID_COLUMN)
   private UUID withdrawnBy;
 
+  // US-07-45 (V130): a member's "the units match the broker"; both set or both null.
+  @Column(name = "units_confirmed_at")
+  private OffsetDateTime unitsConfirmedAt;
+
+  @Column(name = "units_confirmed_by", columnDefinition = UUID_COLUMN)
+  private UUID unitsConfirmedBy;
+
   @Version
   @Generated(event = {EventType.INSERT, EventType.UPDATE})
   @Column(name = "version", insertable = false, updatable = false)
@@ -227,6 +234,27 @@ public class AccountSnapshot {
   public void withdraw(OffsetDateTime at, UUID by) {
     this.withdrawnAt = at;
     this.withdrawnBy = by;
+  }
+
+  public OffsetDateTime getUnitsConfirmedAt() {
+    return unitsConfirmedAt;
+  }
+
+  public UUID getUnitsConfirmedBy() {
+    return unitsConfirmedBy;
+  }
+
+  /** US-07-45: a member confirms that the snapshot's units match the broker. */
+  public void confirmUnits(OffsetDateTime at, UUID by) {
+    this.unitsConfirmedAt = at;
+    this.unitsConfirmedBy = by;
+  }
+
+  /** US-07-45: the confirmation no longer holds: the member took it back, or the units changed. */
+  @SuppressWarnings("PMD.NullAssignment") // Unconfirmed is the absence of both columns.
+  public void withdrawUnitsConfirmation() {
+    this.unitsConfirmedAt = null;
+    this.unitsConfirmedBy = null;
   }
 
   public Integer getVersion() {

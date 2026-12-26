@@ -12,6 +12,9 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.trackmywealth.backend.dto.AccountIdentifierRequest;
 import com.trackmywealth.backend.dto.AccountSummaryResponse;
+import com.trackmywealth.backend.dto.DataCheckKind;
+import com.trackmywealth.backend.dto.DataCheckResponse;
+import com.trackmywealth.backend.dto.DataChecksResponse;
 import com.trackmywealth.backend.dto.ImportBatchResponse;
 import com.trackmywealth.backend.dto.ImportBatchValues;
 import com.trackmywealth.backend.dto.OpeningBalanceRequest;
@@ -52,6 +55,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -429,6 +433,39 @@ class CamtImportControllerTest {
     assertThat(batch.counts().newRows()).isZero();
   }
 
+  // US-07-45: August is forgotten. September's file says where it starts, so the check finds it.
+  @Test
+  void aForgottenStatementBetweenTwoIsAGap() throws Exception {
+    registerIban(account, IBAN);
+    byte[] july =
+        camt053("001.08")
+            .statement(
+                IBAN,
+                s ->
+                    s.balance("OPBD", "90.00", "CRDT", "2026-07-01")
+                        .balance("CLBD", "100.00", "CRDT", "2026-07-31")
+                        .entry(entry("10.00", "CRDT", "2026-07-10").reference("JUL-1")))
+            .bytes();
+    commit(account, upload(account, july, "juli.xml", "application/xml"));
+    commit(account, upload(account, september(), "september.xml", "application/xml"));
+
+    assertThat(statementGaps())
+        .singleElement()
+        .satisfies(
+            gap -> {
+              assertThat(gap.periodStart()).isEqualTo(LocalDate.of(2026, 7, 31));
+              assertThat(gap.asOf()).isEqualTo(LocalDate.of(2026, 8, 31));
+              assertThat(gap.differenceAmount()).isEqualByComparingTo("-100");
+            });
+
+    // A file imported before its opening balance was read is compared once it is imported again.
+    new JdbcTemplate(dataSource)
+        .update("UPDATE import_batch SET opening_balance_date = NULL, opening_balance = NULL");
+    assertThat(statementGaps()).isEmpty();
+    commit(account, upload(account, september(), "september.xml", "application/xml"));
+    assertThat(statementGaps()).hasSize(1);
+  }
+
   // --- helpers ---------------------------------------------------------------------------------
 
   private byte[] september() {
@@ -447,6 +484,22 @@ class CamtImportControllerTest {
                             .detail(detail("50.00", "DBIT").creditor("Vermieter AG"))
                             .detail(detail("20.00", "DBIT").creditor("Stadtwerke Muster"))))
         .bytes();
+  }
+
+  private List<DataCheckResponse> statementGaps() {
+    return client()
+        .get()
+        .uri("/api/v1/data-checks")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(DataChecksResponse.class)
+        .returnResult()
+        .getResponseBody()
+        .open()
+        .stream()
+        .filter(check -> check.kind() == DataCheckKind.STATEMENT_GAP)
+        .toList();
   }
 
   private void registerIban(UUID id, String iban) {

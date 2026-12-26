@@ -19,11 +19,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -385,6 +388,28 @@ public class SecurityService {
         security.getIssuerCountry(),
         security.getState(),
         completeness(security, dominant.isPresent()));
+  }
+
+  /**
+   * US-07-45: the fields still missing on each of {@code securities} that is incomplete, by id -
+   * the same as each one's {@link SecurityResponse#completeness()}. One query for all of them.
+   */
+  @Transactional(readOnly = true)
+  public Map<UUID, List<String>> missingFieldsOf(Collection<Security> securities) {
+    if (securities.isEmpty()) {
+      return Map.of();
+    }
+    Set<UUID> classified =
+        weightRepository.findClassifiedAmong(securities.stream().map(Security::getId).toList());
+    Map<UUID, List<String>> missing = new HashMap<>();
+    for (Security security : securities) {
+      SecurityCompleteness completeness =
+          completeness(security, classified.contains(security.getId()));
+      if (!completeness.complete()) {
+        missing.put(security.getId(), completeness.missingFields());
+      }
+    }
+    return missing;
   }
 
   // FR-SMD-011: the analysis-relevant fields. GICS applies to equity-nature instruments only

@@ -34,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -82,6 +83,7 @@ class AccountSnapshotControllerTest {
           List.of(
               "snapshot_holding",
               "account_snapshot",
+              "import_batch",
               "security_field_provenance",
               "security_asset_class_weight",
               "security_identifier",
@@ -257,6 +259,208 @@ class AccountSnapshotControllerTest {
     assertThat(get(token, depot.id(), original.id())).isEqualTo(replaced);
     assertThat(count("SELECT count(*) FROM snapshot_holding WHERE snapshot_id = ?", original.id()))
         .isEqualTo(1);
+  }
+
+  // US-07-45 (#699): the units check's answer belongs to the snapshot, for every member and device.
+  @Test
+  void confirmedUnitsStayConfirmedUntilTheUnitsChange() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
+    SecurityResponse nesn = createSecurity(token, "CH0038863350", "Nestle");
+    AccountSnapshotResponse recorded =
+        recordOk(
+            token,
+            depot.id(),
+            new RecordAccountSnapshotRequest(
+                today(), null, List.of(holding(vt.id(), "40"), holding(nesn.id(), "10"))));
+    assertThat(recorded.unitsConfirmedAt()).isNull();
+
+    AccountSnapshotResponse confirmed =
+        body(confirmation(token, HttpMethod.PUT, depot.id(), recorded.id(), recorded.version()));
+    assertThat(confirmed.unitsConfirmedAt()).isNotNull();
+    assertThat(confirmed.version()).isGreaterThan(recorded.version());
+    assertThat(confirmed.updatedAt()).isNull();
+    assertThat(get(token, depot.id(), recorded.id())).isEqualTo(confirmed);
+    assertThat(
+            count(
+                "SELECT count(*) FROM account_snapshot s JOIN app_user u"
+                    + " ON u.id = s.units_confirmed_by WHERE s.id = ?",
+                recorded.id()))
+        .isEqualTo(1);
+    // Confirming again keeps the first confirmation.
+    assertThat(
+            body(
+                confirmation(
+                    token, HttpMethod.PUT, depot.id(), recorded.id(), confirmed.version())))
+        .isEqualTo(confirmed);
+
+    // The same units with a balance: nothing the member confirmed has changed.
+    AccountSnapshotResponse sameUnits =
+        body(
+            replace(
+                token,
+                depot.id(),
+                recorded.id(),
+                new ReplaceAccountSnapshotRequest(
+                    new BigDecimal("5"),
+                    List.of(holding(nesn.id(), "10.0"), holding(vt.id(), "40")))));
+    assertThat(sameUnits.unitsConfirmedAt()).isEqualTo(confirmed.unitsConfirmedAt());
+
+    AccountSnapshotResponse otherUnits =
+        body(
+            replace(
+                token,
+                depot.id(),
+                recorded.id(),
+                new ReplaceAccountSnapshotRequest(
+                    null, List.of(holding(vt.id(), "41"), holding(nesn.id(), "10")))));
+    assertThat(otherUnits.unitsConfirmedAt()).isNull();
+  }
+
+  @Test
+  void aConfirmationIsTakenBackWhenAPositionIsAddedOrTheMemberSaysSo() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
+    SecurityResponse nesn = createSecurity(token, "CH0038863350", "Nestle");
+    AccountSnapshotResponse recorded =
+        recordOk(
+            token,
+            depot.id(),
+            new RecordAccountSnapshotRequest(today(), null, List.of(holding(vt.id(), "40"))));
+    confirmation(token, HttpMethod.PUT, depot.id(), recorded.id(), recorded.version())
+        .expectStatus()
+        .isOk();
+    AccountSnapshotResponse added =
+        body(
+            replace(
+                token,
+                depot.id(),
+                recorded.id(),
+                new ReplaceAccountSnapshotRequest(
+                    null, List.of(holding(vt.id(), "40"), holding(nesn.id(), "1")))));
+    assertThat(added.unitsConfirmedAt()).isNull();
+
+    AccountSnapshotResponse confirmed =
+        body(confirmation(token, HttpMethod.PUT, depot.id(), recorded.id(), added.version()));
+    AccountSnapshotResponse withdrawn =
+        body(
+            confirmation(token, HttpMethod.DELETE, depot.id(), recorded.id(), confirmed.version()));
+    assertThat(withdrawn.unitsConfirmedAt()).isNull();
+    // Without a confirmation there is nothing to take back.
+    assertThat(
+            body(
+                confirmation(
+                    token, HttpMethod.DELETE, depot.id(), recorded.id(), withdrawn.version())))
+        .isEqualTo(withdrawn);
+  }
+
+  // The statement of a bank is what a member compares most, though they cannot edit it.
+  @Test
+  void aProviderReportedSnapshotCanBeConfirmedButOnlyWithHoldings() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
+    AccountSnapshotResponse reported =
+        recordOk(
+            token,
+            depot.id(),
+            new RecordAccountSnapshotRequest(today(), null, List.of(holding(vt.id(), "40"))));
+    execute("UPDATE account_snapshot SET source = 'API' WHERE id = ?", reported.id());
+    int version = get(token, depot.id(), reported.id()).version();
+    AccountSnapshotResponse confirmed =
+        body(confirmation(token, HttpMethod.PUT, depot.id(), reported.id(), version));
+    assertThat(confirmed.unitsConfirmedAt()).isNotNull();
+
+    AccountSnapshotResponse balance =
+        recordOk(token, depot.id(), balanceOnly(today().minusDays(1), "10"));
+    confirmation(token, HttpMethod.PUT, depot.id(), balance.id(), balance.version())
+        .expectStatus()
+        .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+  }
+
+  @Test
+  void aWithdrawnSnapshotCannotBeConfirmed() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
+    AccountSnapshotResponse recorded =
+        recordOk(
+            token,
+            depot.id(),
+            new RecordAccountSnapshotRequest(today(), null, List.of(holding(vt.id(), "40"))));
+    execute(
+        "INSERT INTO import_batch (workspace_id, account_id, status, source_kind)"
+            + " SELECT workspace_id, id, 'DISCARDED', 'DOCUMENT' FROM account WHERE id = ?",
+        depot.id());
+    execute(
+        "UPDATE account_snapshot SET source = 'DOCUMENT', withdrawn_at = now(),"
+            + " import_batch_id = (SELECT id FROM import_batch) WHERE id = ?",
+        recorded.id());
+
+    confirmation(token, HttpMethod.PUT, depot.id(), recorded.id(), recorded.version() + 1)
+        .expectStatus()
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(
+            count(
+                "SELECT count(*) FROM account_snapshot"
+                    + " WHERE id = ? AND units_confirmed_at IS NOT NULL",
+                recorded.id()))
+        .isZero();
+  }
+
+  @Test
+  void anotherWorkspacesSnapshotCannotBeConfirmed() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
+    AccountSnapshotResponse recorded =
+        recordOk(
+            token,
+            depot.id(),
+            new RecordAccountSnapshotRequest(today(), null, List.of(holding(vt.id(), "40"))));
+    WorkspaceLoginFixtures.createStandardUser(
+        anonymousClient(),
+        WorkspaceLoginFixtures.loginAdministrator(anonymousClient()).accessToken(),
+        "other@example.com",
+        PASSWORD,
+        "Other Workspace",
+        "CHF");
+    String stranger = login("other@example.com");
+
+    for (HttpMethod method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
+      confirmation(stranger, method, depot.id(), recorded.id(), recorded.version())
+          .expectStatus()
+          .isNotFound();
+    }
+    assertThat(get(token, depot.id(), recorded.id())).isEqualTo(recorded);
+  }
+
+  @Test
+  void aConfirmationNeedsTheCurrentVersionAndTheSnapshotsOwnAccount() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse depot = createAccount(token, "Depot", "SECURITIES");
+    AccountSummaryResponse other = createAccount(token, "Other depot", "SECURITIES");
+    SecurityResponse vt = createSecurity(token, "US9220427424", "Vanguard Total World");
+    AccountSnapshotResponse recorded =
+        recordOk(
+            token,
+            depot.id(),
+            new RecordAccountSnapshotRequest(today(), null, List.of(holding(vt.id(), "40"))));
+
+    for (HttpMethod method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
+      confirmation(token, method, depot.id(), recorded.id(), null)
+          .expectStatus()
+          .isEqualTo(HttpStatus.PRECONDITION_REQUIRED);
+      confirmation(token, method, depot.id(), recorded.id(), recorded.version() + 1)
+          .expectStatus()
+          .isEqualTo(HttpStatus.PRECONDITION_FAILED);
+      confirmation(token, method, other.id(), recorded.id(), recorded.version())
+          .expectStatus()
+          .isNotFound();
+    }
+    assertThat(get(token, depot.id(), recorded.id())).isEqualTo(recorded);
   }
 
   // #207 / FR-CNC-001: two clients read the same snapshot; the second, stale replacement is
@@ -621,6 +825,29 @@ class AccountSnapshotControllerTest {
         .contentType(MediaType.APPLICATION_JSON)
         .body(request)
         .exchange();
+  }
+
+  private RestTestClient.ResponseSpec confirmation(
+      String token, HttpMethod method, UUID accountId, UUID snapshotId, Integer version) {
+    return client(token)
+        .method(method)
+        .uri("/api/v1/accounts/" + accountId + "/snapshots/" + snapshotId + "/units-confirmation")
+        .headers(
+            headers -> {
+              if (version != null) {
+                headers.setIfMatch(ifMatch(version));
+              }
+            })
+        .exchange();
+  }
+
+  private static AccountSnapshotResponse body(RestTestClient.ResponseSpec response) {
+    return response
+        .expectStatus()
+        .isOk()
+        .expectBody(AccountSnapshotResponse.class)
+        .returnResult()
+        .getResponseBody();
   }
 
   private static ReplaceAccountSnapshotRequest balanceOnlyReplacement(String balance) {

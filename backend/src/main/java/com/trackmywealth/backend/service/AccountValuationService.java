@@ -677,6 +677,18 @@ public class AccountValuationService {
     return confirmedOn != null && confirmedOn.isBefore(asOf.minus(snapshotStaleAfter));
   }
 
+  /**
+   * US-07-45: whether the statement or valuation {@code valuation} rests on is itself too old.
+   * Unlike {@link AccountValuation#valueSourceStale} it leaves out stale FX (#586), which only a
+   * value from reported holdings has: such a value was last confirmed on its statement's date, so
+   * that decides.
+   */
+  public boolean isSourceOutdated(AccountValuation valuation, LocalDate asOf) {
+    return ValueBasisValues.LATEST_SNAPSHOT.equals(valuation.valueBasis())
+        ? isStale(valuation.valueSourceDate(), asOf)
+        : valuation.valueSourceStale();
+  }
+
   // CUSTOM_ASSET (via CustomAssetValuation), MORTGAGE/LOAN (via its newest statement balance and
   // the ledger after it, US-07-21, else original_principal less the principal repaid on its ledger,
   // US-10-02 - see loanValueFromStatement and loanValue), an account without a ledger (via its

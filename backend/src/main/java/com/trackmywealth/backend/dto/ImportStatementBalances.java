@@ -12,6 +12,9 @@ import java.util.Objects;
  * ImportStatementBalanceRule}, in file order.
  *
  * @param balances each line the rule's pattern matched and whose date and amount could be read
+ * @param openings the balances the file itself calls opening ones, or the previous statement's
+ *     closing ones (a {@code camt.053}'s); never taken for the closing balance. Empty for a
+ *     template, whose rule does not tell them apart
  * @param unreadableCurrencies for each line the pattern matched whose date, amount or currency
  *     could not be read, the currency it names, or {@code null} when that is unknown (no currency
  *     group, or the currency itself unreadable): only an unreadable line that may be in the
@@ -20,7 +23,16 @@ import java.util.Objects;
  *     lines, printed in statement order) rather than the latest dated one (a CSV file's)
  */
 public record ImportStatementBalances(
-    List<Stated> balances, List<String> unreadableCurrencies, boolean fileOrdered) {
+    List<Stated> balances,
+    List<Stated> openings,
+    List<String> unreadableCurrencies,
+    boolean fileOrdered) {
+
+  /** A template's balances: its rule tells no opening balance from a closing one. */
+  public ImportStatementBalances(
+      List<Stated> balances, List<String> unreadableCurrencies, boolean fileOrdered) {
+    this(balances, List.of(), unreadableCurrencies, fileOrdered);
+  }
 
   /** Dated selection, with {@code unreadable} lines of unknown currency. */
   public ImportStatementBalances(List<Stated> balances, int unreadable) {
@@ -29,6 +41,7 @@ public record ImportStatementBalances(
 
   public ImportStatementBalances {
     balances = List.copyOf(balances);
+    openings = List.copyOf(openings);
     // Not List.copyOf: an unknown currency is a null entry.
     unreadableCurrencies = Collections.unmodifiableList(new ArrayList<>(unreadableCurrencies));
   }
@@ -50,6 +63,14 @@ public record ImportStatementBalances(
    *
    * @param amount signed as the account holder sees it: negative is overdrawn, or owed
    * @param currency upper case, or {@code null} when the rule's pattern has no currency group
+   * @param afterDay whether it is known to include the bookings of its own day; {@code false} when
+   *     the file does not say
    */
-  public record Stated(LocalDate date, BigDecimal amount, String currency) {}
+  public record Stated(LocalDate date, BigDecimal amount, String currency, boolean afterDay) {
+
+    /** A balance that may be stated before or after its day's bookings. */
+    public Stated(LocalDate date, BigDecimal amount, String currency) {
+      this(date, amount, currency, false);
+    }
+  }
 }

@@ -33,6 +33,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /**
@@ -43,9 +44,11 @@ import org.springframework.stereotype.Service;
  *   <li><b>Parse.</b> Of the balances the file states ({@link ImportStatementBalanceReaderService})
  *       only those in the account's own currency count (a card's billing currency). The latest
  *       dated one is the closing balance; two different ones on that date are {@code AMBIGUOUS}.
- *       The earliest other one is the opening balance, shown only: whether it becomes the account's
- *       opening balance is the member's call (US-25-04), never the import's. A liability's balance
- *       is stored with the snapshot's sign, the positive amount owed.
+ *       The earliest other one, or the opening balance a CAMT statement names, is the opening
+ *       balance, shown and compared with the statement before it ({@link StatementGapService}):
+ *       whether it becomes the account's opening balance is the member's call (US-25-04), never the
+ *       import's. A liability's balance is stored with the snapshot's sign, the positive amount
+ *       owed.
  *   <li><b>Preview and commit.</b> The closing balance becomes a {@code DOCUMENT} snapshot of its
  *       date that points at the batch, and the account is reconciled against it (US-25-02). An
  *       imported snapshot of that date that exists already is never replaced: it gains the balance
@@ -122,24 +125,19 @@ public class ImportStatementBalanceService {
    */
   public void record(ImportBatch batch, Account account, ImportStatementBalances stated) {
     if (stated == null) {
-      batch.recordStatementBalance(null, null, null, null, null, null);
+      batch.recordStatementBalance(null, null, null, null, null);
       return;
     }
     String currency = accountCurrencyService.ownCurrency(account);
     // A matched line that could not be read may be the actual closing balance: never promote an
     // opening or intermediate balance in its place. A line in another currency hides nothing.
     if (stated.unreadableIn(currency) > 0) {
-      batch.recordStatementBalance(
-          ImportBatchValues.BALANCE_UNREADABLE, null, null, null, null, null);
+      batch.recordStatementBalance(ImportBatchValues.BALANCE_UNREADABLE, null, null, null, null);
       return;
     }
-    List<ImportStatementBalances.Stated> inCurrency =
-        stated.balances().stream()
-            .filter(balance -> balance.currency() == null || balance.currency().equals(currency))
-            .toList();
+    List<ImportStatementBalances.Stated> inCurrency = inCurrency(stated.balances(), currency);
     if (inCurrency.isEmpty()) {
-      batch.recordStatementBalance(
-          ImportBatchValues.BALANCE_NOT_FOUND, null, null, null, null, null);
+      batch.recordStatementBalance(ImportBatchValues.BALANCE_NOT_FOUND, null, null, null, null);
       return;
     }
     ImportStatementBalances.Stated closing;
@@ -157,15 +155,17 @@ public class ImportStatementBalanceService {
               .orElseThrow();
       List<BigDecimal> amounts = amountsOn(inCurrency, closingDate);
       if (amounts.size() > ONE_BALANCE) {
-        batch.recordStatementBalance(
-            ImportBatchValues.BALANCE_AMBIGUOUS, null, null, null, null, null);
+        batch.recordStatementBalance(ImportBatchValues.BALANCE_AMBIGUOUS, null, null, null, null);
         return;
       }
       closing = new ImportStatementBalances.Stated(closingDate, amounts.get(0), currency);
-      // The earliest balance before the closing date.
+      // The earliest balance before the closing one. Of one day's, one the file calls its opening
+      // balance comes first; that one may share the closing date (a daily statement).
       opening =
-          inCurrency.stream()
-              .filter(balance -> balance.date().isBefore(closingDate))
+          Stream.concat(
+                  inCurrency(stated.openings(), currency).stream()
+                      .filter(balance -> !balance.date().isAfter(closingDate)),
+                  inCurrency.stream().filter(balance -> balance.date().isBefore(closingDate)))
               .min(Comparator.comparing(ImportStatementBalances.Stated::date));
     }
     boolean liability = LIABILITY.equals(account.getNature());
@@ -176,8 +176,22 @@ public class ImportStatementBalanceService {
         closing.date(),
         snapshotSign(closing.amount(), liability),
         currency,
-        opening.map(ImportStatementBalances.Stated::date).orElse(null),
-        opening.map(balance -> snapshotSign(balance.amount(), liability)).orElse(null));
+        opening
+            .map(
+                balance ->
+                    new ImportStatementBalances.Stated(
+                        balance.date(),
+                        snapshotSign(balance.amount(), liability),
+                        currency,
+                        balance.afterDay()))
+            .orElse(null));
+  }
+
+  private static List<ImportStatementBalances.Stated> inCurrency(
+      List<ImportStatementBalances.Stated> balances, String currency) {
+    return balances.stream()
+        .filter(balance -> balance.currency() == null || balance.currency().equals(currency))
+        .toList();
   }
 
   /**
@@ -457,6 +471,11 @@ public class ImportStatementBalanceService {
       AccountSnapshot snapshot,
       List<ReconciliationResult> results,
       Set<UUID> others) {
+    // US-07-45: a member's confirmation covered the units that go now.
+    if (holdingRepository.findBySnapshotId(snapshot.getId()).stream()
+        .anyMatch(holding -> batch.getId().equals(holding.getImportBatchId()))) {
+      snapshot.withdrawUnitsConfirmation();
+    }
     holdingRepository.deleteBySnapshotIdAndImportBatchId(snapshot.getId(), batch.getId());
     cashRepository.deleteBySnapshotIdAndImportBatchId(snapshot.getId(), batch.getId());
     clearCostBasesFilledBy(batch, snapshot);

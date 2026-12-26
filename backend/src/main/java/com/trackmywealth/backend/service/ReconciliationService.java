@@ -63,7 +63,7 @@ public class ReconciliationService {
   private static final String ACCEPTED = ReconciliationResultValues.ACCEPTED;
   private static final String DISMISSED = ReconciliationResultValues.DISMISSED;
   private static final String LIABILITY = "LIABILITY";
-  private static final BigDecimal FX_ROUNDING_LIMIT = new BigDecimal("0.05");
+  static final BigDecimal FX_ROUNDING_LIMIT = new BigDecimal("0.05");
   private static final BigDecimal MAX_FEE = new BigDecimal("50.00");
 
   private final AccountSnapshotRepository snapshotRepository;
