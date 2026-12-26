@@ -95,7 +95,7 @@ Activity                                       See all   ← trades, dividends, 
 | 2 | `GET /api/v1/accounts/{accountId}/positions` per depot (max 4 in parallel) | positions list (`AccountPositionResponse`) |
 | 3 | `GET /api/v1/net-worth?currency=Cur` → `sections[]` with `section = DEPOT` | the Depot section subtotal and its status |
 | 4 | `GET /api/v1/accounts/{accountId}/balance?currency={accountCurrency}` for a depot whose currency differs from its portfolio currency | the amount and valuation metadata in the depot currency |
-| 5 | `GET /api/v1/accounts/{accountId}/transactions?sort=bookingDate,desc&size=10` per depot | Activity. For "All depots" Gap G9-2 (workspace transaction list), so the block is hidden there |
+| 5 | `GET /api/v1/accounts/{accountId}/transactions?sort=bookingDate,desc&size=10` per depot | Activity. For "All depots": `GET /api/v1/transactions` with one `accountId` per listed depot (at most 50, served since #692), because `section=DEPOT` leaves out Pillar 3a accounts with positions. The app does not show the block there yet |
 
 ### What "All depots" can and cannot show today
 
@@ -191,7 +191,8 @@ A full screen from the card (phone push, web main column).
 - **No forecasts.** getquin shows "Forecasted" rows. We have no dividend calendar source, so
   forecasts are out of scope. The spec names it as a later idea, and no placeholder shows.
 - Source: **G11-5**, an income endpoint (per month, per security) on the server. The list can come
-  from G9-2 (workspace transactions filtered by type DIVIDEND/INTEREST). The monthly totals must
+  from `GET /api/v1/transactions?transactionType=DIVIDEND&transactionType=INTEREST` (served since
+  #692). It includes voided rows and their reversals, marked as such. The monthly totals must
   come from the server.
 
 ## Actions
