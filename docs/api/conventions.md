@@ -414,8 +414,8 @@ response fields, with suffixes for ranges. For example, `bookingDateFrom` and `b
 limit booking dates. Repeat an array-valued filter for any-of matching within that field, such as
 `?categoryId=<first-id>&categoryId=<second-id>` on `GET /api/v1/transactions`. Distinct filters
 narrow the results together. An enumerated filter such as `section` or `transactionType` rejects an
-unknown value with a 400; an id that matches nothing gives an empty page. Operation-specific filters such as `q` and `uncategorized` have
-their own documented behavior.
+unknown value with a 400; an id that matches nothing gives an empty page. Operation-specific
+filters such as `q` and `uncategorized` have their own documented behavior.
 
 ### Sorting
 
