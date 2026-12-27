@@ -30,16 +30,11 @@ import java.lang.reflect.Parameter;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -52,7 +47,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -101,9 +95,7 @@ class PagedListPlanTest {
   private static final String RUNTIME_ROLE = "paged_plan_runtime";
   // V20's policy calls current_workspace_id(), which PostgreSQL inlines into the plan's filter.
   private static final String RLS_CONTEXT = "current_setting('app.current_workspace_id'";
-  private static final String PLAN_ENTRY = "LOG:  duration: ";
   private static final int PAGE_SIZE = 50;
-  private static final Duration LOG_WAIT = Duration.ofSeconds(10);
   private static final Pattern SETTLEMENT_MATCH_INDEX =
       Pattern.compile("\\b(?:idx|uq)_settlement_match_\\w+");
   private static final String ROWS_FILTERED = "Rows Removed by Filter:";
@@ -142,7 +134,8 @@ class PagedListPlanTest {
 
   @Test
   void plansAreMeasuredUnderRowLevelSecurity() {
-    Plans plans = asRuntimeRole(() -> transactions.findByAccountId(fixture.account(), ledger(0)));
+    LoggedPlans plans =
+        asRuntimeRole(() -> transactions.findByAccountId(fixture.account(), ledger(0)));
 
     assertThat(plans.page()).contains(RLS_CONTEXT);
     assertThat(plans.count()).contains(RLS_CONTEXT);
@@ -153,14 +146,14 @@ class PagedListPlanTest {
     // page 500 of 50 = offset 25,000. Either V115 ledger index is in page order; their costs are
     // close enough that the planner's choice between them varies with the table's physical state.
     for (int page : new int[] {0, 500}) {
-      Plans plans =
+      LoggedPlans plans =
           asRuntimeRole(() -> transactions.findByAccountId(fixture.account(), ledger(page)));
 
       assertThat(plans.page())
           .as("ledger page %d", page)
           .containsAnyOf(
               "idx_transaction_account_ledger_order", "idx_transaction_account_date_order");
-      assertSortFree(plans);
+      plans.assertSortFree();
       assertIndexOnlyCount(plans);
     }
   }
@@ -171,17 +164,18 @@ class PagedListPlanTest {
         PageRequest.of(
             0, PAGE_SIZE, sort(TransactionController.class, "listTransactions", "amount,desc"));
 
-    Plans plans = asRuntimeRole(() -> transactions.findByAccountId(fixture.account(), byAmount));
+    LoggedPlans plans =
+        asRuntimeRole(() -> transactions.findByAccountId(fixture.account(), byAmount));
 
     assertThat(plans.page()).contains("idx_transaction_account_amount_order");
-    assertSortFree(plans);
+    plans.assertSortFree();
   }
 
   @Test
   void uncategorizedLedgerUsesItsAccountCategoryIndexWithoutSorting() {
     // 500 uncategorized rows: page 9 is the last.
     for (int page : new int[] {0, 9}) {
-      Plans plans =
+      LoggedPlans plans =
           asRuntimeRole(
               () ->
                   transactions
@@ -191,7 +185,7 @@ class PagedListPlanTest {
       assertThat(plans.page())
           .as("uncategorized page %d", page)
           .contains("idx_transaction_account_category_order");
-      assertSortFree(plans);
+      plans.assertSortFree();
       assertIndexOnlyCount(plans);
       // #520: no page walks another index and filters out rows that are not the account's
       // inbox (the date index on page 0, idx_transaction_category's every-workspace rows on the
@@ -226,11 +220,11 @@ class PagedListPlanTest {
   void snapshotHistoryReadsTheAccountOrderIndexUnderRowLevelSecurity() {
     Pageable page =
         PageRequest.of(0, PAGE_SIZE, sort(AccountSnapshotController.class, "listSnapshots"));
-    Plans plans =
+    LoggedPlans plans =
         asRuntimeRole(() -> snapshots.findByAccountIdAndWithdrawnAtIsNull(fixture.account(), page));
 
     assertThat(plans.page()).contains("idx_account_snapshot_history_order");
-    assertSortFree(plans);
+    plans.assertSortFree();
   }
 
   // US-29-13 (#473): the lists V116 indexes, each read as its service reads it.
@@ -240,10 +234,10 @@ class PagedListPlanTest {
     Pageable page =
         PageRequest.of(0, PAGE_SIZE, sort(CustomAssetValuationController.class, "listValuations"));
 
-    Plans plans = asRuntimeRole(() -> valuations.findByAccountId(fixture.asset(), page));
+    LoggedPlans plans = asRuntimeRole(() -> valuations.findByAccountId(fixture.asset(), page));
 
     assertThat(plans.page()).contains("idx_custom_asset_valuation_history_order");
-    assertSortFree(plans);
+    plans.assertSortFree();
   }
 
   @Test
@@ -251,10 +245,10 @@ class PagedListPlanTest {
     Pageable page =
         PageRequest.of(0, PAGE_SIZE, sort(AmortisationScheduleController.class, "listEntries"));
 
-    Plans plans = asRuntimeRole(() -> schedule.findByAccountId(fixture.loan(), page));
+    LoggedPlans plans = asRuntimeRole(() -> schedule.findByAccountId(fixture.loan(), page));
 
     assertThat(plans.page()).contains("idx_amortisation_schedule_order");
-    assertSortFree(plans);
+    plans.assertSortFree();
   }
 
   @Test
@@ -262,12 +256,12 @@ class PagedListPlanTest {
     Pageable page =
         PageRequest.of(0, PAGE_SIZE, sort(LoanRepaymentController.class, "listRepayments"));
 
-    Plans plans =
+    LoggedPlans plans =
         asRuntimeRole(
             () -> repayments.findVisibleInEffect(fixture.loan(), Set.of(fixture.account()), page));
 
     assertThat(plans.page()).contains(RLS_CONTEXT).contains("idx_loan_payment_history_order");
-    assertSortFree(plans);
+    plans.assertSortFree();
   }
 
   @Test
@@ -275,7 +269,7 @@ class PagedListPlanTest {
     // The other tenant holds 20,000 PROPOSED matches: a status-led index would walk them.
     Pageable page = PageRequest.of(0, PAGE_SIZE, sort(SettlementMatchController.class, "list"));
 
-    Plans plans =
+    LoggedPlans plans =
         asRuntimeRole(
             () ->
                 settlementMatches.findActionable(
@@ -292,7 +286,7 @@ class PagedListPlanTest {
   void oneCardsSettlementQueueReadsOnlyThatCardsMatches() {
     Pageable page = PageRequest.of(0, PAGE_SIZE, sort(SettlementMatchController.class, "list"));
 
-    Plans plans =
+    LoggedPlans plans =
         asRuntimeRole(
             () ->
                 settlementMatches.findActionable(
@@ -318,7 +312,7 @@ class PagedListPlanTest {
     for (int number : new int[] {0, PagedListFixture.REMOVED_ROWS / PAGE_SIZE - 1}) {
       Pageable page = PageRequest.of(number, PAGE_SIZE);
 
-      Plans plans =
+      LoggedPlans plans =
           asRuntimeRole(
               () -> transactions.findRestorableByAccountIdSince(fixture.rolledBack(), since, page));
 
@@ -338,18 +332,18 @@ class PagedListPlanTest {
     Pageable reconciliationPage =
         PageRequest.of(0, PAGE_SIZE, sort(ReconciliationController.class, "list"));
 
-    Plans batches =
+    LoggedPlans batches =
         asRuntimeRole(() -> importBatches.findByAccountId(fixture.account(), batchPage));
-    Plans history =
+    LoggedPlans history =
         asRuntimeRole(
             () ->
                 reconciliations.findByAccountIdAndAffectedSecurityIdIsNull(
                     fixture.account(), reconciliationPage));
 
     assertThat(batches.page()).contains("idx_import_batch_account_order");
-    assertSortFree(batches);
+    batches.assertSortFree();
     assertThat(history.page()).contains("idx_reconciliation_cash_history_order");
-    assertSortFree(history);
+    history.assertSortFree();
   }
 
   @Test
@@ -360,10 +354,10 @@ class PagedListPlanTest {
     // US-04-10: the native page query keeps the ordered index; the formats subquery runs per row
     // of the page and sorts nothing. A name or country filter may instead sort its few matches,
     // which at reference-catalogue size is cheaper than a further index.
-    Plans plans = asRuntimeRole(() -> catalogue.searchCatalogue(null, null, page));
+    LoggedPlans plans = asRuntimeRole(() -> catalogue.searchCatalogue(null, null, page));
 
     assertThat(plans.page()).contains("idx_institution_catalogue_active_name_order");
-    assertSortFree(plans);
+    plans.assertSortFree();
   }
 
   @Test
@@ -371,14 +365,14 @@ class PagedListPlanTest {
     // A single-role installation: no policy, so no workspace condition for V115's workspace-led
     // indexes. idx_transaction_account_date_order is what keeps its ledger sort-free.
     for (int page : new int[] {0, 500}) {
-      Plans plans =
+      LoggedPlans plans =
           capture(null, () -> transactions.findByAccountId(fixture.account(), ledger(page)));
 
       assertThat(plans.page())
           .as("ledger page %d", page)
           .doesNotContain(RLS_CONTEXT)
           .contains("idx_transaction_account_date_order");
-      assertSortFree(plans);
+      plans.assertSortFree();
     }
   }
 
@@ -412,7 +406,7 @@ class PagedListPlanTest {
    * m.cardAccount.id IN :accountIds} PostgreSQL often reads the caller's matches card by card and
    * sorts them, which the caller's own pending matches bound, not the database (#473 review).
    */
-  private static void assertSettlementMatchesReadWithinTheWorkspace(Plans plans) {
+  private static void assertSettlementMatchesReadWithinTheWorkspace(LoggedPlans plans) {
     String all = String.join("\n", plans.all());
     Matcher indexes = SETTLEMENT_MATCH_INDEX.matcher(all);
     Set<String> used = new TreeSet<>();
@@ -429,15 +423,9 @@ class PagedListPlanTest {
             "idx_settlement_match_card");
   }
 
-  private static void assertSortFree(Plans plans) {
-    for (String plan : plans.all()) {
-      assertThat(plan).doesNotContain("Sort  (", "Sort Key:", "Incremental Sort");
-    }
-  }
-
   // The count runs on every page that is full: the visibility map is current (as autovacuum keeps
   // it), so the partial index answers it without reading the table.
-  private static void assertIndexOnlyCount(Plans plans) {
+  private static void assertIndexOnlyCount(LoggedPlans plans) {
     assertThat(plans.count())
         .contains("Index Only Scan", "Heap Fetches: 0")
         .doesNotContain("Seq Scan", "Bitmap Heap Scan");
@@ -460,107 +448,12 @@ class PagedListPlanTest {
         .isBetween(actual / 2, actual * 2);
   }
 
-  private Plans asRuntimeRole(Supplier<?> read) {
+  private LoggedPlans asRuntimeRole(Supplier<?> read) {
     return capture(RUNTIME_ROLE, read);
   }
 
-  /**
-   * Runs {@code read} in one transaction, as {@code role} in the fixture's workspace ({@code null}:
-   * as the connecting superuser, without a workspace), with every statement's plan logged, and
-   * returns the plans logged for {@code read}. Rolled back, so the role and settings end with it.
-   * auto_explain's settings are superuser-only, so they are made before the role is switched.
-   */
-  private Plans capture(String role, Supplier<?> read) {
-    String marker = "plan-capture-" + UUID.randomUUID();
-    new TransactionTemplate(transactionManager)
-        .executeWithoutResult(
-            status -> {
-              if (role != null) {
-                entityManager
-                    .createNativeQuery("SELECT set_config('app.current_workspace_id', ?1, true)")
-                    .setParameter(1, fixture.workspace().toString())
-                    .getSingleResult();
-              }
-              execute("SET LOCAL auto_explain.log_min_duration = 0");
-              execute("SET LOCAL auto_explain.log_analyze = on");
-              execute("SET LOCAL auto_explain.log_buffers = on");
-              mark(marker + "-start");
-              if (role != null) {
-                execute("SET LOCAL ROLE " + role);
-              }
-              read.get();
-              mark(marker + "-end");
-              status.setRollbackOnly();
-            });
-    return Plans.between(serverLog(marker + "-end"), marker);
-  }
-
-  private void execute(String sql) {
-    entityManager.createNativeQuery(sql).executeUpdate();
-  }
-
-  private void mark(String marker) {
-    entityManager.createNativeQuery("SELECT '" + marker + "'").getSingleResult();
-  }
-
-  // The container's output arrives a moment after the statement; wait for the end marker.
-  private static String serverLog(String until) {
-    Instant deadline = Instant.now().plus(LOG_WAIT);
-    String log = postgres.getLogs();
-    while (!log.contains(until) && Instant.now().isBefore(deadline)) {
-      Thread.onSpinWait();
-      log = postgres.getLogs();
-    }
-    assertThat(log).as("auto_explain output").contains(until);
-    return log;
-  }
-
-  /** The plans auto_explain logged for one read: its page query and, for a full page, its count. */
-  private record Plans(List<String> all) {
-
-    static Plans between(String log, String marker) {
-      String window = log.substring(log.indexOf(marker + "-start"), log.indexOf(marker + "-end"));
-      List<String> plans = new ArrayList<>();
-      for (String entry : window.split(PLAN_ENTRY)) {
-        // The window ends inside the end marker's own entry, cut before the marker: an entry
-        // without a plan node is that remnant, not a read.
-        if (entry.contains("Query Text:")
-            && entry.contains("(cost=")
-            && !entry.contains(marker)
-            && !isDriverMetadata(entry)) {
-          plans.add(entry);
-        }
-      }
-      assertThat(plans).as("plans logged for the read").isNotEmpty();
-      return new Plans(List.copyOf(plans));
-    }
-
-    // The driver's own column-metadata lookup (pgjdbc PgResultSetMetaData), which Hibernate
-    // triggers when it maps a native query to an interface projection (US-04-10's catalogue
-    // listing). It reads pg_catalog, not the application's tables, and the driver caches its
-    // answer per connection, so it is no part of the page's plan.
-    private static boolean isDriverMetadata(String entry) {
-      return entry.contains("Query Text: SELECT c.oid, a.attnum, a.attname, c.relname, n.nspname");
-    }
-
-    String page() {
-      return all.stream()
-          .filter(plan -> !isCount(plan))
-          .findFirst()
-          .orElseThrow(() -> new AssertionError("No page query among " + all));
-    }
-
-    String count() {
-      return all.stream()
-          .filter(Plans::isCount)
-          .findFirst()
-          .orElseThrow(() -> new AssertionError("No count query among " + all));
-    }
-
-    private static boolean isCount(String plan) {
-      String query = plan.substring(plan.indexOf("Query Text:"));
-      // Hibernate writes count(, a native count query (the restore list's) COUNT(.
-      return query.substring(0, query.indexOf('\n')).toLowerCase(Locale.ROOT).contains("count(");
-    }
+  private LoggedPlans capture(String role, Supplier<?> read) {
+    return new PlanCapture(postgres, transactionManager, entityManager)
+        .capture(role, fixture.workspace(), read);
   }
 }

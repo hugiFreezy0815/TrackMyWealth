@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.controller;
 
 import com.trackmywealth.backend.dto.PageResponse;
+import com.trackmywealth.backend.dto.PortfolioSection;
 import com.trackmywealth.backend.dto.TransactionResponse;
 import com.trackmywealth.backend.dto.TransactionSearchFilter;
 import com.trackmywealth.backend.error.ProblemCode;
@@ -10,6 +11,7 @@ import com.trackmywealth.backend.web.Paged;
 import com.trackmywealth.backend.web.Paged.SortField;
 import com.trackmywealth.backend.web.ProblemCodes;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -50,6 +52,21 @@ public class WorkspaceTransactionController {
       @RequestParam(name = "accountId", required = false) List<UUID> accountIds,
       @RequestParam(name = "portfolioId", required = false) List<UUID> portfolioIds,
       @RequestParam(name = "categoryId", required = false) List<UUID> categoryIds,
+      @Parameter(
+              description =
+                  "Only transactions of the active accounts in this section of the net worth. An"
+                      + " archived account's transactions are not included.")
+          @RequestParam(required = false)
+          PortfolioSection section,
+      @Parameter(
+              description =
+                  "Only transactions of these types, as transactionType names them in the"
+                      + " response. An unknown type is a 400 VALIDATION_FAILED.")
+          @RequestParam(name = "transactionType", required = false)
+          List<String> transactionTypes,
+      @Parameter(description = "Only transactions booked on this security, in every account.")
+          @RequestParam(required = false)
+          UUID securityId,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate bookingDateFrom,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
@@ -76,6 +93,9 @@ public class WorkspaceTransactionController {
             Objects.requireNonNullElse(accountIds, List.of()),
             Objects.requireNonNullElse(portfolioIds, List.of()),
             Objects.requireNonNullElse(categoryIds, List.of()),
+            section,
+            Objects.requireNonNullElse(transactionTypes, List.of()),
+            securityId,
             bookingDateFrom,
             bookingDateTo,
             uncategorized,

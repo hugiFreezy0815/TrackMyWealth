@@ -91,10 +91,11 @@ NOVEMBER 2026
    `GET /api/v1/accounts?section={section}` with `maskedIdentifier` and `portfolioName` would
    replace the N calls. Until then the N view calls are bounded by the portfolio count; run at
    most four at a time.
-3. Recent activity: **Gap G9-2.** A workspace-wide transaction list
-   `GET /api/v1/transactions?section=&page=&size=` does not exist yet. Until it does, the
-   "Recent activity" block is **hidden**. The app must not merge per-account pages on the client,
-   because such a merge sorts across accounts and pages inconsistently.
+3. Recent activity: `GET /api/v1/transactions?section={section}&size=10` (G9-2, served since #692):
+   the section's active accounts only, newest first. An archived account's rows are not included.
+   A voided row and its reversal stay in the list, marked by `voidedAt` and
+   `replacesTransactionId`. The app must not merge per-account pages on the client, because such a
+   merge sorts across accounts and pages inconsistently.
 4. Change chip: `GET /api/v1/net-worth/history?period=1M` → `sections[].change` (#477). Hidden
    while that field is not sent.
 5. Credit cards in the section: `GET /api/v1/accounts/{cardAccountId}/statement` →
@@ -124,7 +125,7 @@ NOVEMBER 2026
 |---|---|
 | Tap an account | [S3 Account detail](account-detail.md); for a loan [S10](loan-detail.md); for a depot [S11](investments.md) filtered to it |
 | Tap the total | Explanation sheet: which accounts count, as-of date, FX rates (from the views' `conversionRate*`), status |
-| "See all" (Recent activity) | Full transaction list of the section (needs G9-2) |
+| "See all" (Recent activity) | Full transaction list of the section: request 3, paged |
 | Breadcrumb (web) | Back to the overview tab it came from |
 
 ## States
@@ -150,7 +151,6 @@ NOVEMBER 2026
 | Gap | Needed for | Owner story |
 |---|---|---|
 | G9-1 `GET /api/v1/accounts?section=` with `maskedIdentifier`, `portfolioName`, value in the requested currency | one request instead of N; field 9 | #691 |
-| G9-2 workspace transaction list with `section` / `accountId[]` filters, paged | Recent activity, "See all" | #692 (also the base of the later Cash flow tab) |
 
 ## Acceptance checks for the UI story
 
@@ -159,6 +159,6 @@ NOVEMBER 2026
 - Given two accounts with the same name at one bank, their subtitles differ by the masked
   identifier.
 - Given a credit card with a statement date, the row reads "Statement 30 Nov · due 20 Dec".
-- Given that G9-2 is not delivered, the Recent activity block does not render, and no
-  placeholder shows.
+- Recent activity lists the newest 10 transactions of the section's accounts, and each row names
+  its account.
 - Tapping a liability total shows magnitudes without an added minus sign.

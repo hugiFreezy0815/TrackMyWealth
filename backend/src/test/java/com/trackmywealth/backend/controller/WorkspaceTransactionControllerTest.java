@@ -10,6 +10,7 @@ import com.trackmywealth.backend.dto.LoginRequest;
 import com.trackmywealth.backend.dto.LoginResponse;
 import com.trackmywealth.backend.dto.PageResponse;
 import com.trackmywealth.backend.dto.PortfolioResponse;
+import com.trackmywealth.backend.dto.PortfolioSection;
 import com.trackmywealth.backend.dto.TransactionResponse;
 import com.trackmywealth.backend.error.ProblemCode;
 import com.trackmywealth.backend.testsupport.AccountRequests;
@@ -22,7 +23,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -88,6 +91,9 @@ class WorkspaceTransactionControllerTest {
               LedgerCleanup.DELETE_ALL_TRANSACTIONS,
               "DELETE FROM account_snapshot",
               "DELETE FROM account_credit_card",
+              "DELETE FROM account_custom_asset",
+              "DELETE FROM account_pension",
+              "DELETE FROM account_securities",
               "DELETE FROM account",
               "DELETE FROM admin_audit_log",
               "DELETE FROM user_session",
@@ -265,6 +271,145 @@ class WorkspaceTransactionControllerTest {
   }
 
   @Test
+  void sectionListsTheRowsOfEveryAccountThePortfolioViewShowsInIt() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID bank = createPortfolio(token, "Bank");
+    Map<PortfolioSection, List<UUID>> accounts =
+        Map.of(
+            PortfolioSection.CASH_AND_SAVINGS,
+            List.of(
+                createAccount(token, "Checking", "CASH", "CHF", null).id(),
+                createAccount(token, "Savings", "SAVINGS", "CHF", bank).id()),
+            PortfolioSection.PILLAR_3A,
+            List.of(createPension(token, "3a", "CH_PILLAR_3A")),
+            PortfolioSection.PENSION,
+            List.of(createPension(token, "Riester", "DE_RIESTER")),
+            PortfolioSection.DEPOT,
+            List.of(createAccount(token, "Depot", "SECURITIES", "CHF", bank).id()),
+            PortfolioSection.CARDS,
+            List.of(createAccount(token, "Card", "CREDIT_CARD", "CHF", null).id()),
+            PortfolioSection.PROPERTY_AND_MORTGAGE,
+            List.of(createCustomAsset(token, "House", "REAL_ESTATE")),
+            PortfolioSection.OTHER,
+            List.of(createCustomAsset(token, "Car", "VEHICLE")));
+    for (List<UUID> inSection : accounts.values()) {
+      for (UUID account : inSection) {
+        insertRow(account, DAY_1, "-1.00", "Row");
+      }
+    }
+
+    accounts.forEach(
+        (section, inSection) ->
+            assertThat(list(token, "?section=" + section).content())
+                .as(section.name())
+                .extracting(TransactionResponse::accountId)
+                .containsExactlyInAnyOrderElementsOf(inSection));
+    PageResponse<TransactionResponse> crypto = list(token, "?section=CRYPTO&size=7&page=2");
+    assertThat(crypto.content()).as("a section without accounts").isEmpty();
+    assertThat(crypto.page()).isEqualTo(new PageResponse.PageMetadata(2, 7, 0, 0));
+  }
+
+  @Test
+  void sectionLeavesOutArchivedAccountsWhichStayReachableByAccount() throws Exception {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse open = createAccount(token, "Open", "CASH", "CHF", null);
+    AccountSummaryResponse closed = createAccount(token, "Closed", "CASH", "CHF", null);
+    insertRow(open.id(), DAY_1, "-1.00", "Open row");
+    insertRow(closed.id(), DAY_2, "-2.00", "Closed row");
+    archive(token, closed);
+
+    assertThat(list(token, "?section=CASH_AND_SAVINGS").content())
+        .extracting(TransactionResponse::merchantDescription)
+        .containsExactly("Open row");
+    assertThat(list(token, "?section=CASH_AND_SAVINGS&accountId=" + closed.id()).content())
+        .as("filters combine with AND")
+        .isEmpty();
+    assertThat(list(token, "?accountId=" + closed.id()).content())
+        .extracting(TransactionResponse::merchantDescription)
+        .containsExactly("Closed row");
+    assertThat(list(token, "").content()).hasSize(2);
+  }
+
+  @Test
+  void sectionNeverReachesAnotherWorkspacesAccounts() throws Exception {
+    String token = bootstrapStandardUser();
+    insertRow(accountInAnotherWorkspace(), DAY_1, "-99.00", "Foreign secret");
+
+    assertThat(list(token, "?section=CASH_AND_SAVINGS").content()).isEmpty();
+  }
+
+  @Test
+  void typeAndSecurityFiltersFindTheMatchingRowsAcrossAccounts() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID depotA = createAccount(token, "Depot A", "SECURITIES", "CHF", null).id();
+    UUID depotB = createAccount(token, "Depot B", "SECURITIES", "CHF", null).id();
+    UUID etf = insertSecurity("ETF");
+    UUID share = insertSecurity("Share");
+    UUID buy = insertInvestmentRow(depotA, "BUY", DAY_1, etf);
+    UUID dividendA = insertInvestmentRow(depotA, "DIVIDEND", DAY_2, etf);
+    UUID dividendB = insertInvestmentRow(depotB, "DIVIDEND", DAY_3, share);
+    UUID foreignAccount = accountInAnotherWorkspace();
+    insertInvestmentRow(foreignAccount, "DIVIDEND", DAY_3, etf);
+    insertRow(depotB, DAY_3, "-5.00", "Custody fee");
+
+    assertThat(ids(list(token, "?transactionType=DIVIDEND"))).containsExactly(dividendB, dividendA);
+    assertThat(ids(list(token, "?transactionType=BUY&transactionType=DIVIDEND")))
+        .containsExactly(dividendB, dividendA, buy);
+    assertThat(ids(list(token, "?securityId=" + etf))).containsExactly(dividendA, buy);
+    assertThat(ids(list(token, "?securityId=" + etf + "&transactionType=BUY")))
+        .containsExactly(buy);
+    assertThat(ids(list(token, "?section=DEPOT&securityId=" + share))).containsExactly(dividendB);
+    assertThat(ids(list(token, "?section=CARDS&securityId=" + share))).isEmpty();
+    assertThat(ids(list(token, "?securityId=" + UUID.randomUUID()))).isEmpty();
+  }
+
+  @Test
+  void aTypeFilterKeepsAVoidedRowAndItsReversalMarkedAsSuch() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID checking = createAccount(token, "Checking", "CASH", "CHF", null).id();
+    insertRow(checking, DAY_1, "-10.00", "Imported twice");
+    UUID imported = list(token, "").content().get(0).id();
+    client(token)
+        .delete()
+        .uri("/api/v1/accounts/" + checking + "/transactions/" + imported + "?reason=Duplicate")
+        .headers(CurrentVersion.ifMatch(dataSource, "transaction", imported))
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    assertThat(list(token, "?transactionType=EXPENSE&section=CASH_AND_SAVINGS").content())
+        .hasSize(2)
+        .anySatisfy(
+            row -> {
+              assertThat(row.id()).isEqualTo(imported);
+              assertThat(row.voidedAt()).isNotNull();
+            })
+        .anySatisfy(row -> assertThat(row.replacesTransactionId()).isEqualTo(imported));
+  }
+
+  @Test
+  void rowsOfTheSameDayAndEntryTimeKeepOneOrderAcrossFilteredPages() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID depot = createAccount(token, "Depot", "SECURITIES", "CHF", null).id();
+    UUID etf = insertSecurity("ETF");
+    for (int i = 0; i < 5; i++) {
+      insertInvestmentRow(depot, "DIVIDEND", DAY_1, etf);
+    }
+
+    for (String filter :
+        List.of("section=DEPOT", "transactionType=DIVIDEND", "securityId=" + etf)) {
+      List<UUID> whole = ids(list(token, "?" + filter));
+      List<UUID> paged = new ArrayList<>();
+      for (int page = 0; page < 3; page++) {
+        paged.addAll(ids(list(token, "?" + filter + "&size=2&page=" + page)));
+      }
+
+      assertThat(whole).as(filter).hasSize(5).doesNotHaveDuplicates();
+      assertThat(paged).as(filter).containsExactlyElementsOf(whole);
+    }
+  }
+
+  @Test
   void dateAmountAndCurrencyFiltersAreInclusiveAndAmountsAreInTheAccountsCurrency() {
     String token = bootstrapStandardUser();
     AccountSummaryResponse checking = createAccount(token, "Checking", "CASH", "CHF", null);
@@ -347,6 +492,11 @@ class WorkspaceTransactionControllerTest {
             "?currency=chf",
             "?currency=XYZ",
             "?q=a\u001Fb",
+            "?section=SAVINGS",
+            "?transactionType=dividend",
+            "?transactionType=DIVIDEND&transactionType=BONUS",
+            "?securityId=not-a-uuid",
+            "?" + "transactionType=FEE&".repeat(51),
             tooManyAccounts)) {
       client(token)
           .get()
@@ -441,6 +591,45 @@ class WorkspaceTransactionControllerTest {
         .getResponseBody();
   }
 
+  private UUID createPension(String token, String name, String scheme) {
+    return createAccount(
+        token, AccountRequests.account(name, "PENSION", "CHF").pensionScheme(scheme));
+  }
+
+  private UUID createCustomAsset(String token, String name, String type) {
+    return createAccount(
+        token, AccountRequests.account(name, "CUSTOM_ASSET", "CHF").customAssetType(type));
+  }
+
+  private UUID createAccount(String token, AccountRequests.Builder account) {
+    return client(token)
+        .post()
+        .uri("/api/v1/accounts")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(account.build())
+        .exchange()
+        .expectStatus()
+        .isCreated()
+        .expectBody(AccountSummaryResponse.class)
+        .returnResult()
+        .getResponseBody()
+        .id();
+  }
+
+  private void archive(String token, AccountSummaryResponse account) {
+    client(token)
+        .post()
+        .uri("/api/v1/accounts/" + account.id() + "/archive")
+        .headers(CurrentVersion.ifMatch(dataSource, "account", account.id()))
+        .exchange()
+        .expectStatus()
+        .isOk();
+  }
+
+  private static List<UUID> ids(PageResponse<TransactionResponse> page) {
+    return page.content().stream().map(TransactionResponse::id).toList();
+  }
+
   private UUID createPortfolio(String token, String name) {
     return client(token)
         .post()
@@ -508,6 +697,41 @@ class WorkspaceTransactionControllerTest {
       statement.setString(3, description);
       statement.setObject(4, accountId);
       statement.executeUpdate();
+    }
+  }
+
+  private UUID insertSecurity(String name) {
+    return (UUID)
+        query(
+            "INSERT INTO security (synthetic_key, legal_name, display_name, denomination_currency)"
+                + " VALUES ('MANUAL-' || gen_random_uuid(), ?, 'Test security', 'CHF')"
+                + " RETURNING id",
+            name);
+  }
+
+  // Booked directly, with one entry time for all rows: only the id can order two of the same day.
+  private UUID insertInvestmentRow(UUID accountId, String type, LocalDate day, UUID securityId)
+      throws Exception {
+    boolean trade = "BUY".equals(type);
+    try (Connection connection = dataSource.getConnection();
+        PreparedStatement statement =
+            connection.prepareStatement(
+                "INSERT INTO transaction (workspace_id, account_id, transaction_type,"
+                    + " booking_date, amount, currency, security_id, quantity, unit_price, source,"
+                    + " created_at) SELECT workspace_id, id, ?, ?, ?, 'CHF', ?, ?, ?, 'CSV',"
+                    + " TIMESTAMPTZ '2026-09-05 12:00:00Z' FROM account WHERE id = ?"
+                    + " RETURNING id")) {
+      statement.setString(1, type);
+      statement.setObject(2, day);
+      statement.setBigDecimal(3, new BigDecimal(trade ? "-10.00" : "1.00"));
+      statement.setObject(4, securityId);
+      statement.setBigDecimal(5, trade ? BigDecimal.ONE : null);
+      statement.setBigDecimal(6, trade ? BigDecimal.TEN : null);
+      statement.setObject(7, accountId);
+      try (ResultSet row = statement.executeQuery()) {
+        row.next();
+        return row.getObject(1, UUID.class);
+      }
     }
   }
 

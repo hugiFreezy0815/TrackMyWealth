@@ -54,7 +54,9 @@ public interface TransactionRepository
    * entity's own restriction. The workspace is matched explicitly as well as by row-level security,
    * so the query also uses the workspace's indexes (V114). {@code uncategorizedCategoryId} is
    * UNCATEGORIZED's id when {@code filter.uncategorized()}, otherwise ignored. The page's rows
-   * fetch their account with them (the response names it); the count query does not.
+   * fetch their account with them (the response names it); the count query does not. {@code
+   * filter.section()} is not applied here: a section is no column but {@code AccountService}'s
+   * decision, so the caller adds {@link #bookedOnAnyOf} with the accounts it resolved.
    */
   static Specification<Transaction> searchedBy(
       UUID workspaceId, TransactionSearchFilter filter, UUID uncategorizedCategoryId) {
@@ -84,6 +86,12 @@ public interface TransactionRepository
         where.add(builder.isNull(root.get("voidedAt")));
         where.add(builder.isNull(root.get("replacesTransactionId")));
       }
+      if (!filter.transactionTypes().isEmpty()) {
+        where.add(root.get("transactionType").in(filter.transactionTypes()));
+      }
+      if (filter.securityId() != null) {
+        where.add(builder.equal(root.get("securityId"), filter.securityId()));
+      }
       addRanges(where, root, builder, filter);
       if (filter.currency() != null) {
         where.add(builder.equal(root.get("currency"), filter.currency()));
@@ -93,6 +101,11 @@ public interface TransactionRepository
       }
       return builder.and(where.toArray(new Predicate[0]));
     };
+  }
+
+  /** The rows booked on one of {@code accountIds}, to narrow {@link #searchedBy} further. */
+  static Specification<Transaction> bookedOnAnyOf(Collection<UUID> accountIds) {
+    return (root, query, builder) -> root.get("account").get("id").in(accountIds);
   }
 
   private static boolean isCount(CriteriaQuery<?> query) {
