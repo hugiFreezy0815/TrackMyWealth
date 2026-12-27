@@ -9,12 +9,11 @@ import java.util.Map;
 
 /**
  * The Overview's asset composition (#747): each section's gross asset value and its share of all
- * gross assets, in hundredths that add up to exactly 100.00 % (largest remainder). A static helper
- * like {@link SignedAmounts}, kept out of {@code service}, where every class must be a service.
+ * gross assets, in hundredths that add up to exactly 100.00 % ({@link LargestRemainder}). A static
+ * helper like {@link SignedAmounts}, kept out of {@code service}, where every class must be a
+ * service.
  */
 public final class AssetComposition {
-  private static final int HUNDRED_PERCENT = 10_000;
-
   private AssetComposition() {}
 
   public static AssetCompositionResponse of(
@@ -28,39 +27,15 @@ public final class AssetComposition {
                     .reversed()
                     .thenComparing(GrossSection::section))
             .toList();
-    BigDecimal total =
-        positive.stream().map(GrossSection::value).reduce(BigDecimal.ZERO, BigDecimal::add);
-    List<Allocation> allocations = new ArrayList<>();
-    int remaining = HUNDRED_PERCENT;
-    for (GrossSection section : positive) {
-      BigDecimal[] quotientAndRemainder =
-          section.value().movePointRight(4).divideAndRemainder(total);
-      int hundredths = quotientAndRemainder[0].intValueExact();
-      remaining -= hundredths;
-      allocations.add(new Allocation(section, hundredths, quotientAndRemainder[1]));
+    List<BigDecimal> shares =
+        LargestRemainder.sharesOf(positive.stream().map(GrossSection::value).toList());
+    List<AssetShare> assets = new ArrayList<>();
+    for (int i = 0; i < positive.size(); i++) {
+      GrossSection section = positive.get(i);
+      assets.add(new AssetShare(section.section(), section.value(), shares.get(i)));
     }
-    // Largest remainder: distribute the leftover hundredths without changing the legend order.
-    List<PortfolioSection> extra =
-        allocations.stream()
-            .sorted(Comparator.comparing(Allocation::remainder).reversed())
-            .limit(remaining)
-            .map(allocation -> allocation.section().section())
-            .toList();
-    List<AssetShare> assets =
-        allocations.stream()
-            .map(
-                allocation -> {
-                  GrossSection section = allocation.section();
-                  int hundredths =
-                      allocation.hundredths() + (extra.contains(section.section()) ? 1 : 0);
-                  return new AssetShare(
-                      section.section(), section.value(), BigDecimal.valueOf(hundredths, 2));
-                })
-            .toList();
     return new AssetCompositionResponse(assets, liabilities, complete);
   }
 
   private record GrossSection(PortfolioSection section, BigDecimal value) {}
-
-  private record Allocation(GrossSection section, int hundredths, BigDecimal remainder) {}
 }

@@ -118,7 +118,7 @@ The PO asked for more detail on this page, with getquin's stock and ETF pages as
 
 | Gap | Needed for | Owner story |
 |---|---|---|
-| G11-3 position aggregated per security | header total for several depots | see [investments.md](investments.md) |
+| G11-3 position aggregated per security | header total for several depots | API ready (#696), see [investments.md](investments.md); the app does not use it yet (#687) |
 | Price history, fund facts, key figures, description, logos | blocks 1, 4, 8–10 and 12 | #767 |
 | Fund contents | block 7 | #768 |
 | Income per security and year | block 6 | #697 |

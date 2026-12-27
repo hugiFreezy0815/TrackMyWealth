@@ -1495,6 +1495,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/positions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Positions per security, summed across accounts */
+    get: operations['getSecurityPositions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/positions/allocation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Allocation of the positions by asset class, currency and region */
+    get: operations['getPositionAllocation'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/securities': {
     parameters: {
       query?: never;
@@ -2146,6 +2180,50 @@ export interface components {
       /** Format: uuid */
       id: string;
       name: string | null;
+    };
+    AllocationResponse: {
+      currency: string;
+      /**
+       * Format: date
+       * @description Date of the oldest holdings statement in the shares; null when they are empty.
+       */
+      asOf: string | null;
+      /**
+       * Format: decimal
+       * @description Sum of the known position values, without cash held in the accounts.
+       */
+      totalValue: DecimalString;
+      /** @description False when at least one position's value is unknown and left out. */
+      complete: boolean;
+      /**
+       * @description The worst status of the positions in the shares; a position left out for its unknown value shows only in complete.
+       * @enum {string}
+       */
+      valueStatus: 'CURRENT' | 'ESTIMATED' | 'STALE' | 'UNRECONCILED' | 'UNKNOWN';
+      /** @description Whether the shares include positions of a pension account, such as a Pillar 3a. */
+      pensionIncluded: boolean;
+      /** @description By the weighted asset classes of each security; a weight missing to 100 % counts as UNKNOWN. By value descending, UNKNOWN last. */
+      byAssetClass: components['schemas']['AllocationShareResponse'][];
+      /** @description By each security's denomination currency, not the currencies a fund invests in. By value descending. */
+      byCurrency: components['schemas']['AllocationShareResponse'][];
+      /** @description By the region of each security's country: EUROPE, NORTH_AMERICA, LATIN_AMERICA, ASIA_PACIFIC, MIDDLE_EAST_AFRICA. UNKNOWN collects securities without a country or instrument type, and every fund and ETF: a fund's country is its domicile, not where it invests. By value descending, UNKNOWN last. */
+      byRegion: components['schemas']['AllocationShareResponse'][];
+    };
+    AllocationShareResponse: {
+      /** @description The group's code: an asset class, an ISO 4217 currency or a region, depending on the list. UNKNOWN collects what has no classification. */
+      key: string;
+      /**
+       * Format: decimal
+       * @description Value of the group in the response's currency.
+       */
+      value: DecimalString;
+      /**
+       * Format: decimal
+       * @description Percent of totalValue, two decimals.
+       */
+      share: DecimalString;
+      /** @description Whether part of the group is not certain: an asset class declared for the security instead of taken from its contents, or a currency known only from the statement that quoted it. */
+      estimated: boolean;
     };
     AmortisationScheduleEntryRequest: {
       /** Format: date */
@@ -4089,6 +4167,93 @@ export interface components {
     SecurityCompleteness: {
       complete: boolean;
       missingFields: string[];
+    };
+    SecurityPositionResponse: {
+      /** Format: uuid */
+      securityId: string;
+      displayName: string;
+      isin: string | null;
+      /** @description The accounts holding the security, oldest account first. */
+      accountIds: string[];
+      /**
+       * Format: date
+       * @description Date of the oldest holdings statement among those accounts.
+       */
+      asOf: string;
+      /**
+       * Format: decimal
+       * @description Units held, all accounts together.
+       */
+      quantity: DecimalString;
+      /**
+       * Format: decimal
+       * @description Value in the response's currency at today's exchange rates. Null when an account's value is unknown.
+       */
+      value: DecimalString | null;
+      /**
+       * Format: decimal
+       * @description Percent of the response's totalValue, two decimals. The shares of all positions with a value add up to 100.00. Null when value is.
+       */
+      share: DecimalString | null;
+      /**
+       * Format: decimal
+       * @description Total cost in costBasisCurrency. Null when an account's cost basis is missing, or when the cost bases are not all known in one currency. Never converted at today's rate.
+       */
+      costBasis: DecimalString | null;
+      /** @description Currency of costBasis and unrealisedGain, which can differ from the response's currency. Null when costBasis is. */
+      costBasisCurrency: string | null;
+      /** @description Whether any part of costBasis is estimated. */
+      costBasisEstimated: boolean;
+      /** @description Whether any part of costBasis is calculated from the account's buys and sells (US-15-15). */
+      costBasisFromOrders: boolean;
+      /**
+       * Format: int32
+       * @description How many of the accounts have no cost basis for the security.
+       */
+      missingCostBasisCount: number;
+      /**
+       * Format: decimal
+       * @description Value minus cost basis, both in costBasisCurrency.
+       */
+      unrealisedGain: DecimalString | null;
+      /**
+       * Format: decimal
+       * @description unrealisedGain in percent of costBasis, two decimals. Null when unrealisedGain is, and for a cost basis of zero.
+       */
+      unrealisedGainPercent: DecimalString | null;
+      /**
+       * @description Why unrealisedGain is null; null when it is known.
+       * @enum {string|null}
+       */
+      missingGainReason: 'COST_BASIS_MISSING' | 'COST_CURRENCY' | 'VALUE_UNKNOWN' | null;
+      /**
+       * @description The worst status of the accounts' values. As on an account's own positions, the age of the statement does not count; asOf gives it.
+       * @enum {string}
+       */
+      valueStatus: 'CURRENT' | 'ESTIMATED' | 'STALE' | 'UNRECONCILED' | 'UNKNOWN';
+    };
+    SecurityPositionsResponse: {
+      /** @description Currency of totalValue and every position's value. */
+      currency: string;
+      /**
+       * Format: date
+       * @description Date of the oldest holdings statement included; null without any position.
+       */
+      asOf: string | null;
+      /**
+       * Format: decimal
+       * @description Sum of the known position values. Excludes cash held in the accounts, so it can differ from their market value.
+       */
+      totalValue: DecimalString;
+      /** @description False when at least one position's value is unknown and not in the total. */
+      complete: boolean;
+      /**
+       * @description The worst status of the positions.
+       * @enum {string}
+       */
+      valueStatus: 'CURRENT' | 'ESTIMATED' | 'STALE' | 'UNRECONCILED' | 'UNKNOWN';
+      /** @description By value descending (unknown values last), then securityId. */
+      positions: components['schemas']['SecurityPositionResponse'][];
     };
     SecurityResponse: {
       /** Format: uuid */
@@ -21733,6 +21898,258 @@ export interface operations {
        *     - `NOT_FOUND`: Not found, or not visible to the caller; the two are never told apart.
        */
       404: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `APP_UPDATE_REQUIRED`: The X-App-Version sent is older than the oldest app version this server serves (#576).
+       */
+      426: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `INTERNAL`: Unexpected; quote the correlationId when reporting it. Also any other 5xx without a code of its own.
+       */
+      500: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      default: components['responses']['ApiProblemResponse'];
+    };
+  };
+  getSecurityPositions: {
+    parameters: {
+      query?: {
+        /** @description Only this account's positions. Defaults to every active account that holds positions, pension accounts included. */
+        accountId?: string;
+        /** @description Display currency. Defaults to the workspace currency. */
+        currency?: string;
+      };
+      header?: {
+        /** @description Optional caller correlation id. Must match [A-Za-z0-9._-]{8,64}; otherwise the server generates a UUID. */
+        'X-Correlation-Id'?: string;
+        /** @description W3C trace context. Invalid or absent values start a trace. */
+        traceparent?: components['parameters']['Traceparent'];
+        /** @description The app's version, MAJOR.MINOR.PATCH (#576). An app sends it on every request; other callers leave it out and are always served. Older than the server's configured minimum app version: 426 APP_UPDATE_REQUIRED. Not MAJOR.MINOR.PATCH: 400 VALIDATION_FAILED. */
+        'X-App-Version'?: components['parameters']['AppVersion'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SecurityPositionsResponse'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `VALIDATION_FAILED`: The request body or parameters are malformed or fail validation; errors lists each rejected field. Also any other 4xx without a code of its own (e.g. 405, 415).
+       */
+      400: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `UNAUTHENTICATED`: No valid access token, or a sign-in was refused.
+       */
+      401: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `NOT_FOUND`: Not found, or not visible to the caller; the two are never told apart.
+       */
+      404: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `POSITIONS_NOT_APPLICABLE`: This account does not hold securities positions.
+       */
+      422: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `APP_UPDATE_REQUIRED`: The X-App-Version sent is older than the oldest app version this server serves (#576).
+       */
+      426: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `INTERNAL`: Unexpected; quote the correlationId when reporting it. Also any other 5xx without a code of its own.
+       */
+      500: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      default: components['responses']['ApiProblemResponse'];
+    };
+  };
+  getPositionAllocation: {
+    parameters: {
+      query?: {
+        /** @description Only this account's positions. Defaults to every active account that holds positions, pension accounts included. */
+        accountId?: string;
+        /** @description Display currency. Defaults to the workspace currency. */
+        currency?: string;
+      };
+      header?: {
+        /** @description Optional caller correlation id. Must match [A-Za-z0-9._-]{8,64}; otherwise the server generates a UUID. */
+        'X-Correlation-Id'?: string;
+        /** @description W3C trace context. Invalid or absent values start a trace. */
+        traceparent?: components['parameters']['Traceparent'];
+        /** @description The app's version, MAJOR.MINOR.PATCH (#576). An app sends it on every request; other callers leave it out and are always served. Older than the server's configured minimum app version: 426 APP_UPDATE_REQUIRED. Not MAJOR.MINOR.PATCH: 400 VALIDATION_FAILED. */
+        'X-App-Version'?: components['parameters']['AppVersion'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AllocationResponse'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `VALIDATION_FAILED`: The request body or parameters are malformed or fail validation; errors lists each rejected field. Also any other 4xx without a code of its own (e.g. 405, 415).
+       */
+      400: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `UNAUTHENTICATED`: No valid access token, or a sign-in was refused.
+       */
+      401: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `NOT_FOUND`: Not found, or not visible to the caller; the two are never told apart.
+       */
+      404: {
+        headers: {
+          /** @description Correlation id assigned to this request. */
+          'X-Correlation-Id'?: string;
+          traceparent: components['headers']['Traceparent'];
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ApiProblem'];
+        };
+      };
+      /**
+       * @description Problem codes:
+       *     - `POSITIONS_NOT_APPLICABLE`: This account does not hold securities positions.
+       */
+      422: {
         headers: {
           /** @description Correlation id assigned to this request. */
           'X-Correlation-Id'?: string;
