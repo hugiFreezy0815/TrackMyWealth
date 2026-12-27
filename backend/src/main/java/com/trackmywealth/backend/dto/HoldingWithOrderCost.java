@@ -67,4 +67,10 @@ public record HoldingWithOrderCost(ReportedHoldingValue holding, CostFromOrders 
   public @Nullable BigDecimal getCostBasisInAccountCurrency() {
     return null;
   }
+
+  /** Calculated from recorded orders, never estimated - whatever the flag of the missing cost. */
+  @Override
+  public boolean isCostBasisEstimated() {
+    return false;
+  }
 }

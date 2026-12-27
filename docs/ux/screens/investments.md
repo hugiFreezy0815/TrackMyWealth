@@ -231,11 +231,29 @@ A full screen from the card (phone push, web main column).
 |---|---|---|
 | G11-1 value history of the depot section and of one depot account | chart and chip for "All depots" / one depot in a mixed portfolio | #694 |
 | G11-2 performance breakdown per depot and for all depots (invested, unrealised, realised, income, fees, taxes, money-weighted return, plausibility flags) | S13, totals on S11 | #695 |
-| G11-3 positions aggregated per security across depots | merged positions | #696 |
-| G11-4 allocation shares by asset class, currency and region (from `SecurityResponse.assetClass`, …) | Allocation card | #696 |
+| G11-3 positions aggregated per security across depots | merged positions | API ready (#696): `GET /api/v1/positions`; the app still lists by depot |
+| G11-4 allocation shares by asset class, currency and region | Allocation card | API ready (#696): `GET /api/v1/positions/allocation`, see below; the card is not built yet |
 | G11-5 income per month and per security | S14 | #697 |
 | G11-6 security logo URL | row logos | later, low priority |
 | cost basis from statements / currency | fewer "No cost basis" rows | #589, #527 (open) |
+
+### Positions per security and allocation (#696)
+
+Both reads cover every active account that holds positions, Pillar 3a included, or one account with
+`accountId`. Values are in the workspace currency, or in `currency`. PO decisions of 2026-12-26:
+
+- **Securities only.** Cash in a depot is not part of the shares, so `totalValue` can be lower than
+  the depot's market value.
+- **Currency** is the security's denomination currency, not what a fund invests in. A group is
+  `estimated` when an import only took that currency from the statement (#779).
+- **Region** comes from the security's country. Every fund and ETF is `UNKNOWN` until fund contents
+  exist (#780): its country is only its domicile.
+- **Cost and gain** of a security in several depots are totalled only in a currency that every
+  depot's cost is known in. Otherwise they are null and `missingGainReason` says why.
+
+The card must say whether pensions are included (`pensionIncluded`, US-17-03), mark a group with
+`estimated = true`, and show `valueStatus` when it is not `CURRENT`, for example shares at an
+outdated exchange rate (PR-011).
 
 ## Differences from Figma
 
@@ -250,7 +268,7 @@ sends it.
 | M28 value card change chip, chart, period chips | Hidden | G11-1, #694 |
 | M28 "As of … · prices from the statement" | "As of …" | The response says when, not where the prices come from |
 | M28/W16 "Check your units" card, W16 "Data checks" button | Hidden | S15, #689 |
-| M28/W16 Allocation card | Hidden | G11-4, #696 |
+| M28/W16 Allocation card | Hidden | G11-4: API ready (#696), card not built yet |
 | M28 Dividends & interest card | Hidden | G11-5, #697 |
 | M28 no explanation on the value card | ⓘ beside the title opens the explanation | NFR-UX-003; a link would add a line Figma does not have |
 | W16 header without refresh | Refresh icon button beside Import | As the Overview (#745); the web has no pull to refresh |

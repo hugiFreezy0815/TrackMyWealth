@@ -503,6 +503,28 @@ transfer; that shape is what identifies it. A card payment confirmed as a settle
 account (the card) but is always an internal transfer, so it stays an ordinary, correctable
 expense, and card settlement matching never takes a loan's interest as a card payment.
 
+## Positions per security and allocation (US-15-13, #696)
+
+A security held in several accounts is one position: its units, and its value in the display currency
+at today's rates, are summed over each account's newest holdings statement. One unknown value makes
+the total unknown, never a partial sum (FR-PERF-018).
+
+**Cost and gain.** A cost is known in the currency of the cost basis and, where it is recorded, in
+the account's currency at the purchase-date rates (#527). The total uses a currency that every
+account's cost is known in: the display currency first, else the first account's own, else that of
+the cost basis. The gain is the value in that currency minus the cost. Without a common currency
+there is neither; a cost is never converted at today's rate. Example: 1'000 CHF in one depot and
+800 EUR in another give a total value, but no total cost or gain.
+
+**Shares** are in percent with two decimals. Each is rounded down, then the leftover hundredths go
+to the largest remainders, so they add up to exactly 100.00: three equal positions are 33.34, 33.33
+and 33.33. A position without a known value takes no part.
+
+**Allocation.** A security counts towards its asset classes by their weights in force; what the
+weights lack to 1 is `UNKNOWN` (US-17-02), and weights that round to more than 1 are scaled down.
+Currency is the denomination currency. Region is a fixed grouping of the security's country, and
+`UNKNOWN` for every fund and ETF. Cash is not included.
+
 ## Period return (US-11-07, #607)
 
 The history responses (`GET /api/v1/net-worth/history`, `GET /api/v1/portfolios/{id}/history`)

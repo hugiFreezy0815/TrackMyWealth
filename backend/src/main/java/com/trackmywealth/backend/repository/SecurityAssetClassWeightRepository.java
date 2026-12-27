@@ -33,6 +33,16 @@ public interface SecurityAssetClassWeightRepository
           + " ORDER BY w.effectiveDate DESC, w.weight DESC, w.assetClass ASC")
   List<SecurityAssetClassWeight> findEffectiveBySecurityId(@Param("securityId") UUID securityId);
 
+  /**
+   * #696: the weights in force today of several securities - for each, only its newest vintage, by
+   * the same rule as {@link #findEffectiveBySecurityId}.
+   */
+  @Query(
+      "SELECT w FROM SecurityAssetClassWeight w WHERE w.securityId IN :securityIds"
+          + " AND w.effectiveDate = (SELECT max(v.effectiveDate) FROM SecurityAssetClassWeight v"
+          + " WHERE v.securityId = w.securityId AND v.effectiveDate <= CURRENT_DATE)")
+  List<SecurityAssetClassWeight> findInForce(@Param("securityIds") Collection<UUID> securityIds);
+
   /** US-07-45: which of {@code securityIds} have a weight in force today. */
   @Query(
       "SELECT DISTINCT w.securityId FROM SecurityAssetClassWeight w"
