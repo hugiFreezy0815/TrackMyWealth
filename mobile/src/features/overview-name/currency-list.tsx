@@ -3,7 +3,6 @@ import { useIntl } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/shared';
-import { choiceKeyProps } from '@/components/shared/choice-key';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { currencyName } from '@/i18n/iso';
@@ -53,7 +52,6 @@ export function CurrencyList({
                 accessibilityLabel={`${code}, ${name}`}
                 disabled={disabled}
                 onPress={() => onChange(code)}
-                {...choiceKeyProps(() => onChange(code), disabled)}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',

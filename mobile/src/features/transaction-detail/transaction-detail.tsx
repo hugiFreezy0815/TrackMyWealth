@@ -46,7 +46,6 @@ import {
 import { Fonts, Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { MainAmount } from '@/components/shared/main-amount';
 import { moveAccessibilityFocus } from '@/components/shared/accessibility-focus';
-import { linkKeyProps } from '@/components/shared/link-key';
 import { copyTransactionPurpose } from '@/features/account-detail/copy-purpose';
 import {
   transactionHeading,
@@ -1070,7 +1069,6 @@ export function TransactionDetail({
                       <Pressable
                         accessibilityRole="link"
                         onPress={() => onRelatedTransaction(relatedId)}
-                        {...linkKeyProps(() => onRelatedTransaction(relatedId))}
                         style={{ minHeight: TouchTarget, justifyContent: 'center' }}
                       >
                         <Text style={{ color: theme.brandLink }}>

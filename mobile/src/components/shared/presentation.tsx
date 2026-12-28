@@ -11,7 +11,6 @@ import { useRowLayout } from '@/hooks/use-row-layout';
 import { useTheme } from '@/hooks/use-theme';
 
 import { Amount, amountTexts } from './amount';
-import { choiceKeyProps } from './choice-key';
 import { Icon, type IconName } from './icon';
 import {
   isValueKnown,
@@ -464,7 +463,6 @@ export function ChipGroup({
             accessibilityHint={describedBy?.text}
             disabled={disabled}
             onPress={() => onSelect(option.value)}
-            {...choiceKeyProps(() => onSelect(option.value), disabled)}
             style={{
               minHeight: TouchTarget,
               minWidth: TouchTarget,

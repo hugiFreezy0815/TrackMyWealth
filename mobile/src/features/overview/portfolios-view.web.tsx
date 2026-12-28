@@ -2,7 +2,6 @@ import type { CSSProperties } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import { Amount, Figure, InstitutionLogo, ValueStatusBadge } from '@/components/shared';
-import { linkKeyProps } from '@/components/shared/link-key';
 import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { typeMessageKey } from '@/features/portfolio-view/model';
 import { layoutFor } from '@/features/shell/navigation';
@@ -87,7 +86,6 @@ export function PortfoliosView(props: PortfoliosViewProps) {
                       accessibilityRole={open ? 'link' : undefined}
                       accessibilityLabel={item.name}
                       onPress={open}
-                      {...(open ? linkKeyProps(open) : {})}
                       style={{
                         minHeight: TouchTarget,
                         flexDirection: 'row',

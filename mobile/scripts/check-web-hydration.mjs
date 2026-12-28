@@ -254,5 +254,20 @@ for (const [locale, language, accountType] of [
       .getByText(german ? 'Noch keine Transaktionen' : 'No transactions yet', { exact: true })
       .waitFor();
     await documentLanguage.waitFor({ state: 'attached' });
+
+    // Keyboard: react-native-web itself selects a radio chip on Space and follows a link on Enter.
+    await page.goBack();
+    await page.waitForURL(`**/overview/${portfolioId}`);
+    await page.goBack();
+    await page.waitForURL('**/overview');
+    const chip = page.getByRole('radio', { name: /^1W/ }).filter({ visible: true });
+    await chip.press('Space');
+    await page.locator('[role="radio"][aria-checked="true"][aria-label^="1W"]').waitFor();
+    await page
+      .getByRole('link', { name: new RegExp(`^${portfolioName}`) })
+      .filter({ visible: true })
+      .press('Enter');
+    await page.waitForURL(`**/overview/${portfolioId}`);
+    await page.getByText(accountType, { exact: true }).waitFor();
   });
 }
