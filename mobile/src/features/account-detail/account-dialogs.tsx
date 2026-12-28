@@ -231,7 +231,7 @@ export function CategoryPickerDialog({
               key={category.id}
               accessibilityRole="button"
               aria-current={
-                Platform.OS === 'web' && selectedCategoryId === category.id ? 'true' : undefined
+                Platform.OS === 'web' && selectedCategoryId === category.id ? true : undefined
               }
               aria-selected={Platform.OS === 'web' ? undefined : selectedCategoryId === category.id}
               disabled={disabled}

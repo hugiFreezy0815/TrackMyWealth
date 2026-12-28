@@ -135,7 +135,7 @@ export function TransactionLine({
             nativeID={transactionElementId(row.id)}
             accessibilityRole={inactive ? undefined : 'button'}
             accessibilityLabel={label}
-            aria-current={selected ? 'true' : undefined}
+            aria-current={selected ? true : undefined}
             disabled={inactive}
             onLongPress={nativeActions}
             accessibilityActions={
