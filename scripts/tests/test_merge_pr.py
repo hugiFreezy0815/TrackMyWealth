@@ -158,6 +158,11 @@ class ProblemsTest(unittest.TestCase):
             ["semgrep", "gitleaks", "build-web", "android", "ios"],
             "changes to app source also need native validation",
         )
+        self.assertEqual(
+            required_checks(["mobile/plugins/with-android-target-sdk.js"]),
+            ["semgrep", "gitleaks", "build-web", "android", "ios"],
+            "a config plugin changes the generated native projects",
+        )
         self.assertEqual(required_checks(["scripts/merge_pr.py"]), ["semgrep", "gitleaks", "scripts"])
         self.assertEqual(
             required_checks([".github/workflows/main-health.yml"]),
@@ -336,6 +341,8 @@ class ConsistencyTest(unittest.TestCase):
             trigger = pull_request_trigger(self.workflows[workflow])
             self.assertTrue(trigger, f"'{workflow}' has no pull_request trigger")
             filters = re.findall(r'^\s+- "([^"]+)"', trigger, re.MULTILINE)
+            # A pattern would equal the workflow's filter here but never match a file in the script.
+            self.assertFalse([p for p in paths or () if "*" in p], f"pattern for '{job}'")
             expected = [] if paths is None else [p + "**" if p.endswith("/") else p for p in paths]
             self.assertEqual(sorted(filters), sorted(expected), f"'{job}' in '{workflow}'")
 

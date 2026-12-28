@@ -40,7 +40,7 @@ MOBILE_NATIVE_PATHS = (
     "mobile/package-lock.json",
     "mobile/.npmrc",
     "mobile/app.json",
-    "mobile/plugins/**",
+    "mobile/plugins/",
     "mobile/scripts/native-smoke.sh",
     "mobile/scripts/gradle-retry.sh",
     ".github/workflows/mobile-native-ci.yml",
