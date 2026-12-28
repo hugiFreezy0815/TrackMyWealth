@@ -7,7 +7,6 @@ import { useTheme } from '@/hooks/use-theme';
 
 import { useDisabledReason } from './disabled-reason';
 import { Icon, type IconName } from './icon';
-import { linkKeyProps } from './link-key';
 
 /** M13: an overline title above one card of rows, with a line between the rows. */
 export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
@@ -143,7 +142,6 @@ function PressableRow({
         pressed ? { backgroundColor: theme.bgSubtle } : null,
         disabledReason ? { opacity: 0.5 } : null,
       ]}
-      {...(role === 'link' && !disabledReason ? linkKeyProps(onPress) : {})}
     >
       {tile}
       <View style={{ flex: 1, minWidth: 0, gap: Spacing.half }}>

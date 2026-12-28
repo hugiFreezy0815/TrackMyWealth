@@ -2,7 +2,6 @@ import { Fragment, useState, type ComponentRef, type ReactNode, type Ref } from 
 import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import { HeaderButtonStyleContext, IconButton, type HeaderButtonStyle } from '@/components/shared';
-import { linkKeyProps } from '@/components/shared/link-key';
 import { Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { AmountVisibilityToggle } from '@/features/privacy/amount-visibility-toggle';
 import { useTheme } from '@/hooks/use-theme';
@@ -196,7 +195,6 @@ export function ScreenHeader({
                     <Pressable
                       accessibilityRole="link"
                       onPress={onPress}
-                      {...linkKeyProps(onPress)}
                       style={{ minHeight: 24, justifyContent: 'center' }}
                     >
                       <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>

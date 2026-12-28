@@ -4,7 +4,6 @@ import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-nati
 
 import { labelFor } from '@/api/enum-label';
 import { Amount, ValueStatusBadge } from '@/components/shared';
-import { linkKeyProps } from '@/components/shared/link-key';
 import { amountTexts } from '@/components/shared/amount';
 import { valueStatusTexts } from '@/components/shared/value-status';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
@@ -126,7 +125,6 @@ export function SectionTiles({
               accessibilityRole={open ? 'link' : undefined}
               accessibilityLabel={[title, texts.label, status].filter(Boolean).join(', ')}
               onPress={open}
-              {...(open ? linkKeyProps(open) : {})}
               style={{ gap: Spacing.one, minHeight: open ? 44 : undefined }}
             >
               <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{title}</Text>
