@@ -17,6 +17,16 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
+    groups:
+      # An SDK release moves all of these together: a pull request for one of them alone can never
+      # pass `npx expo install --check` (#859, #865, #866, #867). The packages ignored below still
+      # have to be added to the group's pull request by hand.
+      expo-sdk:
+        patterns:
+          - "expo"
+          - "expo-*"
+          - "jest-expo"
+          - "eslint-config-expo"
     ignore:
       # Expo SDK 59 pins these exact versions (react-native 0.89.1, react-native-reanimated
       # 4.8.1, react-native-worklets 0.14.1 - see node_modules/expo/bundledNativeModules.json), and
