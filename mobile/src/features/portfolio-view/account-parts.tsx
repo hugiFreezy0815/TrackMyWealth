@@ -2,7 +2,6 @@ import { useIntl, type IntlShape } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
 
 import { Badge, ChangeChip, directionOf, figureTexts } from '@/components/shared';
-import { linkKeyProps } from '@/components/shared/link-key';
 import { Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { msg } from '@/features/overview/overview-text';
 import { formatDate } from '@/format/date';
@@ -127,7 +126,6 @@ export function InvestmentsLink({
       accessibilityRole="link"
       accessibilityLabel={msg(intl, 'investments.openDepot', { depot: account.name })}
       onPress={open}
-      {...linkKeyProps(open)}
       style={{ minHeight: TouchTarget, justifyContent: 'center', alignSelf: 'flex-start' }}
     >
       <Text style={{ ...TypeScale.labelMedium, color: theme.brandLink }}>

@@ -43,7 +43,8 @@
           }
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      ["./plugins/with-android-target-sdk", { "targetSdkVersion": 36 }]
     ],
     "experiments": {
       "typedRoutes": true,
