@@ -48,6 +48,16 @@ async function browserEndpoint() {
   throw new Error(`Chrome did not start within ${STARTUP_SECONDS} s (no CSP result)`);
 }
 
+// Chrome writes to its profile until it has exited, so the folder can only be removed after that.
+async function stopChrome() {
+  if (chrome.exitCode !== null || chrome.signalCode !== null) return;
+  const exited = new Promise((resolve) => chrome.once('exit', resolve));
+  chrome.kill();
+  const killTimer = setTimeout(() => chrome.kill('SIGKILL'), 5000);
+  await exited;
+  clearTimeout(killTimer);
+}
+
 function connect(url) {
   const socket = new WebSocket(url);
   const pending = new Map();
@@ -141,8 +151,13 @@ try {
   failed = true;
   console.error(error.message);
 } finally {
-  chrome.kill();
-  await delay(200);
-  rmSync(profile, { recursive: true, force: true });
+  await stopChrome();
+  try {
+    rmSync(profile, { recursive: true, force: true });
+  } catch (error) {
+    // A helper process can outlive Chrome and still write here. A leftover temporary folder
+    // says nothing about the CSP, so it must not decide the result.
+    console.warn(`Could not remove ${profile}: ${error.message}`);
+  }
 }
 process.exit(failed ? 1 : 0);
