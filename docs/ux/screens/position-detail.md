@@ -38,7 +38,7 @@ price, its key figures and, for a fund, what it contains (PO 2026-12-04).
 | 2 | Your holding | ✓ | ✓ | Now |
 | 3 | Held in (several depots only) | ✓ | ✓ | Now |
 | 4 | Price with chart | ✓ | ✓ | #767 |
-| 5 | Activity | ✓ | ✓ | #692 |
+| 5 | Activity | ✓ | ✓ | Now (API served since #692); the app does not show it yet |
 | 6 | Dividends you received | ✓ | ✓ | #697 |
 | 7 | Sectors, countries, largest holdings | ✓ | – | #768 |
 | 8 | Fund facts | ✓ | – | #767 |

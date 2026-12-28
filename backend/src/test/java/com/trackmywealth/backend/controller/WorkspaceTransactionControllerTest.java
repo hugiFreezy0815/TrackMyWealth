@@ -477,6 +477,50 @@ class WorkspaceTransactionControllerTest {
   }
 
   @Test
+  void aBlankSectionOrTypeIsA400InsteadOfTheUnfilteredList() {
+    String token = bootstrapStandardUser();
+
+    for (String filter : List.of("section", "transactionType")) {
+      for (String query :
+          List.of(
+              "?" + filter + "=",
+              "?" + filter,
+              "?" + filter + "=  ",
+              "?" + filter + "=&" + filter + "=")) {
+        client(token)
+            .get()
+            .uri("/api/v1/transactions" + query)
+            .exchange()
+            .expectStatus()
+            .isBadRequest()
+            .expectBody()
+            .jsonPath("$.code")
+            .isEqualTo(ProblemCode.VALIDATION_FAILED.name());
+      }
+    }
+  }
+
+  @Test
+  void aPageBeyondTheLargestOffsetIsEmptyWithTheUnchangedTotals() {
+    String token = bootstrapStandardUser();
+    AccountSummaryResponse checking = createAccount(token, "Checking", "CASH", "CHF", null);
+    AccountSummaryResponse card = createAccount(token, "Card", "CREDIT_CARD", "CHF", null);
+    record(token, checking.id(), expense(DAY_1, "-10.00", "Rent"));
+    record(token, card.id(), purchase(DAY_2, "-20.00", "Bookshop"));
+
+    PageResponse<TransactionResponse> all = list(token, "?page=2147483647&size=200");
+    PageResponse<TransactionResponse> cards =
+        list(token, "?section=CARDS&page=2147483647&size=200");
+
+    assertThat(all.content()).isEmpty();
+    assertThat(all.page()).isEqualTo(new PageResponse.PageMetadata(Integer.MAX_VALUE, 200, 2, 1));
+    assertThat(cards.content()).isEmpty();
+    assertThat(cards.page())
+        .as("the totals still follow the filter")
+        .isEqualTo(new PageResponse.PageMetadata(Integer.MAX_VALUE, 200, 1, 1));
+  }
+
+  @Test
   void aFilterThatCannotMatchByConstructionIsA400() {
     String token = bootstrapStandardUser();
     String tooManyAccounts =

@@ -23384,7 +23384,7 @@ export interface operations {
         accountId?: string[];
         portfolioId?: string[];
         categoryId?: string[];
-        /** @description Only transactions of the active accounts in this section of the net worth. An archived account's transactions are not included. */
+        /** @description Only transactions of the active accounts in this section of the net worth. An archived account's transactions are not included. A blank or unknown section is a 400 VALIDATION_FAILED. */
         section?:
           | 'CASH_AND_SAVINGS'
           | 'PILLAR_3A'
@@ -23394,7 +23394,7 @@ export interface operations {
           | 'CARDS'
           | 'PROPERTY_AND_MORTGAGE'
           | 'OTHER';
-        /** @description Only transactions of these types, as transactionType names them in the response. An unknown type is a 400 VALIDATION_FAILED. */
+        /** @description Only transactions of these types, as transactionType names them in the response. A blank or unknown type is a 400 VALIDATION_FAILED. */
         transactionType?: string[];
         /** @description Only transactions booked on this security, in every account. */
         securityId?: string;
