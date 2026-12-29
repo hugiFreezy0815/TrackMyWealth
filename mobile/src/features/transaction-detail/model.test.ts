@@ -72,6 +72,16 @@ describe('S4 transaction detail rules', () => {
       historyDescription({ ...entry, kind: 'CORRECTED', actorDisplayName: null }, categories, 'de')
         .key,
     ).toBe('txn.history.corrected.system');
+    expect(historyDescription({ ...entry, kind: 'IMPORT_CORRECTED' }, categories, 'de').key).toBe(
+      'txn.history.importCorrected',
+    );
+    expect(
+      historyDescription(
+        { ...entry, kind: 'IMPORT_CORRECTED', actorDisplayName: null },
+        categories,
+        'de',
+      ).key,
+    ).toBe('txn.history.importCorrected.system');
     expect(
       historyDescription({ ...entry, kind: 'RESTORED', actorDisplayName: null }, categories, 'de')
         .key,

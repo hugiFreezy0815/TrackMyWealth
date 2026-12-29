@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { messagesFor, type AppLocale } from '@/i18n';
 import { renderWithIntl } from '@/i18n/test-utils';
@@ -16,6 +17,13 @@ import {
 } from './feedback';
 
 jest.mock('@/global.css', () => ({}));
+const mockKeyboardOverlap = jest.fn(
+  (_ref: unknown, _root: unknown, _options: { enabled?: boolean }) => 0,
+);
+jest.mock('@/hooks/use-keyboard-overlap', () => ({
+  useKeyboardOverlap: (...args: [unknown, unknown, { enabled?: boolean }]) =>
+    mockKeyboardOverlap(...args),
+}));
 jest.mock('@/hooks/use-theme', () => ({
   useTheme: () => ({
     textPrimary: '#0B1C3F',
@@ -216,6 +224,31 @@ describe('feedback states', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Schliessen' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['Dialog', Dialog],
+    ['BottomSheet', BottomSheet],
+  ] as const)(
+    '%s with text fields leaves the space the keyboard covers',
+    async (_name, Component) => {
+      // Stands in for the hook: 300 px covered, and nothing where it is switched off.
+      mockKeyboardOverlap.mockImplementation((_ref, _root, { enabled }) => (enabled ? 300 : 0));
+      const paddingOf = async (keyboardAware: boolean) => {
+        const view = await renderWithIntl(
+          <Component title="Sample" visible onClose={() => {}} keyboardAware={keyboardAware}>
+            <></>
+          </Component>,
+        );
+        const { paddingBottom } = StyleSheet.flatten(
+          screen.getByTestId('shared-dialog-overlay').props.style,
+        );
+        await view.unmount();
+        return paddingBottom;
+      };
+      expect((await paddingOf(true)) - (await paddingOf(false))).toBe(300);
+      mockKeyboardOverlap.mockImplementation(() => 0);
+    },
+  );
 
   it('Dialog reports when the modal has gone, for focus moves after closing', async () => {
     const onDismiss = jest.fn();

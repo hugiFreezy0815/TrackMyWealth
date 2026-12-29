@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
@@ -10,6 +10,7 @@ import {
   CountTile,
   ErrorBanner,
   Icon,
+  IconButton,
   IconText,
   LoadingSkeleton,
 } from '@/components/shared';
@@ -31,6 +32,7 @@ import {
   type ImportRow,
   type RowFilter,
 } from './model';
+import { RowDialog, type OpenRow } from './row-correction';
 import { StatementRow } from './statement-row';
 import { useText } from './statement-text';
 import type { StatementImport } from './use-statement-import';
@@ -210,7 +212,15 @@ function Counts({ flow, batch }: { flow: StatementImport; batch: Batch }) {
   );
 }
 
-function Rows({ flow, rows }: { flow: StatementImport; rows: ReturnType<typeof useImportRows> }) {
+function Rows({
+  flow,
+  rows,
+  onOpen,
+}: {
+  flow: StatementImport;
+  rows: ReturnType<typeof useImportRows>;
+  onOpen: (open: OpenRow) => void;
+}) {
   const t = useText();
   const theme = useTheme();
   // Failed rows have their own card below (#833 item 14).
@@ -246,6 +256,8 @@ function Rows({ flow, rows }: { flow: StatementImport; rows: ReturnType<typeof u
             divider={index > 0}
             disabled={!flow.online || flow.busy}
             onSwitch={flow.switchRow}
+            onCorrect={(edited) => onOpen({ row: edited, view: 'correct' })}
+            onShowOriginal={(edited) => onOpen({ row: edited, view: 'original' })}
             account={flow.account.isError ? undefined : flow.account.data}
           />
         ))}
@@ -306,7 +318,15 @@ function RowCard({ children }: { children: ReactNode }) {
  * M34/W17 "Errors · not imported" (#833 item 14): each failed row with its reason, then the
  * download of the error rows. Shown with All and with the Errors filter.
  */
-function ErrorRows({ flow, batch }: { flow: StatementImport; batch: Batch }) {
+function ErrorRows({
+  flow,
+  batch,
+  onOpen,
+}: {
+  flow: StatementImport;
+  batch: Batch;
+  onOpen: (open: OpenRow) => void;
+}) {
   const t = useText();
   const theme = useTheme();
   const shown = batch.counts.errors > 0 && (flow.filter === 'ALL' || flow.filter === 'ERROR');
@@ -325,20 +345,34 @@ function ErrorRows({ flow, batch }: { flow: StatementImport; batch: Batch }) {
           <View
             key={row.rowNumber}
             style={{
-              gap: Spacing.one,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: Spacing.three,
               paddingVertical: Spacing.compact,
               borderTopWidth: index > 0 ? 1 : 0,
               borderTopColor: theme.borderDefault,
             }}
           >
-            <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
-              {t('statement.review.errorRow', { number: row.rowNumber })}
-            </Text>
-            {row.error ? (
-              <IconText icon="x" color={theme.statusLoss}>
-                {row.error.message}
-              </IconText>
-            ) : null}
+            <View style={{ flex: 1, minWidth: 0, gap: Spacing.one }}>
+              <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
+                {t('statement.review.errorRow', { number: row.rowNumber })}
+              </Text>
+              {row.error ? (
+                <IconText icon="x" color={theme.statusLoss}>
+                  {row.error.message}
+                </IconText>
+              ) : null}
+            </View>
+            <View style={{ marginRight: -Spacing.compact }}>
+              <IconButton
+                icon="more"
+                outlined={false}
+                iconSize={20}
+                label={t('statement.review.correctErrorRow', { number: row.rowNumber })}
+                disabled={!flow.online || flow.busy}
+                onPress={() => onOpen({ row, view: 'correct' })}
+              />
+            </View>
           </View>
         ))}
       </RowCard>
@@ -427,14 +461,17 @@ export function ReviewStep({
   unknownRow: boolean;
   blockCommit?: boolean;
 }) {
+  // The row as it was opened: the lists reload behind the dialog and may no longer hold it.
+  const [open, setOpen] = useState<OpenRow | null>(null);
   return (
     <>
       <Heading flow={flow} batch={batch} />
       <Notices flow={flow} batch={batch} />
       <Counts flow={flow} batch={batch} />
-      <Rows flow={flow} rows={rows} />
-      <ErrorRows flow={flow} batch={batch} />
+      <Rows flow={flow} rows={rows} onOpen={setOpen} />
+      <ErrorRows flow={flow} batch={batch} onOpen={setOpen} />
       <Commit flow={flow} batch={batch} unknownRow={unknownRow} blockCommit={blockCommit} />
+      <RowDialog flow={flow} open={open} onClose={() => setOpen(null)} />
     </>
   );
 }

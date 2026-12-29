@@ -1,4 +1,4 @@
-import { useCallback, useContext, type ReactNode } from 'react';
+import { useCallback, useContext, useRef, type ComponentRef, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import {
@@ -19,6 +19,7 @@ import { ApiError } from '@/api/client';
 import { problemReaction, type ClientReaction, type ProblemReaction } from '@/api/problems';
 import { Radii, Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { formatDate, formatDateTime } from '@/format/date';
+import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -206,6 +207,8 @@ type DialogProps = {
   contentStyle?: StyleProp<ViewStyle>;
   /** For content that may be taller than the screen, also at large text: keeps Close reachable. */
   scrollable?: boolean;
+  /** For content with text fields: the dialog leaves the space the keyboard covers (native). */
+  keyboardAware?: boolean;
 };
 
 export function Dialog({
@@ -219,6 +222,7 @@ export function Dialog({
   focusOnOpen,
   contentStyle,
   scrollable = false,
+  keyboardAware = false,
   placement = 'center',
 }: DialogProps & { placement?: 'center' | 'bottom' }) {
   const theme = useTheme();
@@ -236,6 +240,8 @@ export function Dialog({
     reducedMotion,
     requestClose,
   );
+  const overlay = useRef<ComponentRef<typeof View>>(null);
+  const keyboard = useKeyboardOverlap(overlay, null, { enabled: visible && keyboardAware });
   const Surface = nativeSheet ? Animated.View : View;
   const escapeDepth = useEscapeKey(visible, requestClose);
   const contentLayout = { padding: Spacing.four, gap: Spacing.three };
@@ -279,13 +285,15 @@ export function Dialog({
       onShow={focusOnOpen}
     >
       <View
+        ref={overlay}
+        testID="shared-dialog-overlay"
         style={{
           flex: 1,
           justifyContent: bottom ? 'flex-end' : 'center',
           backgroundColor: theme.bgOverlay,
           padding: bottom ? 0 : Spacing.four,
           paddingTop: bottom ? 0 : Math.max(Spacing.four, insets?.top ?? 0),
-          paddingBottom: bottom ? 0 : Math.max(Spacing.four, insets?.bottom ?? 0),
+          paddingBottom: keyboard + (bottom ? 0 : Math.max(Spacing.four, insets?.bottom ?? 0)),
         }}
       >
         <Surface

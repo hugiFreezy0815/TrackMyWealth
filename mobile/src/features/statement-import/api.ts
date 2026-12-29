@@ -14,6 +14,7 @@ import { invalidateFinancialData } from '@/api/queries/invalidation';
 import { queryKeys } from '@/api/queries/keys';
 import { typedApi } from '@/api/typed-api';
 
+import type { CorrectionRequest } from './correction';
 import {
   statusCountsChanged,
   type Batch,
@@ -55,6 +56,28 @@ export function fetchBatch(accountId: string, batchId: string): Promise<Batch> {
   return typedApi.get('/api/v1/accounts/{accountId}/imports/{batchId}', {
     params: { accountId, batchId },
   });
+}
+
+/**
+ * One row as the server has it now, or null when the batch no longer holds it. The API reads rows
+ * only by page. They come in the order of their numbers, which may have gaps but start at 1, so
+ * row n is on the page of index n - 1 or on an earlier one.
+ */
+export async function fetchStatementRow(
+  accountId: string,
+  batchId: string,
+  rowNumber: number,
+): Promise<ImportRow | null> {
+  for (let page = Math.floor(Math.max(rowNumber - 1, 0) / ROWS_PAGE_SIZE); page >= 0; page--) {
+    const { content } = await typedApi.get('/api/v1/accounts/{accountId}/imports/{batchId}/rows', {
+      params: { accountId, batchId },
+      query: { page, size: ROWS_PAGE_SIZE, sort: ['rowNumber,asc'] },
+    });
+    const row = content.find((candidate) => candidate.rowNumber === rowNumber);
+    if (row) return row;
+    if (content.length > 0 && content[0].rowNumber < rowNumber) return null;
+  }
+  return null;
 }
 
 export function useImportBatch(accountId: string, batchId: string) {
@@ -208,6 +231,25 @@ export function setStatementRowIncluded(
     body: { included },
   });
 }
+/** #698: all four values; answers the batch and the row after the duplicate check ran again. */
+export function correctStatementRow(
+  accountId: string,
+  batch: Batch,
+  rowNumber: number,
+  body: CorrectionRequest,
+) {
+  return typedApi.put(
+    '/api/v1/accounts/{accountId}/imports/{batchId}/rows/{rowNumber}/correction',
+    { params: { accountId, batchId: batch.id, rowNumber }, version: ifMatch(batch), body },
+  );
+}
+/** "Use the file's value": the row is as the file gave it; an error row is an error again. */
+export function resetStatementRow(accountId: string, batch: Batch, rowNumber: number) {
+  return typedApi.delete(
+    '/api/v1/accounts/{accountId}/imports/{batchId}/rows/{rowNumber}/correction',
+    { params: { accountId, batchId: batch.id, rowNumber }, version: ifMatch(batch) },
+  );
+}
 export function discardStatement(accountId: string, batch: Batch) {
   return typedApi.post('/api/v1/accounts/{accountId}/imports/{batchId}/discard', {
     params: { accountId, batchId: batch.id },
@@ -255,21 +297,21 @@ export function useImportCache(accountId: string) {
 
     /**
      * After a write that answered the batch: it replaces the cached batch, and the rows follow.
-     * A switched row shows its new value at once. The server may also have re-checked other rows
-     * (US-07-17, #308): when a status count moved, what the status filters list changed, so the
-     * lists restart at page 0 (docs/api/conventions.md); otherwise the loaded pages are refetched
-     * in place and the member keeps their place in a long statement. The refetch is not awaited:
+     * A switched or corrected row shows its new values at once. The server may also have re-checked
+     * other rows (US-07-17, #308): when a status count moved, what the status filters list changed,
+     * so the lists restart at page 0 (docs/api/conventions.md); otherwise the loaded pages are
+     * refetched in place and the member keeps their place in a long statement. The refetch is not awaited:
      * the next write may start at once, and it cancels a refetch still running.
      */
     async afterWrite(
       previous: Batch,
       next: Batch,
-      switched?: { rowNumber: number; included: boolean },
+      changed?: Partial<ImportRow> & { rowNumber: number },
     ): Promise<void> {
       const rowsKey = importKeys.allRows(accountId, next.id);
       client.setQueryData(importKeys.batch(accountId, next.id), next);
       await client.cancelQueries({ queryKey: rowsKey });
-      if (switched) {
+      if (changed) {
         client.setQueriesData<InfiniteData<RowsPage>>({ queryKey: rowsKey }, (data) =>
           data
             ? {
@@ -277,9 +319,7 @@ export function useImportCache(accountId: string) {
                 pages: data.pages.map((page) => ({
                   ...page,
                   content: page.content.map((row) =>
-                    row.rowNumber === switched.rowNumber
-                      ? { ...row, included: switched.included }
-                      : row,
+                    row.rowNumber === changed.rowNumber ? { ...row, ...changed } : row,
                   ),
                 })),
               }

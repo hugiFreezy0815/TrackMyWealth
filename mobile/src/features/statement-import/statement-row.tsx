@@ -1,15 +1,16 @@
 import { useIntl } from 'react-intl';
-import { Switch, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, Switch, Text, View, useWindowDimensions } from 'react-native';
 
 import type { components } from '@/api/schema';
-import { Amount, amountTexts, Badge, IconText } from '@/components/shared';
-import { Spacing, TypeScale } from '@/constants/theme';
+import { Amount, amountTexts, Badge, IconButton, IconText } from '@/components/shared';
+import { Spacing, TouchTarget, TypeScale } from '@/constants/theme';
 import { LinkPocket } from '@/features/savings-pocket/link-pocket';
 import { layoutFor } from '@/features/shell/navigation';
 import { formatDate } from '@/format/date';
 import { useTheme } from '@/hooks/use-theme';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 
+import { canCorrectRow } from './correction';
 import { canToggleRow, type ImportRow } from './model';
 import { transactionTypeLabel, useText } from './statement-text';
 
@@ -19,6 +20,10 @@ type Props = {
   /** Switches are off while a write runs or the device is offline. */
   disabled: boolean;
   onSwitch: (row: ImportRow, included: boolean) => void;
+  /** ⋯: opens the correction (#854). */
+  onCorrect?: (row: ImportRow) => void;
+  /** "Edited · Show original". */
+  onShowOriginal?: (row: ImportRow) => void;
   /** A line above the row: every row but the first in its card. */
   divider?: boolean;
 };
@@ -27,7 +32,15 @@ type Props = {
  * One `ImportRowResponse` of the review (M34, W17): what it is on the left, the amount and the
  * switch on the right. A skipped row is dimmed: one the server skipped or the member switched off.
  */
-export function StatementRow({ row, disabled, onSwitch, account, divider = false }: Props) {
+export function StatementRow({
+  row,
+  disabled,
+  onSwitch,
+  onCorrect,
+  onShowOriginal,
+  account,
+  divider = false,
+}: Props) {
   const intl = useIntl();
   const t = useText();
   const theme = useTheme();
@@ -73,6 +86,9 @@ export function StatementRow({ row, disabled, onSwitch, account, divider = false
           <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
             {subtitle.join(' · ')}
           </Text>
+        ) : null}
+        {row.correction && onShowOriginal ? (
+          <EditedBadge name={description} onPress={() => onShowOriginal(row)} />
         ) : null}
         {row.status === 'DUPLICATE' ? (
           <Badge tone="info" icon="copy" label={t('statement.row.possibleDuplicate')} />
@@ -137,6 +153,40 @@ export function StatementRow({ row, disabled, onSwitch, account, divider = false
           />
         ) : null}
       </View>
+      {onCorrect ? (
+        canCorrectRow(row) ? (
+          <View style={{ alignSelf: 'center', marginRight: -Spacing.compact }}>
+            <IconButton
+              icon="more"
+              outlined={false}
+              iconSize={20}
+              label={t('statement.row.correct', { name: description })}
+              disabled={disabled}
+              onPress={() => onCorrect(row)}
+            />
+          </View>
+        ) : desktop ? (
+          // Keeps the amount and date columns aligned beside rows with ⋯.
+          <View style={{ width: TouchTarget, marginRight: -Spacing.compact }} />
+        ) : null
+      ) : null}
     </View>
+  );
+}
+
+/** M34, W17: the badge is the button to the file's own values. */
+export function EditedBadge({ name, onPress }: { name: string; onPress: () => void }) {
+  const t = useText();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      // Starts with the visible text (WCAG 2.5.3).
+      accessibilityLabel={`${t('statement.row.edited')}: ${name}`}
+      onPress={onPress}
+      hitSlop={10}
+      style={{ alignSelf: 'flex-start', minHeight: 24, justifyContent: 'center' }}
+    >
+      <Badge tone="info" label={t('statement.row.edited')} />
+    </Pressable>
   );
 }
