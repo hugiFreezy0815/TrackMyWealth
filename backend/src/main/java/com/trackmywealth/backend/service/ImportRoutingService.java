@@ -258,7 +258,6 @@ public class ImportRoutingService {
 
   private static ImportAccountCandidateResponse candidate(
       Account account, PortfolioPlacement placement, String reason) {
-    String identifierMasked = account.getIdentifierMasked();
     return new ImportAccountCandidateResponse(
         account.getId(),
         account.getName(),
@@ -266,7 +265,7 @@ public class ImportRoutingService {
         account.getNativeCurrency(),
         account.getPortfolio().getId(),
         account.getPortfolio().getName(),
-        identifierMasked == null ? account.getContractIdentifierMasked() : identifierMasked,
+        account.displayIdentifierMasked(),
         reason);
   }
 

@@ -887,6 +887,39 @@ class PortfolioViewControllerTest {
         .doesNotContain("12003644");
   }
 
+  // An account known only by its contract number (#323) shows that one; an IBAN comes first.
+  @Test
+  void aRowFallsBackToTheMaskedContractNumber() throws Exception {
+    String token = bootstrapStandardUser();
+    PortfolioResponse bank = createPortfolio(token, "LBS", "EUR");
+    UUID savings = createAccount(token, cash("Bausparen", bank.id())).id();
+    client(token)
+        .put()
+        .uri("/api/v1/accounts/" + savings + "/identifier")
+        .header(HttpHeaders.IF_MATCH, "\"" + accountVersion(savings) + "\"")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new AccountIdentifierRequest("4 268 135 009", "CONTRACT_NUMBER"))
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    assertThat(getView(token, bank.id()).sections().get(0).accounts().get(0).maskedIdentifier())
+        .isEqualTo("\u2022\u2022\u2022\u20225009");
+
+    client(token)
+        .put()
+        .uri("/api/v1/accounts/" + savings + "/identifier")
+        .header(HttpHeaders.IF_MATCH, "\"" + accountVersion(savings) + "\"")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new AccountIdentifierRequest("DE12 3456 7890 1200 3644 71"))
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    assertThat(getView(token, bank.id()).sections().get(0).accounts().get(0).maskedIdentifier())
+        .isEqualTo("DE12 \u2022\u2022\u2022\u2022 4471");
+  }
+
   @Test
   void aCataloguePortfolioCarriesItsInstitutionNameAndLogo() throws Exception {
     String token = bootstrapStandardUser();

@@ -238,7 +238,7 @@ public class PortfolioViewService {
         holdings == null ? null : holdings.foreignCurrencyCostBasisCount(),
         cardDates.dueDate(),
         details.linkedProperties().get(id),
-        account.getIdentifierMasked(),
+        account.displayIdentifierMasked(),
         details.reconciliationStatuses().get(id),
         cardDates.statementDate());
   }

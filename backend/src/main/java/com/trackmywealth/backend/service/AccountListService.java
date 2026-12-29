@@ -193,7 +193,7 @@ public class AccountListService {
         // even when no FX rate gives it a value in the workspace's currency.
         inOwn.valueSourceDate(),
         inWorkspace.warnings().stream().sorted().toList(),
-        account.getIdentifierMasked(),
+        account.displayIdentifierMasked(),
         requestedCurrency,
         SignedAmounts.of(inRequested),
         ValueStatus.of(inRequested),

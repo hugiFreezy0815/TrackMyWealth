@@ -41,7 +41,8 @@ import org.jspecify.annotations.Nullable;
  *     derived from the ledger or the loan terms
  * @param warnings the data-quality warnings ({@link DataQualityWarningValues}) of the value in
  *     {@code workspaceCurrency}, sorted
- * @param maskedIdentifier the stored server-masked IBAN or card number; never a raw identifier
+ * @param maskedIdentifier the stored server-masked IBAN or card number, else the masked contract
+ *     number; {@code null} while none is registered; never a raw identifier
  * @param requestedCurrency the currency asked for with {@code currency}, or the workspace's (#691)
  * @param balanceInRequestedCurrency the same value in {@code requestedCurrency}; {@code null} when
  *     the account has no value in it, which {@code valueKnown} does not tell: it is about {@code

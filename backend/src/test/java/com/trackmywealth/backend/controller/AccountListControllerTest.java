@@ -725,6 +725,38 @@ class AccountListControllerTest {
     assertThat(byId.get(unconfigured).dueDate()).isNull();
   }
 
+  // An account known only by its contract number (#323) shows that one; an IBAN comes first.
+  @Test
+  void aRowFallsBackToTheMaskedContractNumber() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID savings = createAccount(token, cash("Bausparen", "EUR", null)).id();
+    client(token)
+        .put()
+        .uri("/api/v1/accounts/" + savings + "/identifier")
+        .header("If-Match", "\"0\"")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new AccountIdentifierRequest("4 268 135 009", "CONTRACT_NUMBER"))
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    assertThat(byId(list(token, "")).get(savings).maskedIdentifier())
+        .isEqualTo("\u2022\u2022\u2022\u20225009");
+
+    client(token)
+        .put()
+        .uri("/api/v1/accounts/" + savings + "/identifier")
+        .header("If-Match", "\"1\"")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new AccountIdentifierRequest("DE12 3456 7890 1200 3644 71"))
+        .exchange()
+        .expectStatus()
+        .isOk();
+
+    assertThat(byId(list(token, "")).get(savings).maskedIdentifier())
+        .isEqualTo("DE12 \u2022\u2022\u2022\u2022 4471");
+  }
+
   @Test
   void aLargerSectionInAnotherCurrencyNeedsNoMoreQueries() throws Exception {
     String token = bootstrapStandardUser();

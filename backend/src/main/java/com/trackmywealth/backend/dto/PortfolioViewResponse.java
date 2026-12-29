@@ -155,7 +155,8 @@ public record PortfolioViewResponse(
    * @param dueDate for a credit card: the due date of its current statement; {@code null} while its
    *     statement cycle is not configured
    * @param linkedPropertyAccountId for a mortgage: the property account it finances, if linked
-   * @param maskedIdentifier the stored server-masked IBAN or card number; never a raw identifier
+   * @param maskedIdentifier the stored server-masked IBAN or card number, else the masked contract
+   *     number; {@code null} while none is registered; never a raw identifier
    * @param reconciliationStatus the account-level status from {@link ReconciliationStatusValues}
    * @param statementDate the card's most recently closed statement date, if configured
    */
