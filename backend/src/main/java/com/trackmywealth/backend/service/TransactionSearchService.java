@@ -83,7 +83,12 @@ public class TransactionSearchService {
       }
       matching = matching.and(TransactionRepository.bookedOnAnyOf(inSection));
     }
-    Page<Transaction> page = transactionRepository.findAll(matching, bounded);
+    Specification<Transaction> listed = matching;
+    Page<Transaction> page =
+        PagingValues.jpaPage(
+            bounded,
+            () -> transactionRepository.findAll(listed, bounded),
+            () -> transactionRepository.count(listed));
     return new PageImpl<>(
         transactionService.toResponses(page.getContent()),
         page.getPageable(),

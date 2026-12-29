@@ -4,6 +4,7 @@ import com.trackmywealth.backend.dto.PageResponse;
 import com.trackmywealth.backend.dto.PortfolioSection;
 import com.trackmywealth.backend.dto.TransactionResponse;
 import com.trackmywealth.backend.dto.TransactionSearchFilter;
+import com.trackmywealth.backend.error.ApiException;
 import com.trackmywealth.backend.error.ProblemCode;
 import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import com.trackmywealth.backend.service.TransactionSearchService;
@@ -13,8 +14,10 @@ import com.trackmywealth.backend.web.ProblemCodes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -55,13 +58,14 @@ public class WorkspaceTransactionController {
       @Parameter(
               description =
                   "Only transactions of the active accounts in this section of the net worth. An"
-                      + " archived account's transactions are not included.")
+                      + " archived account's transactions are not included. A blank or unknown"
+                      + " section is a 400 VALIDATION_FAILED.")
           @RequestParam(required = false)
           PortfolioSection section,
       @Parameter(
               description =
                   "Only transactions of these types, as transactionType names them in the"
-                      + " response. An unknown type is a 400 VALIDATION_FAILED.")
+                      + " response. A blank or unknown type is a 400 VALIDATION_FAILED.")
           @RequestParam(name = "transactionType", required = false)
           List<String> transactionTypes,
       @Parameter(description = "Only transactions booked on this security, in every account.")
@@ -87,7 +91,10 @@ public class WorkspaceTransactionController {
               },
               defaultSort = "bookingDate,desc")
           Pageable pageable,
-      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor,
+      HttpServletRequest request) {
+    requireNotBlank(request, "section");
+    requireNotBlank(request, "transactionType");
     TransactionSearchFilter filter =
         new TransactionSearchFilter(
             Objects.requireNonNullElse(accountIds, List.of()),
@@ -105,5 +112,15 @@ public class WorkspaceTransactionController {
             currency);
     return PageResponse.of(
         transactionSearchService.listWorkspaceTransactions(filter, pageable, actor));
+  }
+
+  // Spring binds a blank value to null or an empty list, exactly as if the filter was not sent: the
+  // caller would get the whole list and take it for the filtered one. Only the request still tells.
+  private static void requireNotBlank(HttpServletRequest request, String filter) {
+    String[] values = request.getParameterValues(filter);
+    if (values != null && Arrays.stream(values).anyMatch(String::isBlank)) {
+      throw new ApiException(
+          ProblemCode.VALIDATION_FAILED, "%s must not be blank.".formatted(filter));
+    }
   }
 }

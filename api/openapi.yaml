@@ -22936,7 +22936,8 @@ paths:
       - name: section
         in: query
         description: Only transactions of the active accounts in this section of the
-          net worth. An archived account's transactions are not included.
+          net worth. An archived account's transactions are not included. A blank
+          or unknown section is a 400 VALIDATION_FAILED.
         required: false
         schema:
           type: string
@@ -22952,7 +22953,7 @@ paths:
       - name: transactionType
         in: query
         description: "Only transactions of these types, as transactionType names them\
-          \ in the response. An unknown type is a 400 VALIDATION_FAILED."
+          \ in the response. A blank or unknown type is a 400 VALIDATION_FAILED."
         required: false
         schema:
           type: array
