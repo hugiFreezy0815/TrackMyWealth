@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.service;
 
 import com.trackmywealth.backend.dto.AccountValuation;
+import com.trackmywealth.backend.dto.CardStatementDates;
 import com.trackmywealth.backend.dto.CurrencyConversionResult;
 import com.trackmywealth.backend.dto.ImportBatchValues;
 import com.trackmywealth.backend.dto.MultiCurrencyValuations;
@@ -17,12 +18,10 @@ import com.trackmywealth.backend.dto.ReportedAccountHoldings;
 import com.trackmywealth.backend.dto.SignedAmounts;
 import com.trackmywealth.backend.dto.ValueStatus;
 import com.trackmywealth.backend.entity.Account;
-import com.trackmywealth.backend.entity.AccountCreditCard;
 import com.trackmywealth.backend.entity.AccountMortgage;
 import com.trackmywealth.backend.entity.ImportBatch;
 import com.trackmywealth.backend.entity.ImportTemplate;
 import com.trackmywealth.backend.entity.Portfolio;
-import com.trackmywealth.backend.repository.AccountCreditCardRepository;
 import com.trackmywealth.backend.repository.AccountMortgageRepository;
 import com.trackmywealth.backend.repository.AccountRepository;
 import com.trackmywealth.backend.repository.ImportBatchRepository;
@@ -71,7 +70,6 @@ public class PortfolioViewService {
   private final AccountService accountService;
   private final AccountValuationService accountValuationService;
   private final BusinessDateService businessDateService;
-  private final AccountCreditCardRepository accountCreditCardRepository;
   private final AccountMortgageRepository accountMortgageRepository;
   private final CardStatementService cardStatementService;
   private final ReconciliationService reconciliationService;
@@ -87,7 +85,6 @@ public class PortfolioViewService {
       AccountService accountService,
       AccountValuationService accountValuationService,
       BusinessDateService businessDateService,
-      AccountCreditCardRepository accountCreditCardRepository,
       AccountMortgageRepository accountMortgageRepository,
       CardStatementService cardStatementService,
       ReconciliationService reconciliationService,
@@ -101,7 +98,6 @@ public class PortfolioViewService {
     this.accountService = accountService;
     this.accountValuationService = accountValuationService;
     this.businessDateService = businessDateService;
-    this.accountCreditCardRepository = accountCreditCardRepository;
     this.accountMortgageRepository = accountMortgageRepository;
     this.cardStatementService = cardStatementService;
     this.reconciliationService = reconciliationService;
@@ -221,6 +217,7 @@ public class PortfolioViewService {
       @Nullable ReportedAccountHoldings holdings,
       PortfolioAccountDetails details) {
     UUID id = account.getId();
+    CardStatementDates cardDates = details.cardDates().getOrDefault(id, CardStatementDates.NONE);
     return new AccountRow(
         id,
         account.getName(),
@@ -239,30 +236,15 @@ public class PortfolioViewService {
         holdings == null ? null : holdings.totalReturnPercent(),
         holdings == null ? null : holdings.missingCostBasisCount(),
         holdings == null ? null : holdings.foreignCurrencyCostBasisCount(),
-        details.dueDates().get(id),
+        cardDates.dueDate(),
         details.linkedProperties().get(id),
         account.getIdentifierMasked(),
         details.reconciliationStatuses().get(id),
-        details.statementDates().get(id));
+        cardDates.statementDate());
   }
 
   private PortfolioAccountDetails details(
       List<Account> accounts, Map<UUID, PortfolioPlacement> placements) {
-    List<UUID> cards =
-        accounts.stream().filter(Account::isHasStatementCycle).map(Account::getId).toList();
-    Map<UUID, LocalDate> dueDates = new HashMap<>();
-    Map<UUID, LocalDate> statementDates = new HashMap<>();
-    if (!cards.isEmpty()) {
-      for (AccountCreditCard card : accountCreditCardRepository.findAllById(cards)) {
-        cardStatementService
-            .currentStatementDate(card)
-            .ifPresent(date -> statementDates.put(card.getAccountId(), date));
-        cardStatementService
-            .currentDueDate(card)
-            .ifPresent(dueDate -> dueDates.put(card.getAccountId(), dueDate));
-      }
-    }
-
     List<UUID> propertyAndMortgage =
         idsInSection(accounts, placements, PortfolioSection.PROPERTY_AND_MORTGAGE);
     Map<UUID, UUID> linkedProperties = new HashMap<>();
@@ -274,7 +256,9 @@ public class PortfolioViewService {
       }
     }
     return new PortfolioAccountDetails(
-        dueDates, statementDates, reconciliationService.statuses(accounts), linkedProperties);
+        cardStatementService.currentStatementDatesOf(accounts),
+        reconciliationService.statuses(accounts),
+        linkedProperties);
   }
 
   // The newest committed batch of any active account, by commit time (id breaking a tie); a

@@ -32,12 +32,36 @@ paths:
         required: false
         schema:
           type: string
+      - name: section
+        in: query
+        description: "Only the accounts in this section of the net worth: the active\
+          \ ones its subtotal counts, or the archived ones with archived=true. A blank\
+          \ or unknown section is a 400 VALIDATION_FAILED."
+        required: false
+        schema:
+          type: string
+          enum:
+          - CASH_AND_SAVINGS
+          - PILLAR_3A
+          - PENSION
+          - DEPOT
+          - CRYPTO
+          - CARDS
+          - PROPERTY_AND_MORTGAGE
+          - OTHER
       - name: archived
         in: query
         required: false
         schema:
           type: boolean
           default: false
+      - name: currency
+        in: query
+        description: ISO 4217 code of the currency for balanceInRequestedCurrency;
+          the workspace's currency when absent or blank.
+        required: false
+        schema:
+          type: string
       - name: page
         in: query
         description: Zero-based page number.
@@ -24847,22 +24871,59 @@ components:
           type: array
           items:
             type: string
+        maskedIdentifier:
+          type:
+          - string
+          - "null"
+        requestedCurrency:
+          type: string
+        balanceInRequestedCurrency:
+          type:
+          - string
+          - "null"
+          format: decimal
+          description: Exact decimal encoded as a plain JSON string. Strings are canonical
+            on requests; JSON numbers remain accepted for compatibility.
+        requestedValueStatus:
+          type: string
+          enum:
+          - CURRENT
+          - ESTIMATED
+          - STALE
+          - UNRECONCILED
+          - UNKNOWN
+        statementDate:
+          type:
+          - string
+          - "null"
+          format: date
+        dueDate:
+          type:
+          - string
+          - "null"
+          format: date
       required:
       - accountType
       - archived
       - asOf
       - balance
+      - balanceInRequestedCurrency
       - balanceInWorkspaceCurrency
       - currency
+      - dueDate
       - hasAmortisation
       - hasStatementCycle
       - hasTransactions
       - id
+      - maskedIdentifier
       - name
       - nature
       - portfolioId
       - portfolioName
+      - requestedCurrency
+      - requestedValueStatus
       - savingsPocketAccountId
+      - statementDate
       - valueBasis
       - valueKnown
       - valueSourceDate

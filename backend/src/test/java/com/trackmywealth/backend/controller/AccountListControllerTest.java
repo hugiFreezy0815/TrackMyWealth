@@ -2,6 +2,7 @@ package com.trackmywealth.backend.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.trackmywealth.backend.dto.AccountIdentifierRequest;
 import com.trackmywealth.backend.dto.AccountListItemResponse;
 import com.trackmywealth.backend.dto.AccountSummaryResponse;
 import com.trackmywealth.backend.dto.AccountValuation;
@@ -11,8 +12,10 @@ import com.trackmywealth.backend.dto.LinkSavingsPocketRequest;
 import com.trackmywealth.backend.dto.LoginRequest;
 import com.trackmywealth.backend.dto.LoginResponse;
 import com.trackmywealth.backend.dto.NetWorthResponse;
+import com.trackmywealth.backend.dto.NetWorthSectionResponse;
 import com.trackmywealth.backend.dto.PageResponse;
 import com.trackmywealth.backend.dto.PortfolioResponse;
+import com.trackmywealth.backend.dto.PortfolioSection;
 import com.trackmywealth.backend.dto.SignedAmounts;
 import com.trackmywealth.backend.dto.ValueBasisValues;
 import com.trackmywealth.backend.dto.ValueStatus;
@@ -23,6 +26,7 @@ import com.trackmywealth.backend.testsupport.LedgerCleanup;
 import com.trackmywealth.backend.testsupport.WorkspaceLoginFixtures;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -31,6 +35,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -531,6 +536,211 @@ class AccountListControllerTest {
         .isEqualTo(HttpStatus.UNAUTHORIZED);
   }
 
+  // --- US-04-15 (#691): one section across all portfolios ---------------------------------------
+
+  @Test
+  void eachSectionListsExactlyTheAccountsItsNetWorthSubtotalCounts() throws Exception {
+    String token = bootstrapStandardUser();
+    PortfolioResponse dkb = createPortfolio(token, "DKB", "EUR");
+    createMixedAccounts(token, 2);
+    UUID giro = createAccount(token, cash("Giro", "EUR", dkb.id())).id();
+    seedSnapshot(giro, today().minusDays(3), "1000.0000", true);
+    createAccount(
+        token,
+        AccountRequests.account("House", "CUSTOM_ASSET", "CHF")
+            .customAssetType("REAL_ESTATE")
+            .build());
+    mortgage(token, "Mortgage");
+    createAccount(token, AccountRequests.account("Depot", "SECURITIES", "CHF").build());
+    archive(token, createAccount(token, cash("Closed", "CHF", null)));
+    foreignPortfolioWithAnAccount();
+    seedFxRate("EUR", "CHF", "0.9500000000");
+
+    NetWorthResponse netWorth = netWorth(token, "?currency=EUR");
+
+    int listed = 0;
+    for (PortfolioSection section : PortfolioSection.values()) {
+      var page = page(token, "?currency=EUR&section=" + section);
+      List<AccountListItemResponse> rows = page.content();
+      var subtotal =
+          netWorth.sections().stream().filter(total -> total.section() == section).findFirst();
+      assertThat(page.page().totalElements())
+          .as(section.name())
+          .isEqualTo(rows.size())
+          .isEqualTo(subtotal.map(NetWorthSectionResponse::accountCount).orElse(0).longValue());
+      assertThat(
+              rows.stream()
+                  .map(AccountListItemResponse::balanceInRequestedCurrency)
+                  .filter(Objects::nonNull)
+                  .reduce(BigDecimal.ZERO, BigDecimal::add))
+          .as(section.name())
+          .isEqualByComparingTo(
+              subtotal.map(NetWorthSectionResponse::subtotal).orElse(BigDecimal.ZERO));
+      listed += rows.size();
+    }
+    // Every active account is in exactly one section, whatever its portfolio.
+    assertThat(listed).isEqualTo(list(token, "").size()).isEqualTo(16);
+    assertThat(list(token, "?section=CASH_AND_SAVINGS"))
+        .extracting(AccountListItemResponse::portfolioName)
+        .contains("DKB")
+        .hasSize(3);
+  }
+
+  @Test
+  void theSectionNarrowsTogetherWithTheOtherFiltersAndIsPagedWithItsOwnTotals() {
+    String token = bootstrapStandardUser();
+    PortfolioResponse dkb = createPortfolio(token, "DKB", "EUR");
+    UUID first = createAccount(token, cash("First", "CHF", null)).id();
+    createAccount(token, AccountRequests.account("Card", "CREDIT_CARD", "CHF").build());
+    UUID second = createAccount(token, cash("Second", "EUR", dkb.id())).id();
+    AccountSummaryResponse closed = createAccount(token, cash("Closed", "CHF", null));
+    archive(token, closed);
+    String cash = "?section=CASH_AND_SAVINGS";
+
+    var secondPage = page(token, cash + "&size=1&page=1");
+    assertThat(secondPage.content())
+        .extracting(AccountListItemResponse::id)
+        .containsExactly(second);
+    assertThat(secondPage.page()).isEqualTo(new PageResponse.PageMetadata(1, 1, 2, 2));
+    assertThat(list(token, cash))
+        .extracting(AccountListItemResponse::id)
+        .containsExactly(first, second);
+    assertThat(list(token, cash + "&portfolioId=" + dkb.id()))
+        .extracting(AccountListItemResponse::id)
+        .containsExactly(second);
+    assertThat(list(token, cash + "&accountType=CREDIT_CARD")).isEmpty();
+    assertThat(list(token, cash + "&archived=true"))
+        .extracting(AccountListItemResponse::id)
+        .containsExactly(closed.id());
+    var none = page(token, "?section=CRYPTO");
+    assertThat(none.content()).isEmpty();
+    assertThat(none.page().totalElements()).isZero();
+  }
+
+  @Test
+  void aBlankOrUnknownSectionAndAnInvalidCurrencyAreBadRequests() {
+    // No account yet: the parameters are checked whether or not there is something to list.
+    String token = bootstrapStandardUser();
+
+    for (String invalid :
+        List.of(
+            "?section=",
+            "?section=%20",
+            "?section=cards",
+            "?section=UNKNOWN",
+            "?currency=EURO",
+            "?currency=eur",
+            "?section=CARDS&currency=ZZZ")) {
+      client(token)
+          .get()
+          .uri(URI.create("http://localhost:" + port + "/api/v1/accounts" + invalid))
+          .exchange()
+          .expectStatus()
+          .isEqualTo(HttpStatus.BAD_REQUEST)
+          .expectBody()
+          .jsonPath("$.code")
+          .isEqualTo("VALIDATION_FAILED");
+    }
+  }
+
+  @Test
+  void theValueIsAlsoGivenInTheRequestedCurrencyWithAStatusOfItsOwn() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID giro = createAccount(token, cash("Giro", "EUR", null)).id();
+    UUID loan =
+        createAccount(
+                token,
+                AccountRequests.account("Kredit", "LOAN", "CHF")
+                    .originalPrincipal(new BigDecimal("950"))
+                    .build())
+            .id();
+    seedSnapshot(giro, today().minusDays(3), "1000.0000", true);
+
+    // Without a rate the euro account has no value in the workspace's currency, but one in euro.
+    AccountListItemResponse unconverted = byId(list(token, "?currency=EUR")).get(giro);
+    assertThat(unconverted.valueKnown()).isFalse();
+    assertThat(unconverted.valueStatus()).isEqualTo(ValueStatus.UNKNOWN);
+    assertThat(unconverted.requestedCurrency()).isEqualTo("EUR");
+    assertThat(unconverted.balanceInRequestedCurrency()).isEqualByComparingTo("1000");
+    assertThat(unconverted.requestedValueStatus()).isEqualTo(ValueStatus.CURRENT);
+
+    seedFxRate("EUR", "CHF", "0.9500000000");
+    AccountListItemResponse owed = byId(list(token, "?currency=EUR")).get(loan);
+    assertThat(owed.balance()).isEqualByComparingTo("-950");
+    assertThat(owed.workspaceCurrency()).isEqualTo("CHF");
+    assertThat(owed.balanceInWorkspaceCurrency()).isEqualByComparingTo("-950");
+    assertThat(owed.balanceInRequestedCurrency()).isEqualByComparingTo("-1000");
+
+    // The other way round: known in the workspace's currency, unknown in the requested one.
+    AccountListItemResponse dollars = byId(list(token, "?currency=USD")).get(giro);
+    assertThat(dollars.valueKnown()).isTrue();
+    assertThat(dollars.valueStatus()).isEqualTo(ValueStatus.CURRENT);
+    assertThat(dollars.balanceInRequestedCurrency()).isNull();
+    assertThat(dollars.requestedValueStatus()).isEqualTo(ValueStatus.UNKNOWN);
+
+    for (String workspaceCurrency : List.of("", "?currency=", "?currency=CHF")) {
+      AccountListItemResponse row = byId(list(token, workspaceCurrency)).get(giro);
+      assertThat(row.requestedCurrency()).isEqualTo("CHF");
+      assertThat(row.balanceInRequestedCurrency())
+          .isEqualByComparingTo(row.balanceInWorkspaceCurrency())
+          .isEqualByComparingTo("950");
+      assertThat(row.requestedValueStatus()).isEqualTo(row.valueStatus());
+    }
+  }
+
+  @Test
+  void rowsCarryTheMaskedIdentifierAndACardsStatementDates() throws Exception {
+    String token = bootstrapStandardUser();
+    UUID giro = createAccount(token, cash("Giro", "CHF", null)).id();
+    UUID card =
+        createAccount(token, AccountRequests.account("Card", "CREDIT_CARD", "CHF").build()).id();
+    UUID unconfigured =
+        createAccount(token, AccountRequests.account("New card", "CREDIT_CARD", "CHF").build())
+            .id();
+    client(token)
+        .put()
+        .uri("/api/v1/accounts/" + giro + "/identifier")
+        .header("If-Match", "\"0\"")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new AccountIdentifierRequest("DE12 3456 7890 1200 3644 71"))
+        .exchange()
+        .expectStatus()
+        .isOk();
+    // A cycle closing today, due 20 days later.
+    execute(
+        "UPDATE account_credit_card SET statement_day = ?, due_date_offset_days = 20"
+            + " WHERE account_id = ?",
+        today().getDayOfMonth(),
+        card);
+
+    Map<UUID, AccountListItemResponse> byId = byId(list(token, ""));
+
+    assertThat(byId.get(giro).maskedIdentifier()).isEqualTo("DE12 •••• 4471");
+    assertThat(byId.get(giro).statementDate()).isNull();
+    assertThat(byId.get(giro).dueDate()).isNull();
+    assertThat(byId.get(card).maskedIdentifier()).isNull();
+    assertThat(byId.get(card).statementDate()).isEqualTo(today());
+    assertThat(byId.get(card).dueDate()).isEqualTo(today().plusDays(20));
+    assertThat(byId.get(unconfigured).statementDate()).isNull();
+    assertThat(byId.get(unconfigured).dueDate()).isNull();
+  }
+
+  @Test
+  void aLargerSectionInAnotherCurrencyNeedsNoMoreQueries() throws Exception {
+    String token = bootstrapStandardUser();
+    seedFxRate("EUR", "CHF", "0.9500000000");
+    createMixedAccounts(token, 2);
+    String query = "?section=OTHER&currency=EUR&size=";
+    // Both requests fill a page, so both include the count query for the page totals.
+    long forFour = statementsFor(() -> assertThat(list(token, query + 4)).hasSize(4));
+
+    createMixedAccounts(token, 6);
+    long forSixteen = statementsFor(() -> assertThat(list(token, query + 16)).hasSize(16));
+
+    assertThat(forFour).isPositive();
+    assertThat(forSixteen).isEqualTo(forFour);
+  }
+
   // --- Helpers ---------------------------------------------------------------------------------
 
   // Per round: a cash account with an opening balance, a card, a loan, a custom asset with a
@@ -606,15 +816,23 @@ class AccountListControllerTest {
   }
 
   private NetWorthResponse netWorth(String token) {
+    return netWorth(token, "");
+  }
+
+  private NetWorthResponse netWorth(String token, String query) {
     return client(token)
         .get()
-        .uri("/api/v1/net-worth")
+        .uri("/api/v1/net-worth" + query)
         .exchange()
         .expectStatus()
         .isOk()
         .expectBody(NetWorthResponse.class)
         .returnResult()
         .getResponseBody();
+  }
+
+  private void archive(String token, AccountSummaryResponse account) {
+    archive(token, account.id(), account.version());
   }
 
   private void archive(String token, UUID accountId, int version) {

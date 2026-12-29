@@ -39,6 +39,12 @@ function row(account: typeof source) {
     valueBasis: null,
     asOf: '2026-11-11',
     valueSourceDate: null,
+    maskedIdentifier: null,
+    requestedCurrency: 'EUR',
+    balanceInRequestedCurrency: null,
+    requestedValueStatus: 'UNKNOWN' as const,
+    statementDate: null,
+    dueDate: null,
   };
 }
 

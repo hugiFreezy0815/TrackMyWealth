@@ -5,6 +5,7 @@ import com.trackmywealth.backend.entity.Account;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,7 +25,9 @@ public interface AccountRepository
   /**
    * #380: the workspace's accounts matching {@code filter}, for the account list. The portfolio and
    * the workspace are fetched in the same query, so a row's portfolio name and the workspace's
-   * currency cost nothing per account. The caller orders them.
+   * currency cost nothing per account. The caller orders them. {@code filter.section()} is not
+   * applied here: a section is no column but {@code AccountService}'s decision, so the caller adds
+   * {@link #anyOf} with the accounts it resolved.
    */
   static Specification<Account> listedBy(UUID workspaceId, AccountListFilter filter) {
     return (root, query, builder) -> {
@@ -43,6 +46,11 @@ public interface AccountRepository
       }
       return builder.and(where.toArray(Predicate[]::new));
     };
+  }
+
+  /** The accounts with one of {@code accountIds}, to narrow {@link #listedBy} further. */
+  static Specification<Account> anyOf(Collection<UUID> accountIds) {
+    return (root, query, builder) -> root.get("id").in(accountIds);
   }
 
   Optional<Account> findByWorkspaceIdAndIdentifierHash(UUID workspaceId, String identifierHash);
