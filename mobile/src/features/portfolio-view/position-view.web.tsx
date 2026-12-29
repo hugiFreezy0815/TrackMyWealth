@@ -15,6 +15,7 @@ import {
   GainLine,
   NoGainNote,
   showsGainPercent,
+  statementDate,
   usePositionLabel,
   type PositionViewProps,
 } from './position-list';
@@ -46,6 +47,7 @@ function PositionCell({
   depotName,
   asOf,
   investments,
+  showGainAmount,
   logo,
   price,
 }: {
@@ -54,8 +56,9 @@ function PositionCell({
   onOpen?: () => void;
   href?: Href;
   depotName?: string;
-  asOf?: string | null;
+  asOf: string | null;
   investments: boolean;
+  showGainAmount: boolean;
   logo: boolean;
   price: boolean;
 }) {
@@ -63,7 +66,15 @@ function PositionCell({
   const intl = useIntl();
   // The Portfolio View's table links to the account and has no price (W02).
   const summary = onOpen != null;
-  const label = usePositionLabel(position, currency, asOf, depotName, !summary, investments);
+  const label = usePositionLabel(
+    position,
+    currency,
+    asOf,
+    depotName,
+    !summary,
+    investments,
+    showGainAmount,
+  );
   const content = (
     <>
       <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
@@ -188,6 +199,7 @@ function PositionTable({
   ...props
 }: PositionViewProps & { priceColumn?: boolean }) {
   const { positions, currency, accountName, onOpen, positionHref, investments, depotPage } = props;
+  const asOf = statementDate(props);
   const theme = useTheme();
   const intl = useIntl();
   const { width } = useWindowDimensions();
@@ -317,8 +329,9 @@ function PositionTable({
                 onOpen={onOpen}
                 href={positionHref?.(position.securityId)}
                 depotName={investments?.showDepotName ? accountName : undefined}
-                asOf={investments?.asOf ?? depotPage?.asOf}
+                asOf={asOf}
                 investments={investments != null}
+                showGainAmount={investments != null || depotPage != null}
                 logo={framed && !investments}
                 price={onOpen == null && !priceColumn}
               />
@@ -344,10 +357,7 @@ function PositionTable({
                   valueKnown={isValueKnown(position.valueStatus)}
                   style={depotPage || investments ? TypeScale.labelMedium : undefined}
                 />
-                <ValueStatusBadge
-                  status={position.valueStatus}
-                  valueSourceDate={investments?.asOf ?? depotPage?.asOf}
-                />
+                <ValueStatusBadge status={position.valueStatus} valueSourceDate={asOf} />
               </View>
             </td>
             {depotPage ? costCell(position) : null}

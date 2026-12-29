@@ -371,10 +371,65 @@ describe('the Investments gain (#754)', () => {
       undefined,
     );
     mockWindow.fontScale = 2;
-    screen.unmount();
+    await screen.unmount();
     await renderWithIntl(<PositionView {...props} />);
     expect(StyleSheet.flatten(screen.getByTestId('position-figures').props.style).width).toBe(
       '100%',
     );
+  });
+});
+
+describe('an outdated position outside Investments (#872)', () => {
+  const stale: Position[] = [{ ...positions[0], valueStatus: 'STALE' }];
+  const summary = { onOpen: jest.fn() };
+  const detail = { positionHref: () => '/' as const };
+
+  afterEach(() => {
+    mockWindow.width = 1280;
+  });
+
+  it.each([
+    ['Portfolio View list', 390, summary],
+    ['Account detail list', 390, detail],
+    ['Portfolio View table', 1280, summary],
+    ['depot page list', 390, { depotPage: { asOf: '2026-10-30', cash: [] } }],
+  ])('shows and says the statement date: %s', async (_name, width, props) => {
+    mockWindow.width = width;
+    await renderWithIntl(
+      <PositionView
+        asOf="2026-10-30"
+        currency="EUR"
+        accountName="DKB Depot"
+        {...props}
+        positions={stale}
+      />,
+    );
+    expect(screen.getByText('Price from 30 Oct 2026')).toBeTruthy();
+    expect(
+      screen.getByLabelText(/^iShares Core MSCI World, .*Price from 30 Oct 2026/),
+    ).toBeTruthy();
+  });
+
+  it('says that the price is outdated when the statement date is unknown', async () => {
+    mockWindow.width = 390;
+    await renderWithIntl(
+      <PositionView currency="EUR" accountName="DKB Depot" {...summary} positions={stale} />,
+    );
+    expect(screen.getByLabelText(/^iShares Core MSCI World, .*Price outdated/)).toBeTruthy();
+  });
+
+  it('adds no status to a current position', async () => {
+    mockWindow.width = 390;
+    await renderWithIntl(
+      <PositionView
+        currency="EUR"
+        accountName="DKB Depot"
+        {...summary}
+        asOf="2026-10-30"
+        positions={[positions[0]]}
+      />,
+    );
+    expect(screen.getByLabelText(/^iShares Core MSCI World/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Price from|Price outdated/)).toBeNull();
   });
 });

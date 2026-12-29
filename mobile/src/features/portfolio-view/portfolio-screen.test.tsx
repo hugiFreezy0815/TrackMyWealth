@@ -877,6 +877,13 @@ describe('S2 depot positions (#478)', () => {
     expect(screen.queryByText('Cost basis currency unknown')).toBeNull();
   });
 
+  it('names the statement date of an outdated position, also in its label (#872)', async () => {
+    setData(view([depotSection()]));
+    setPositions([position('1', { valueStatus: 'STALE' })]);
+    await mount();
+    expect(screen.getByRole('button', { name: /^Fund 1, .*Price from \d/ })).toBeTruthy();
+  });
+
   it('gives no cost-basis reason for an unpriced position that has a cost basis', async () => {
     setData(view([depotSection()]));
     setPositions([

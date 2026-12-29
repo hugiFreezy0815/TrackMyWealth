@@ -29,6 +29,8 @@ export type PositionViewProps = {
   /** The depot's own currency: `valueInAccountCurrency` is in it. */
   currency: string;
   accountName: string;
+  /** The statement's date, where neither depotPage nor investments carries it. */
+  asOf?: string | null;
   /** Portfolio View summary rows open the depot (M05). */
   onOpen?: () => void;
   /** Full positions lists link to the security without adopting the summary layout. */
@@ -42,6 +44,11 @@ export type PositionViewProps = {
     onSort?: (key: PositionSort['key']) => void;
   };
 };
+
+/** The date of the statement the positions come from: the date an outdated value names. */
+export function statementDate({ asOf, depotPage, investments }: PositionViewProps): string | null {
+  return investments?.asOf ?? depotPage?.asOf ?? asOf ?? null;
+}
 
 /** A message id and its values. */
 export type NoGainReason = { id: string; values?: Record<string, string> };
@@ -183,15 +190,17 @@ export function CostBasisNote({ position }: { position: Position }) {
   return <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{msg(intl, id)}</Text>;
 }
 
-/** The row's spoken summary: name, value, units and gain, masked like the visible text. */
+/** The row's spoken summary: name, value, its status, units and gain, masked like the visible text. */
 export function usePositionLabel(
   position: Position,
   currency: string,
-  asOf?: string | null,
+  asOf: string | null,
   depotName?: string,
   showPrice = true,
   /** Investments words a missing gain differently (noGainReason). */
   investments = false,
+  /** Says the gain's amount too, not only its percentage. */
+  showGainAmount = investments,
 ): string {
   const intl = useIntl();
   const hidden = useAmountsHidden();
@@ -215,7 +224,7 @@ export function usePositionLabel(
         }).label,
       });
   const gainAmount =
-    asOf !== undefined && shown && !hidden
+    showGainAmount && shown && !hidden
       ? amountTexts(intl, { value: shown.amount, currency: shown.currency, signRole: 'change' })
           .label
       : null;
@@ -231,7 +240,10 @@ export function usePositionLabel(
     position.displayName,
     depotName,
     value,
-    asOf !== undefined ? valueStatusTexts(position.valueStatus, asOf, intl)?.label : undefined,
+    // An unknown value already says so in place of its amount.
+    isValueKnown(position.valueStatus)
+      ? valueStatusTexts(position.valueStatus, asOf, intl)?.label
+      : null,
     msg(intl, 'portfolio.positions.units', { units: units.label }),
     ...(price ? [msg(intl, 'portfolio.positions.price') + ': ' + price] : []),
     gain,
@@ -248,6 +260,7 @@ function PositionRow({
   positionHref,
   investments,
   accountName,
+  asOf,
   first,
 }: {
   position: Position;
@@ -256,6 +269,7 @@ function PositionRow({
   positionHref?: PositionViewProps['positionHref'];
   investments?: PositionViewProps['investments'];
   accountName: string;
+  asOf: string | null;
   first: boolean;
 }) {
   const theme = useTheme();
@@ -278,7 +292,7 @@ function PositionRow({
   const label = usePositionLabel(
     position,
     currency,
-    investments?.asOf,
+    asOf,
     depotName,
     !investments && !summary,
     investments != null,
@@ -403,7 +417,7 @@ function PositionRow({
       >
         <ValueStatusBadge
           status={position.valueStatus}
-          valueSourceDate={investments?.asOf}
+          valueSourceDate={asOf}
           interactive={false}
         />
         {!investments ? <NoGainNote position={position} currency={currency} /> : null}
@@ -439,14 +453,8 @@ function PositionRow({
 }
 
 /** Native (and narrow web) `PositionRow` list, M06; the web table is in position-view.web.tsx. */
-export function PositionList({
-  positions,
-  currency,
-  onOpen,
-  positionHref,
-  investments,
-  accountName,
-}: PositionViewProps) {
+export function PositionList(props: PositionViewProps) {
+  const { positions, currency, onOpen, positionHref, investments, accountName } = props;
   const theme = useTheme();
   return (
     <View
@@ -472,6 +480,7 @@ export function PositionList({
           positionHref={positionHref}
           investments={investments}
           accountName={accountName}
+          asOf={statementDate(props)}
           first={index === 0}
         />
       ))}
