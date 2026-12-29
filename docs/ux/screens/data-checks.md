@@ -178,6 +178,7 @@ example after a fee dated on the opening-balance day), the screen stays for anot
 | M15 "last match 30 Jun 2026" | "Open difference" only | G15-5 |
 | M15 "4 fund positions: units match the statement" | Hidden | accounts with positions are not reconciled by the server |
 | M15 explanation naming the bank's fee rhythm | One general sentence per cause | the API sends only the cause |
+| W17b the header button beside open files | Shown only while no import is unfinished | leaving there would drop the import without the question that × asks |
 | M15 no reason field | Shown after "Accept" or "Dismiss" is chosen | the server requires the reason (FR-REC-004) |
 | M15 on the web | The same single column | no web frame |
 

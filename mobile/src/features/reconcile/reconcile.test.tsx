@@ -137,6 +137,28 @@ describe('reconcile (M15)', () => {
     );
   });
 
+  it('does not offer the fee again when only the read after the booking fails', async () => {
+    serve(difference);
+    const answer = get.getMockImplementation()!;
+    post.mockImplementation((async () => {
+      let failed = false;
+      get.mockImplementation((async (path: string, options: never) => {
+        if (path === BASE && !failed) {
+          failed = true;
+          throw new Error('connection lost');
+        }
+        return answer(path as never, options);
+      }) as never);
+      return {};
+    }) as never);
+    await open();
+    await press('Add fee of CHF\u00a012.40');
+    await waitFor(() => expect(screen.queryByText('Add the missing fee')).toBeNull());
+    expect(screen.getByText('Accept the statement figure')).toBeTruthy();
+    expect(screen.queryByText('connection lost')).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it('books a fee on a card as money out too, where the difference is positive', async () => {
     serve({ ...difference, differenceAmount: '12.40' });
     post.mockResolvedValue({} as never);

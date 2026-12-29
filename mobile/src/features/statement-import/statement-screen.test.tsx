@@ -162,6 +162,7 @@ jest.mock('@/api/queries/resources', () => ({
 let mockCloseHandler: (() => void) | null = null;
 let mockCloseDisabled = false;
 jest.mock('@/features/shell/modal-form-screen', () => ({
+  useFormUnfinished: jest.fn(),
   useFormHeader: () => {},
   useFormClose: (handler: (() => void) | null, disabled = false, enabled = true) => {
     if (!enabled) return;

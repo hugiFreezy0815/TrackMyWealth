@@ -13,6 +13,9 @@ Found and fixed: on Android the keyboard covered the reason field. Reconcile now
 `KeyboardFrame` as the import (#804). The light run at normal text size was made before this fix;
 it passed the same steps.
 
+Changed after these runs and covered by unit tests only: the import header hides "Data checks" while
+an import is unfinished, and a failed read after a booked fee no longer offers the fee again.
+
 Not checked: 200 % browser zoom by hand (320 px width covers the reflow) and a real phone. The test
 build has the screenshot protection switched off, in a separate copy only.
 

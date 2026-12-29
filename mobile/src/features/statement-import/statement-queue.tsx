@@ -3,7 +3,7 @@ import { Platform, Text, View, useWindowDimensions } from 'react-native';
 
 import { ActionButton, Dialog, ErrorBanner, OfflineBanner } from '@/components/shared';
 import { Radii, Spacing } from '@/constants/theme';
-import { useFormClose, useFormHeader } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormHeader, useFormUnfinished } from '@/features/shell/modal-form-screen';
 import { layoutFor } from '@/features/shell/navigation';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
@@ -145,6 +145,7 @@ export function StatementImportQueue({
   }
   useFormHeader(phoneMapping ? { title: t('import.mapping.title'), context: mappedFile } : null);
   useFormClose(phoneMapping ? backToFiles : () => askLeave(), busy);
+  useFormUnfinished(busy || hasUnfinished);
 
   async function discardAndLeave() {
     if (discardLock.current || busy || (!online && hasOpenTargets)) return;

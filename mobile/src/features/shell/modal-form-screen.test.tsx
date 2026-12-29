@@ -10,9 +10,11 @@ import {
   useFormDialog,
   useFormHeader,
   useFormRoot,
+  useFormUnfinished,
 } from './modal-form-screen';
 
 jest.mock('@/global.css', () => ({}));
+jest.mock('@/api/queries/resources', () => ({ useDataChecks: () => ({ data: undefined }) }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 const mockReplace = jest.fn();
@@ -215,6 +217,29 @@ describe('ModalFormScreen on a phone (#755)', () => {
       </ModalFormScreen>,
     );
     expect(onRoot.mock.lastCall?.[0]?.current).toBeTruthy();
+  });
+});
+
+describe('Data checks in the import header (W17, #689)', () => {
+  function Import() {
+    const [unfinished, setUnfinished] = useState(false);
+    useFormUnfinished(unfinished);
+    return <Text onPress={() => setUnfinished(!unfinished)}>Toggle work</Text>;
+  }
+
+  it('is offered only while leaving loses nothing', async () => {
+    width(1440);
+    await renderWithIntl(
+      <ModalFormScreen kind="import" title="Import statements">
+        <Import />
+      </ModalFormScreen>,
+    );
+    expect(screen.getByText('Data checks')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Toggle work'));
+    expect(screen.queryByText('Data checks')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    await fireEvent.press(screen.getByText('Toggle work'));
+    expect(screen.getByText('Data checks')).toBeTruthy();
   });
 });
 

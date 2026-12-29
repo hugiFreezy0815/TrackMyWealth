@@ -47,6 +47,7 @@ export function useFormRoot(): RootRef | null {
 type CloseControl = {
   handler: MutableRefObject<CloseHandler>;
   setDisabled: (disabled: boolean) => void;
+  setUnfinished: (unfinished: boolean) => void;
 };
 const CloseContext = createContext<CloseControl | null>(null);
 type HeaderOverride = { title: string; context?: string } | null;
@@ -91,6 +92,19 @@ export function useFormClose(handler: CloseHandler, disabled = false, enabled = 
   }, [disabled, control, enabled]);
 }
 
+/**
+ * The form holds work that only its own × asks about, so the header offers no other way out
+ * meanwhile (the import's "Data checks" button, #689).
+ */
+export function useFormUnfinished(unfinished: boolean) {
+  const control = useContext(CloseContext);
+  useEffect(() => {
+    if (!control || !unfinished) return;
+    control.setUnfinished(true);
+    return () => control.setUnfinished(false);
+  }, [unfinished, control]);
+}
+
 /** W11: the add dialogs are 720 px wide on the desktop web. */
 export const FORM_DIALOG_WIDTH = 720;
 
@@ -119,7 +133,8 @@ export function ModalFormScreen(props: Props) {
   const handler = useRef<CloseHandler>(null);
   const [closeDisabled, setDisabled] = useState(false);
   const [header, setHeader] = useState<HeaderOverride>(null);
-  const control = useMemo(() => ({ handler, setDisabled }), []);
+  const [unfinished, setUnfinished] = useState(false);
+  const control = useMemo(() => ({ handler, setDisabled, setUnfinished }), []);
   const root = useRef<ComponentRef<typeof View>>(null);
   return (
     <CloseContext.Provider value={control}>
@@ -131,6 +146,7 @@ export function ModalFormScreen(props: Props) {
             context={header?.context}
             handler={handler}
             closeDisabled={closeDisabled}
+            unfinished={unfinished}
             root={root}
           />
         </RootContext.Provider>
@@ -149,11 +165,13 @@ function Frame({
   draft = 'clean',
   handler,
   closeDisabled,
+  unfinished,
   root,
 }: Props & {
   context?: string;
   handler: MutableRefObject<CloseHandler>;
   closeDisabled: boolean;
+  unfinished: boolean;
   root: RootRef;
 }) {
   const router = useAppRouter();
@@ -206,7 +224,7 @@ function Frame({
           privacyToggle={false}
           actions={
             <>
-              {kind === 'import' ? (
+              {kind === 'import' && !unfinished ? (
                 <DataChecksButton onPress={() => router.push('/checks')} />
               ) : null}
               <IconButton icon="x" {...closeButton} />

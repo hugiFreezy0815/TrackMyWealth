@@ -20,7 +20,7 @@ import {
   SectionCard,
 } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
-import { useFormClose } from '@/features/shell/modal-form-screen';
+import { useFormClose, useFormUnfinished } from '@/features/shell/modal-form-screen';
 import { layoutFor } from '@/features/shell/navigation';
 import type { DraftState } from '@/features/shell/use-draft-guard';
 import { useTheme } from '@/hooks/use-theme';
@@ -246,6 +246,7 @@ export function StatementImportScreen({
     !isDone && saving,
     !queued,
   );
+  useFormUnfinished(!queued && !isDone && (saving || batch != null || unsavedAccount));
 
   // The review's own heading names the account (M34), so the line above it would repeat it.
   const accountLine = batch && reviewable ? null : <AccountLine flow={flow} />;

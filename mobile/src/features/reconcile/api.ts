@@ -113,7 +113,8 @@ export function useDecision(accountId: string) {
         idempotencyKey: keys.keyFor({ accountId, resultId: result.id, body }),
       });
       keys.succeeded();
-      return read();
+      // The fee is booked: a failed read must not look like a failed booking and invite a second one.
+      return read().catch(() => current);
     },
     // Also after a failure: the server may have refreshed the difference or saved the decision.
     onSettled: () => invalidateFinancialData(client),
