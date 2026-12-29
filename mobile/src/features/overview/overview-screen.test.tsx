@@ -242,6 +242,12 @@ const unreconciledAccount = (id: string, name: string): Account => ({
   asOf: '2026-11-08',
   valueSourceDate: null,
   warnings: [],
+  maskedIdentifier: null,
+  requestedCurrency: 'CHF',
+  balanceInRequestedCurrency: '10.00',
+  requestedValueStatus: 'UNRECONCILED',
+  statementDate: null,
+  dueDate: null,
 });
 function mockNetWorth(overrides: Partial<NetWorth>) {
   jest

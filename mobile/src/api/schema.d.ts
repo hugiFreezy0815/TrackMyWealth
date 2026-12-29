@@ -1957,6 +1957,19 @@ export interface components {
       /** Format: date */
       valueSourceDate: string | null;
       warnings: string[];
+      maskedIdentifier: string | null;
+      requestedCurrency: string;
+      /**
+       * Format: decimal
+       * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
+       */
+      balanceInRequestedCurrency: DecimalString | null;
+      /** @enum {string} */
+      requestedValueStatus: 'CURRENT' | 'ESTIMATED' | 'STALE' | 'UNRECONCILED' | 'UNKNOWN';
+      /** Format: date */
+      statementDate: string | null;
+      /** Format: date */
+      dueDate: string | null;
     };
     AccountPositionResponse: {
       /** Format: uuid */
@@ -4776,7 +4789,19 @@ export interface operations {
       query?: {
         portfolioId?: string;
         accountType?: string;
+        /** @description Only the accounts in this section of the net worth: the active ones its subtotal counts, or the archived ones with archived=true. A blank or unknown section is a 400 VALIDATION_FAILED. */
+        section?:
+          | 'CASH_AND_SAVINGS'
+          | 'PILLAR_3A'
+          | 'PENSION'
+          | 'DEPOT'
+          | 'CRYPTO'
+          | 'CARDS'
+          | 'PROPERTY_AND_MORTGAGE'
+          | 'OTHER';
         archived?: boolean;
+        /** @description ISO 4217 code of the currency for balanceInRequestedCurrency; the workspace's currency when absent or blank. */
+        currency?: string;
         /** @description Zero-based page number. */
         page?: number;
         /** @description Items per page; a larger value is capped to 200, and page.size in the response says the size applied. */
