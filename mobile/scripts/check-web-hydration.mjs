@@ -155,6 +155,7 @@ const endpoints = new Map([
     }),
   ],
   [`GET /api/v1/portfolios/${portfolioId}/history`, history],
+  ['GET /api/v1/data-checks', () => ({ open: [], resolved: [] })],
   ['GET /api/v1/accounts', () => collectionPage([account])],
   [`GET /api/v1/accounts/${accountId}`, () => account],
   [
