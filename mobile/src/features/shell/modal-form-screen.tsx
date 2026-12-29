@@ -19,6 +19,7 @@ import { ActionButton, Dialog, IconButton, moveAccessibilityFocus } from '@/comp
 import { EscapeDepth } from '@/components/shared/escape-depth';
 import { useEscapeKey } from '@/components/shared/escape-key';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
+import { DataChecksButton } from '@/features/data-checks/data-checks-button';
 import { useKeyboardOverlap } from '@/hooks/use-keyboard-overlap';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -203,7 +204,14 @@ function Frame({
           title={title}
           context={context}
           privacyToggle={false}
-          actions={<IconButton icon="x" {...closeButton} />}
+          actions={
+            <>
+              {kind === 'import' ? (
+                <DataChecksButton onPress={() => router.push('/checks')} />
+              ) : null}
+              <IconButton icon="x" {...closeButton} />
+            </>
+          }
         />
       );
     if (fill) return <FillFrame header={header}>{children}</FillFrame>;

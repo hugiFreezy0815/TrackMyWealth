@@ -129,7 +129,7 @@ describe('data checks (S15)', () => {
     await open('/checks', 'de');
     expect(
       await screen.findByText(
-        'Example Bank · In deinen Buchungen EUR\u00a05.00 weniger als auf dem Auszug vom 30.10.2026.',
+        'Example Bank · EUR\u00a05.00 weniger in deinen Buchungen als im Auszug vom 30.10.2026.',
       ),
     ).toBeTruthy();
   });

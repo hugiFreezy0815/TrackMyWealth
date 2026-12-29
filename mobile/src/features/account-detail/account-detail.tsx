@@ -119,6 +119,7 @@ export type AccountDetailProps = {
   /** The selected transaction in a desktop S4 panel, if any. */
   selectedTransactionId?: string | null;
   onImport: () => void;
+  onReconcile?: () => void;
   /** Native pull-to-refresh shares the same single SectionList scroll owner. */
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -170,6 +171,7 @@ export function AccountDetail({
   initialTab = 'activity',
   initialUncategorized = false,
   onImport,
+  onReconcile,
   refreshing = false,
   onRefresh,
 }: AccountDetailProps) {
@@ -694,7 +696,7 @@ export function AccountDetail({
             valueFeedback={valueFeedback}
             onExplainValue={() => setDialog('value')}
           />
-          <ReconciliationBanner summary={summary} />
+          <ReconciliationBanner summary={summary} onReview={onReconcile} />
         </>
       )}
       {summary.openedAt ? (

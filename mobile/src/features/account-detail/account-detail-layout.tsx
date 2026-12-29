@@ -155,6 +155,9 @@ export function AccountDetailLayout({
           router.push({ pathname: '/overview/[portfolioId]', params: { portfolioId } })
         }
         selectedTransactionId={selected?.accountId === accountId ? selected.transactionId : null}
+        onReconcile={() =>
+          router.push({ pathname: '/accounts/[accountId]/reconcile', params: { accountId } })
+        }
         onImport={() =>
           router.push({
             pathname: '/accounts/[accountId]/imports/new',

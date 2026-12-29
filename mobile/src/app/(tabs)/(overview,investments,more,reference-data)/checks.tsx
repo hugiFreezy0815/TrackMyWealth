@@ -15,7 +15,7 @@ function hrefFor(fix: CheckFix): Href {
       return {
         pathname: '/accounts/[accountId]/reconcile',
         params: { accountId, result: fix.reconciliationId },
-      } as unknown as Href;
+      };
     case 'import':
       return { pathname: '/accounts/[accountId]/imports/new', params: { accountId } };
     case 'uncategorised':
