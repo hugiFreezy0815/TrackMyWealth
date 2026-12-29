@@ -7057,6 +7057,7 @@ paths:
         "409":
           description: |-
             Problem codes:
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
             - `RECONCILIATION_STALE`: The reconciliation result no longer describes the newest comparison (status, differenceAmount); reload and decide again.
             - `RECONCILIATION_FINALIZED`: A newer snapshot has finalized this decision; correct the difference in the latest reconciliation.
           headers:
@@ -7143,6 +7144,7 @@ paths:
       - NOT_FOUND
       - VERSION_REQUIRED
       - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
       - RECONCILIATION_STALE
       - RECONCILIATION_FINALIZED
       - APP_UPDATE_REQUIRED
@@ -7256,6 +7258,7 @@ paths:
         "409":
           description: |-
             Problem codes:
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
             - `RECONCILIATION_STALE`: The reconciliation result no longer describes the newest comparison (status, differenceAmount); reload and decide again.
             - `RECONCILIATION_FINALIZED`: A newer snapshot has finalized this decision; correct the difference in the latest reconciliation.
           headers:
@@ -7342,6 +7345,7 @@ paths:
       - NOT_FOUND
       - VERSION_REQUIRED
       - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
       - RECONCILIATION_STALE
       - RECONCILIATION_FINALIZED
       - APP_UPDATE_REQUIRED
@@ -7449,6 +7453,7 @@ paths:
         "409":
           description: |-
             Problem codes:
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
             - `RECONCILIATION_STALE`: The reconciliation result no longer describes the newest comparison (status, differenceAmount); reload and decide again.
             - `RECONCILIATION_FINALIZED`: A newer snapshot has finalized this decision; correct the difference in the latest reconciliation.
           headers:
@@ -7535,6 +7540,7 @@ paths:
       - NOT_FOUND
       - VERSION_REQUIRED
       - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
       - RECONCILIATION_STALE
       - RECONCILIATION_FINALIZED
       - APP_UPDATE_REQUIRED
@@ -26703,6 +26709,10 @@ components:
           type:
           - string
           - "null"
+        accountHasTransactions:
+          type:
+          - boolean
+          - "null"
         portfolioId:
           type:
           - string
@@ -26781,6 +26791,7 @@ components:
           items:
             type: string
       required:
+      - accountHasTransactions
       - accountId
       - accountName
       - affectedSections

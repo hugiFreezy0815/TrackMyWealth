@@ -271,6 +271,9 @@ async function renderDetail(
     onBack?: () => void;
     cachedAccounts?: AccountListItem[];
     initialTab?: 'positions' | 'activity';
+    initialUncategorized?: boolean;
+    cachedCount?: number;
+    onReconcile?: () => void;
     staleTime?: number;
     locale?: 'en' | 'de';
     desktop?: boolean;
@@ -287,12 +290,17 @@ async function renderDetail(
   const onTransaction = jest.fn();
   const onRepaymentTransaction = jest.fn();
   if (props.cachedAccounts) client.setQueryData(queryKeys.accounts({}), props.cachedAccounts);
+  if (props.cachedCount !== undefined) {
+    client.setQueryData(queryKeys.uncategorizedCount('acc'), props.cachedCount);
+  }
   await render(
     <QueryClientProvider client={client}>
       <IntlProvider locale={props.locale ?? 'en'} messages={props.locale === 'de' ? de : en}>
         <RefreshableAccountDetail
           accountId="acc"
           initialTab={props.initialTab}
+          initialUncategorized={props.initialUncategorized}
+          onReconcile={props.onReconcile}
           onBack={onBack}
           onTransaction={onTransaction}
           onRepaymentTransaction={onRepaymentTransaction}
@@ -1843,6 +1851,37 @@ describe('S3 account detail acceptance checks (#494)', () => {
     expect(await screen.findByText(/^Uncategorised 2\b/)).toBeTruthy();
     expect(await screen.findByText('Showing 2 of 2')).toBeTruthy();
     expect(listCalls().at(-1)).toMatchObject({ page: 0, uncategorized: true });
+  });
+
+  it('keeps the filter from the link while a cached count of zero is read again', async () => {
+    fakeServer(summary(), [txn(0, { categoryId: 'uncat' }), txn(1), txn(2)]);
+    await renderDetail({ initialUncategorized: true, cachedCount: 0 });
+
+    expect(await screen.findByText(/^Uncategorised 1\b/)).toBeTruthy();
+    expect(await screen.findByText('Showing 1 of 1')).toBeTruthy();
+    expect(listCalls().at(-1)).toMatchObject({ page: 0, uncategorized: true });
+  });
+
+  it.each([
+    ['ACTIVE', 1],
+    ['ARCHIVED', 0],
+  ] as const)('offers Review of an open difference by status: %s', async (status, buttons) => {
+    fakeServer(
+      summary({
+        status,
+        reconciliation: {
+          status: 'OPEN_DIFFERENCE',
+          reason: null,
+          asOf: '2026-09-30',
+          openDifference: '-12.40',
+          currency: 'EUR',
+        },
+      }),
+      [txn(0)],
+    );
+    await renderDetail({ onReconcile: jest.fn() });
+    expect(await screen.findByText(/12\.40/)).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: 'Review' })).toHaveLength(buttons);
   });
 
   it('falls back to All once the last uncategorised transaction gets a category', async () => {

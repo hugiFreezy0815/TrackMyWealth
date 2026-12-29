@@ -51,6 +51,9 @@ export type CheckFix =
 export function fixFor(check: DataCheck): CheckFix | null {
   const { accountId } = check;
   if (!accountId) return null;
+  // Without a ledger (a car, vested benefits) the account takes no statement.
+  const importStatement: CheckFix | null =
+    check.accountHasTransactions === false ? null : { type: 'import', accountId };
   switch (check.kind) {
     case 'BALANCE_DIFFERS':
       return check.reconciliationId
@@ -58,12 +61,10 @@ export function fixFor(check: DataCheck): CheckFix | null {
         : null;
     case 'VALUE_UNKNOWN':
       // No statement carries the value of a property; the app can only set it when adding one.
-      return check.affectedSections.includes('PROPERTY_AND_MORTGAGE')
-        ? null
-        : { type: 'import', accountId };
+      return check.affectedSections.includes('PROPERTY_AND_MORTGAGE') ? null : importStatement;
     case 'VALUE_STALE':
     case 'STATEMENT_GAP':
-      return { type: 'import', accountId };
+      return importStatement;
     case 'UNCATEGORISED':
       return { type: 'uncategorised', accountId };
     case 'NEGATIVE_UNITS':

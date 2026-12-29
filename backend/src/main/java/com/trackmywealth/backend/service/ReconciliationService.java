@@ -463,8 +463,11 @@ public class ReconciliationService {
       return ReconciliationResultValues.CAUSE_FX_ROUNDING;
     }
     // Any cent-precise debit up to 50.00 (1.12, 33.20, ...) in the account's own currency, which
-    // is the currency both the snapshot and the derived ledger are expressed in.
-    if (missing.signum() < 0
+    // is the currency both the snapshot and the derived ledger are expressed in. Not on the opening
+    // balance's own date: that balance already contains the day's bookings, so a fee dated to the
+    // snapshot would never count and the suggestion could not settle the difference.
+    if (snapshot.getSnapshotDate().isAfter(opening.getSnapshotDate())
+        && missing.signum() < 0
         && absolute.compareTo(MAX_FEE) <= 0
         && absolute.stripTrailingZeros().scale() <= 2) {
       return ReconciliationResultValues.CAUSE_UNRECORDED_FEE;

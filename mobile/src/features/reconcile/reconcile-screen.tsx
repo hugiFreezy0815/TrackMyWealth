@@ -31,6 +31,7 @@ import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
+  adjustmentOf,
   differenceChanged,
   sizeOf,
   useDecision,
@@ -43,10 +44,16 @@ import {
 const CAUSES = new Set(['DUPLICATE_ENTRY', 'MISSING_TRANSACTION', 'FX_ROUNDING', 'UNRECORDED_FEE']);
 const NOTE_MAX_LENGTH = 500;
 
-type Props = { accountId: string; resultId?: string; onBack: () => void };
+type Props = {
+  accountId: string;
+  resultId?: string;
+  onBack: () => void;
+  /** Opens the account's newest difference in place of a replaced one. */
+  onNewest: () => void;
+};
 
 /** M15: one difference between the ledger and a statement, and the member's decision on it. */
-export function ReconcileScreen({ accountId, resultId, onBack }: Props) {
+export function ReconcileScreen({ accountId, resultId, onBack, onNewest }: Props) {
   const intl = useIntl();
   const theme = useTheme();
   const account = useAccount(accountId);
@@ -56,7 +63,18 @@ export function ReconcileScreen({ accountId, resultId, onBack }: Props) {
   const summary = isAccessFailure(account.error) ? undefined : account.data;
   const result = isAccessFailure(query.error) ? undefined : query.data;
   const statement = useStatementBalance(accountId, result?.snapshotId);
-  const failed = [account, query].find((item) => item.isError);
+  const failed = [account, query, statement].find((item) => item.isError);
+  const archived = summary?.status === 'ARCHIVED';
+  // The account compares a statement the server has no stored result for yet: an older result is
+  // not the difference the member came for.
+  const signal = summary?.reconciliation;
+  const notStored =
+    !resultId &&
+    result !== undefined &&
+    signal?.status === 'OPEN_DIFFERENCE' &&
+    (result === null ||
+      result.status === 'SUPERSEDED' ||
+      (signal.asOf !== null && result.asOf < signal.asOf));
   const portfolio = portfolios.data?.find(({ id }) => id === summary?.portfolioId)?.name;
 
   return (
@@ -76,10 +94,16 @@ export function ReconcileScreen({ accountId, resultId, onBack }: Props) {
             onRetry={() => {
               void account.refetch();
               void query.refetch();
+              if (result) void statement.refetch();
             }}
           />
         ) : null}
-        {summary && result ? (
+        {notStored ? (
+          <EmptyState
+            title={msg(intl, 'reconcile.notStored')}
+            description={msg(intl, 'reconcile.notStored.detail')}
+          />
+        ) : summary && result && statement.data ? (
           <>
             <View style={{ gap: Spacing.two }}>
               <Text
@@ -101,14 +125,17 @@ export function ReconcileScreen({ accountId, resultId, onBack }: Props) {
                   .join(' · ')}
               </InfoText>
             </View>
-            <Comparison result={result} balance={statement.data?.balance ?? null} />
+            <Comparison result={result} balance={statement.data.balance} />
             <Resolution
               // Another difference starts without the earlier choice and reason.
               key={result.id}
               accountId={accountId}
               result={result}
+              nature={summary.nature}
+              archived={archived}
               canAddFee={summary.hasTransactions}
               onDone={onBack}
+              onNewest={resultId ? onNewest : undefined}
             />
           </>
         ) : result === null ? (
@@ -179,13 +206,19 @@ function Comparison({ result, balance }: { result: Reconciliation; balance: stri
 function Resolution({
   accountId,
   result,
+  nature,
+  archived,
   canAddFee,
   onDone,
+  onNewest,
 }: {
   accountId: string;
   result: Reconciliation;
+  nature: string;
+  archived: boolean;
   canAddFee: boolean;
   onDone: () => void;
+  onNewest?: () => void;
 }) {
   const intl = useIntl();
   const hidden = useAmountsHidden();
@@ -236,11 +269,12 @@ function Resolution({
 
   if (result.status !== 'OPEN') {
     const decided = result.status === 'ACCEPTED' || result.status === 'DISMISSED';
+    const superseded = result.status === 'SUPERSEDED';
     return (
       <>
         <SectionCard>
           <InfoText>
-            {msg(intl, 'reconcile.status.' + (decided ? result.status : 'SETTLED'))}
+            {msg(intl, 'reconcile.status.' + (decided || superseded ? result.status : 'SETTLED'))}
           </InfoText>
           {decided && result.resolutionNote ? (
             <InfoText small>
@@ -249,7 +283,16 @@ function Resolution({
           ) : null}
         </SectionCard>
         {feedback}
-        {decided && result.finalized ? (
+        {superseded && onNewest ? (
+          <ActionButton
+            variant="secondary"
+            label={msg(intl, 'reconcile.newest')}
+            onPress={onNewest}
+          />
+        ) : null}
+        {decided && archived ? (
+          <InfoText small>{msg(intl, 'problem.ACCOUNT_ARCHIVED')}</InfoText>
+        ) : decided && result.finalized ? (
           <InfoText small>{msg(intl, 'problem.RECONCILIATION_FINALIZED')}</InfoText>
         ) : decided ? (
           <ActionButton
@@ -263,6 +306,8 @@ function Resolution({
       </>
     );
   }
+
+  if (archived) return <InfoText>{msg(intl, 'problem.ACCOUNT_ARCHIVED')}</InfoText>;
 
   const options: Decision[] = fee ? ['fee', 'accept', 'dismiss'] : ['accept', 'dismiss'];
   return (
@@ -278,7 +323,10 @@ function Resolution({
             key={option}
             title={msg(intl, `reconcile.option.${option}`)}
             detail={msg(intl, `reconcile.option.${option}.detail`, {
-              amount: option === 'fee' ? size : amount(difference),
+              amount:
+                option === 'fee'
+                  ? size
+                  : amount(difference === null ? null : adjustmentOf(difference, nature)),
               date: formatDate(result.asOf, intl.locale),
             })}
             selected={choice === option}

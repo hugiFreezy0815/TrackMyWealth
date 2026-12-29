@@ -21,6 +21,9 @@ export default function ReconcileRoute() {
       key={JSON.stringify([accountId, resultId])}
       accountId={accountId}
       resultId={resultId}
+      onNewest={() =>
+        router.replace({ pathname: '/accounts/[accountId]/reconcile', params: { accountId } })
+      }
       // Web has no history to go back to: the inbox named the result, the account did not.
       onBack={() =>
         leaveScreen(

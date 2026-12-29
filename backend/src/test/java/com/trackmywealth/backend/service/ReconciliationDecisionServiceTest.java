@@ -25,7 +25,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -141,6 +143,25 @@ class ReconciliationDecisionServiceTest {
                   .containsEntry("differenceAmount", "20.0000");
             });
     verify(transactionRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void anArchivedAccountTakesNoDecision() {
+    account.setStatus("ARCHIVED");
+
+    for (ThrowingCallable decision :
+        List.<ThrowingCallable>of(
+            () -> service.accept(account.getId(), result.getId(), "note", 3, ACTOR),
+            () -> service.dismiss(account.getId(), result.getId(), "note", 3, ACTOR),
+            () -> service.reopen(account.getId(), result.getId(), 3, ACTOR))) {
+      assertThatThrownBy(decision)
+          .isInstanceOfSatisfying(
+              ApiException.class,
+              conflict -> assertThat(conflict.getCode()).isEqualTo(ProblemCode.ACCOUNT_ARCHIVED));
+    }
+    assertThat(result.getStatus()).isEqualTo("OPEN");
+    verify(transactionRepository, never()).saveAndFlush(any(Transaction.class));
+    verifyNoInteractions(reconciliationService);
   }
 
   @Test

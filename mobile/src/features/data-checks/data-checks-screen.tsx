@@ -195,7 +195,7 @@ function CheckList({
           description={msg(intl, 'checks.empty.detail')}
         />
       )}
-      {settled.length > 0 ? <DoneRecently items={settled} /> : null}
+      {settled.length > 0 ? <DoneRecently items={settled} onFix={onFix} /> : null}
     </>
   );
 }
@@ -276,7 +276,13 @@ function IssueCard({
   );
 }
 
-function DoneRecently({ items }: { items: readonly ResolvedDataCheck[] }) {
+function DoneRecently({
+  items,
+  onFix,
+}: {
+  items: readonly ResolvedDataCheck[];
+  onFix: (fix: CheckFix) => void;
+}) {
   const intl = useIntl();
   const theme = useTheme();
   const hidden = useAmountsHidden();
@@ -316,10 +322,32 @@ function DoneRecently({ items }: { items: readonly ResolvedDataCheck[] }) {
           {items.map((item) => {
             const { title, body } = resolvedTexts(intl, item, hidden);
             return (
-              <View key={item.reconciliationId} style={{ gap: Spacing.half }}>
-                <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>{title}</Text>
-                <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{body}</Text>
-              </View>
+              // Opens M15, where an accepted or dismissed difference can be reopened.
+              <Pressable
+                key={item.reconciliationId}
+                accessibilityRole="button"
+                onPress={() =>
+                  onFix({
+                    type: 'reconcile',
+                    accountId: item.accountId,
+                    reconciliationId: item.reconciliationId,
+                  })
+                }
+                style={{
+                  minHeight: TouchTarget,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: Spacing.two,
+                }}
+              >
+                <View style={{ flex: 1, minWidth: 0, gap: Spacing.half }}>
+                  <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
+                    {title}
+                  </Text>
+                  <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{body}</Text>
+                </View>
+                <Icon name="chevron-right" size={16} color={theme.textSecondary} />
+              </Pressable>
             );
           })}
         </SectionCard>

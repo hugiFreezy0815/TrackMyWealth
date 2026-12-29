@@ -391,6 +391,7 @@ public class DataCheckService {
             account.getId(),
             account.getName(),
             account.getPortfolio().getId(),
-            account.getPortfolio().getName());
+            account.getPortfolio().getName())
+        .keepingTransactions(account.isHasTransactions());
   }
 }

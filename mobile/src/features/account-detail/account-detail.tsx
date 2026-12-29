@@ -300,9 +300,12 @@ export function AccountDetail({
     setSort(nextSort);
   }
 
-  // Spec S3: fall back to All at page 0 once the server count reaches zero.
+  // Spec S3: fall back to All at page 0 once the server count reaches zero. A cached zero that is
+  // still being read again, or could not be, says nothing: an import may have added some since.
+  const noneUncategorized =
+    hasLedger && count.data === 0 && count.fetchStatus === 'idle' && !count.isError;
   useEffect(() => {
-    if (!uncategorized || count.data !== 0) return;
+    if (!uncategorized || !noneUncategorized) return;
     let active = true;
     void restartActivityQuery(false, sort).then(() => {
       if (active) setUncategorized(false);
@@ -310,7 +313,7 @@ export function AccountDetail({
     return () => {
       active = false;
     };
-  }, [count.data, restartActivityQuery, sort, uncategorized]);
+  }, [noneUncategorized, restartActivityQuery, sort, uncategorized]);
 
   // Spec S3 row 4: a category id the cached list lacks triggers one reload of /categories.
   const reloadedCategories = useRef(false);
@@ -696,7 +699,7 @@ export function AccountDetail({
             valueFeedback={valueFeedback}
             onExplainValue={() => setDialog('value')}
           />
-          <ReconciliationBanner summary={summary} onReview={onReconcile} />
+          <ReconciliationBanner summary={summary} onReview={archived ? undefined : onReconcile} />
         </>
       )}
       {summary.openedAt ? (

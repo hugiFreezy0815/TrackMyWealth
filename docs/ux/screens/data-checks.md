@@ -75,8 +75,8 @@ words them. Archived accounts are not checked.
 | Kind | Title (EN draft) | Rule and fields | Fix action |
 |---|---|---|---|
 | `BALANCE_DIFFERS` | "{account} differs from its statement" | an open reconciliation difference: `differenceAmount`, `currency`, `asOf`, `probableCause`, `reconciliationId` | M15 Reconcile (accept / dismiss / reopen endpoints exist) |
-| `VALUE_UNKNOWN` | "The value of {account} is unknown" | the account has no known value | add a valuation / opening balance ([S6](add-account.md) step 2) or import a statement |
-| `VALUE_STALE` | "{account}: newest statement is from {date}" | the value's source is old (`asOf`). An old exchange rate alone is not reported: no member can fix it | import a statement ([S7](import-statement.md)) |
+| `VALUE_UNKNOWN` | "The value of {account} is unknown" | the account has no known value | add a valuation / opening balance ([S6](add-account.md) step 2) or import a statement. No import button when `accountHasTransactions` is false: a car or vested benefits have no statement |
+| `VALUE_STALE` | "{account}: newest statement is from {date}" | the value's source is old (`asOf`). An old exchange rate alone is not reported: no member can fix it | import a statement ([S7](import-statement.md)), under the same condition |
 | `COST_BASIS_MISSING` | "{n} positions have no cost basis" | `count`, `securityIds` per depot | per position: enter a cost basis. This works today by replacing the newest holdings snapshot with `reportedCostBasis` set on that holding (`PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}` + `If-Match`, the other holdings unchanged). **G15-2** asks for a single-position endpoint so the app need not resend the whole snapshot. #589 also reads it from statements |
 | `COST_BASIS_FOREIGN` | "{n} positions have a cost basis in another currency" | `count`, `securityIds` per depot | info only, with the explanation |
 | `SECURITY_UNRESOLVED` | "{n} securities could not be identified" | one per open holdings import: `count`, `importBatchIds` | "Find security" (`POST /api/v1/securities` with the position's `ticker`, or its ISIN if it has one), in the S7 v2 review. New securities with an ISIN are added by the import and not counted (#779) |
@@ -146,23 +146,27 @@ Compare with your broker's app or statement.
 | Filter chip | client filter over the loaded list (by kind group) |
 | Primary fix | the screen named in the table |
 | "Not a problem" | for `BALANCE_DIFFERS` it is "Dismiss with a reason" on M15. The frames draw no ⋯ on a card, so the info kinds cannot be hidden |
-| "Done recently" | `resolved`: balance differences resolved, accepted or dismissed in the last 30 days (PO 2026-12-25). Other kinds just disappear once fixed; hidden when empty |
+| "Done recently" | `resolved`: balance differences resolved, accepted or dismissed in the last 30 days (PO 2026-12-25). Other kinds just disappear once fixed; hidden when empty. A row opens M15 for its result, where a decision can be reopened |
 
 ## Reconcile (M15)
 
 Route `/accounts/{id}/reconcile?result={reconciliationId}`; from S3 ("Review" on an open difference)
-without `result`, which opens the newest one.
+without `result`, which opens the newest one. If the account reports an open difference the server
+has no stored result for (a statement older than the reconciliation engine), M15 says that it cannot
+be resolved here yet, instead of showing an older result. An archived account has no "Review" on S3
+and no decisions on M15; the server refuses them too (409 `ACCOUNT_ARCHIVED`).
 
 | Element | Source |
 |---|---|
-| Statement balance | `GET /accounts/{id}/snapshots/{snapshotId}` → `balance` |
+| Statement balance | `GET /accounts/{id}/snapshots/{snapshotId}` → `balance`. No decision is offered until it is read |
 | Difference, cause, status | `GET /accounts/{id}/reconciliations/{resultId}` |
-| "Add the missing fee" | only for the cause `UNRECORDED_FEE`, then preselected: `POST /accounts/{id}/transactions`, type `FEE`, dated `asOf`, the server's difference as money out. The difference is read again first; if it changed, nothing is booked |
-| "Accept the statement figure", "Dismiss with a reason" | `POST …/accept`, `POST …/dismiss` + `If-Match`. The server requires a reason for both |
+| "Add the missing fee" | only for the cause `UNRECORDED_FEE`, then preselected: `POST /accounts/{id}/transactions`, type `FEE`, dated `asOf`, the server's difference as money out. The difference is read again first; if it changed, nothing is booked. The server does not give this cause for a statement dated on the opening-balance day: that balance already contains the day's bookings |
+| "Accept the statement figure", "Dismiss with a reason" | `POST …/accept`, `POST …/dismiss` + `If-Match`. The server requires a reason for both. The adjustment is named as the server books it: on a liability with the opposite sign of the difference |
 | "Reopen" | `POST …/reopen` + `If-Match`, for an accepted or dismissed difference no newer statement has finalized |
+| "Show the newest comparison" | for a `SUPERSEDED` result, which was replaced and not settled |
 
-After a decision the screen closes and the check is gone. If the difference is still open (for
-example after a fee dated on the opening-balance day), the screen stays for another decision.
+After a decision the screen closes and the check is gone. If the difference is still open, the screen
+stays for another decision.
 
 ## Differences from Figma
 

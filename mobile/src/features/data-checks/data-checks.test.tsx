@@ -34,6 +34,7 @@ function check(kind: DataCheck['kind'], over: Partial<DataCheck> = {}): DataChec
     affectedSections: [],
     accountId: 'giro',
     accountName: 'Girokonto',
+    accountHasTransactions: true,
     portfolioId: 'bank',
     portfolioName: 'Example Bank',
     securityId: null,
@@ -101,6 +102,7 @@ async function open(url = '/checks', locale: 'en' | 'de' = 'en') {
       checks: ChecksRoute,
       'accounts/[accountId]': Target,
       'accounts/[accountId]/imports/new': Target,
+      'accounts/[accountId]/reconcile': Target,
       'accounts/[accountId]/transactions/[transactionId]': Target,
     }),
     {
@@ -201,7 +203,13 @@ describe('data checks (S15)', () => {
     serve([], [settled]);
     await open();
     await fireEvent.press(await screen.findByRole('button', { name: 'Done recently' }));
-    expect(screen.getByText('Girokonto: difference accepted')).toBeTruthy();
+    // The way back to a decision, to reopen it.
+    await fireEvent.press(screen.getByRole('button', { name: /Girokonto: difference accepted/ }));
+    const text = await screen.findByText(/^params /);
+    expect(JSON.parse(String(text.props.children).slice(7))).toEqual({
+      accountId: 'giro',
+      result: 'result',
+    });
   });
 
   it('keeps settled differences of other accounts out of one account’s checks', async () => {
@@ -240,6 +248,15 @@ describe('data checks (S15)', () => {
       fixFor(check('VALUE_UNKNOWN', { affectedSections: ['PROPERTY_AND_MORTGAGE'] })),
     ).toBeNull();
     expect(fixFor(check('DUPLICATE_SUSPECTED'))).toBeNull();
+  });
+
+  it('offers an import only to an account that takes statements', () => {
+    for (const kind of ['VALUE_UNKNOWN', 'VALUE_STALE'] as const) {
+      const other = { affectedSections: ['OTHER' as const] };
+      expect(fixFor(check(kind, { ...other, accountHasTransactions: false }))).toBeNull();
+      // A loan is in the same section and has statements.
+      expect(fixFor(check(kind, other))).toEqual({ type: 'import', accountId: 'giro' });
+    }
   });
 });
 

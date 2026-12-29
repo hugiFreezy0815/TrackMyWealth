@@ -46,12 +46,15 @@ const difference: Reconciliation = {
   finalized: false,
 };
 let current: Reconciliation;
+let account: object;
+let stored: Reconciliation[] | null;
 
 function serve(result: Reconciliation) {
   current = result;
   get.mockImplementation((async (path: string) => {
     if (path === BASE) return current;
-    if (path === '/api/v1/accounts/{accountId}/reconciliations') return { content: [current] };
+    if (path === '/api/v1/accounts/{accountId}/reconciliations')
+      return { content: stored ?? [current] };
     if (path.endsWith('/snapshots/{snapshotId}')) return { id: 's1', balance: '48758.95' };
     if (path === '/api/v1/portfolios') {
       return {
@@ -65,6 +68,9 @@ function serve(result: Reconciliation) {
       portfolioId: 'p1',
       accountType: 'SAVINGS',
       hasTransactions: true,
+      nature: 'ASSET',
+      status: 'ACTIVE',
+      ...account,
     };
   }) as never);
 }
@@ -89,7 +95,11 @@ async function open(query = '?result=r1', locale: 'en' | 'de' = 'en') {
 const press = async (name: string) => fireEvent.press(await screen.findByRole('button', { name }));
 const choose = async (name: string) => fireEvent.press(await screen.findByRole('radio', { name }));
 
-beforeEach(() => setAmountsHidden(false));
+beforeEach(() => {
+  setAmountsHidden(false);
+  account = {};
+  stored = null;
+});
 afterEach(() => jest.resetAllMocks());
 
 describe('reconcile (M15)', () => {
@@ -244,6 +254,67 @@ describe('reconcile (M15)', () => {
     await open();
     expect(await screen.findByText('You accepted the statement figure.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
+  });
+
+  it.each([
+    ['ASSET', '-12.40', '−CHF\u00a012.40'],
+    ['LIABILITY', '12.40', '−CHF\u00a012.40'],
+    ['LIABILITY', '-12.40', 'CHF\u00a012.40'],
+  ])('names the adjustment as the server books it: %s %s', async (nature, amount, shown) => {
+    account = { nature };
+    serve({ ...difference, differenceAmount: amount, probableCause: null });
+    await open();
+    expect(
+      await screen.findByText(`Adds a visible adjustment of ${shown} to the ledger.`),
+    ).toBeTruthy();
+  });
+
+  it('offers no decision on an archived account', async () => {
+    account = { status: 'ARCHIVED' };
+    serve(difference);
+    await open();
+    expect(await screen.findByText('This account is archived and cannot be changed.')).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add fee/ })).toBeNull();
+  });
+
+  it('offers no decision before the statement balance is read, and a retry when it fails', async () => {
+    serve(difference);
+    const answer = get.getMockImplementation()!;
+    get.mockImplementation((async (path: string, options: never) => {
+      if (path.endsWith('/snapshots/{snapshotId}')) throw new ApiError('broken', 500, {});
+      return answer(path as never, options);
+    }) as never);
+    await open();
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByRole('radio')).toBeNull();
+    get.mockImplementation(answer);
+    await fireEvent.press(retry);
+    expect(await screen.findByText("CHF\u00a048'758.95")).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Accept the statement figure' })).toBeTruthy();
+  });
+
+  it('says that a newer comparison replaced this one, and leads there', async () => {
+    serve({ ...difference, status: 'SUPERSEDED' });
+    stored = [{ ...difference, id: 'r2', differenceAmount: '-20.00' }];
+    await open();
+    expect(await screen.findByText(/This comparison no longer applies/)).toBeTruthy();
+    expect(screen.queryByText('This difference is settled.')).toBeNull();
+    await press('Show the newest comparison');
+    expect(await screen.findByRole('button', { name: 'Add fee of CHF\u00a020.00' })).toBeTruthy();
+  });
+
+  it.each([
+    ['no result', []],
+    ['only an older result', [{ ...difference, status: 'RESOLVED', asOf: '2026-08-31' }]],
+  ])('does not deny a difference the server has not stored: %s', async (_, results) => {
+    account = { reconciliation: { status: 'OPEN_DIFFERENCE', asOf: '2026-09-30' } };
+    serve(difference);
+    stored = results;
+    await open('');
+    expect(await screen.findByText('This difference cannot be resolved here yet')).toBeTruthy();
+    expect(screen.queryByText('This account has no difference to reconcile.')).toBeNull();
+    expect(screen.queryByText('This difference is settled.')).toBeNull();
   });
 
   it('hides the amounts', async () => {

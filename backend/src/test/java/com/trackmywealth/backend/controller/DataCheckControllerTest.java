@@ -177,6 +177,7 @@ class DataCheckControllerTest {
     DataCheckResponse unknown = checks.open().get(0);
     assertThat(unknown.kind()).isEqualTo(DataCheckKind.VALUE_UNKNOWN);
     assertThat(unknown.affectedSections()).containsExactly(PortfolioSection.DEPOT);
+    assertThat(unknown.accountHasTransactions()).isTrue();
     assertThat(checks.open()).hasSizeGreaterThan(1);
     assertThat(checks.open().stream().skip(1))
         .allSatisfy(

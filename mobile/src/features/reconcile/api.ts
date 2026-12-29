@@ -51,6 +51,15 @@ export const useStatementBalance = (accountId: string, snapshotId?: string) =>
 export const sizeOf = (difference: DecimalString): DecimalString =>
   difference.replace(/^-/, '') as DecimalString;
 
+/**
+ * The signed ledger entry that closes the difference, as the server books it on "accept": what a
+ * liability owes moves against its ledger, so there the sign turns.
+ */
+export function adjustmentOf(difference: DecimalString, nature: string): DecimalString {
+  if (nature !== 'LIABILITY') return difference;
+  return (difference.startsWith('-') ? difference.slice(1) : '-' + difference) as DecimalString;
+}
+
 /** The difference was read again and is not the one the member decided on. */
 export class DifferenceChangedError extends Error {}
 
