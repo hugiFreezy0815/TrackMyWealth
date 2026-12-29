@@ -1239,5 +1239,6 @@
   "reconcile.done.fee": "Gebühr erfasst",
   "reconcile.done.accept": "Wert des Auszugs übernommen",
   "reconcile.done.dismiss": "Differenz ignoriert",
-  "reconcile.done.reopen": "Differenz wieder geöffnet"
+  "reconcile.done.reopen": "Differenz wieder geöffnet",
+  "reconcile.changed": "Die Differenz hat sich geändert und wurde neu geladen. Prüfe sie und entscheide erneut."
 }

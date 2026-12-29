@@ -137,7 +137,7 @@ describe('reconcile (M15)', () => {
     await screen.findByText('Probable cause: unrecorded fee');
     current = { ...difference, differenceAmount: '-20.00', version: 4 };
     await press('Add fee of CHF\u00a012.40');
-    expect(await screen.findByText(/The reconciliation has changed/)).toBeTruthy();
+    expect(await screen.findByText(/has changed and was reloaded/)).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Add fee of CHF\u00a020.00' })).toBeTruthy();
   });
@@ -174,7 +174,7 @@ describe('reconcile (M15)', () => {
     await choose('Dismiss with a reason');
     await fireEvent.changeText(screen.getByLabelText('Reason'), 'Known');
     await press('Dismiss the difference');
-    expect(await screen.findByText(/was changed meanwhile/)).toBeTruthy();
+    expect(await screen.findByText(/has changed and was reloaded/)).toBeTruthy();
     expect(screen.getByLabelText('Reason').props.value).toBe('Known');
   });
 

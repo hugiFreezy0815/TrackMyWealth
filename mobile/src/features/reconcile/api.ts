@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { ApiError } from '@/api/client';
 import type { DecimalString } from '@/api/decimal';
 import { useIdempotencyKeys } from '@/api/idempotency-key';
+import { problemReaction } from '@/api/problems';
 import { ifMatch } from '@/api/queries/conflict';
 import { invalidateFinancialData } from '@/api/queries/invalidation';
 import { queryKeys } from '@/api/queries/keys';
@@ -51,6 +53,15 @@ export const sizeOf = (difference: DecimalString): DecimalString =>
 
 /** The difference was read again and is not the one the member decided on. */
 export class DifferenceChangedError extends Error {}
+
+/** The figure on screen was out of date. It is read again, so the member can decide on the new one. */
+export function differenceChanged(error: unknown): boolean {
+  if (error instanceof DifferenceChangedError) return true;
+  return (
+    error instanceof ApiError &&
+    (error.status === 412 || problemReaction(error).sentCode === 'RECONCILIATION_STALE')
+  );
+}
 
 /** Each decision returns the result as the server has it afterwards. */
 export function useDecision(accountId: string) {

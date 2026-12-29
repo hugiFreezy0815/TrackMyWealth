@@ -1239,5 +1239,6 @@
   "reconcile.done.fee": "Fee added",
   "reconcile.done.accept": "Difference accepted",
   "reconcile.done.dismiss": "Difference dismissed",
-  "reconcile.done.reopen": "Difference reopened"
+  "reconcile.done.reopen": "Difference reopened",
+  "reconcile.changed": "The difference has changed and was reloaded. Check it and decide again."
 }

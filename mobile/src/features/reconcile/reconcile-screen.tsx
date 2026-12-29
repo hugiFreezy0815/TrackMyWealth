@@ -17,7 +17,7 @@ import {
   TextField,
 } from '@/components/shared';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
-import { formatDate } from '@/format/date';
+import { formatDate, formatDayMonth } from '@/format/date';
 import { isAccessFailure } from '@/features/account-detail/access';
 import { accountTypeLabel } from '@/features/account-detail/model';
 import { InfoText, msg, SectionHeading } from '@/features/overview/overview-text';
@@ -29,7 +29,7 @@ import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
 import {
-  DifferenceChangedError,
+  differenceChanged,
   sizeOf,
   useDecision,
   useReconciliation,
@@ -46,6 +46,7 @@ type Props = { accountId: string; resultId?: string; onBack: () => void };
 /** M15: one difference between the ledger and a statement, and the member's decision on it. */
 export function ReconcileScreen({ accountId, resultId, onBack }: Props) {
   const intl = useIntl();
+  const theme = useTheme();
   const account = useAccount(accountId);
   const portfolios = usePortfolios();
   const query = useReconciliation(accountId, resultId);
@@ -77,7 +78,12 @@ export function ReconcileScreen({ accountId, resultId, onBack }: Props) {
       {summary && result ? (
         <>
           <View style={{ gap: Spacing.two }}>
-            <SectionHeading>{msg(intl, 'reconcile.title')}</SectionHeading>
+            <Text
+              accessibilityRole="header"
+              style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
+            >
+              {msg(intl, 'reconcile.title')}
+            </Text>
             <InfoText>
               {[
                 portfolio,
@@ -124,7 +130,7 @@ function Comparison({ result, balance }: { result: Reconciliation; balance: stri
             {
               key: 'statement',
               label: msg(intl, 'reconcile.statement', {
-                date: formatDate(result.asOf, intl.locale),
+                date: formatDayMonth(result.asOf, intl.locale),
               }),
               value: (
                 <Amount
@@ -211,9 +217,9 @@ function Resolution({
     );
   };
 
-  const feedback = !decision.isError ? null : decision.error instanceof DifferenceChangedError ? (
+  const feedback = !decision.isError ? null : differenceChanged(decision.error) ? (
     <Banner tone="warning" accessibilityRole="alert">
-      <InfoText>{msg(intl, 'problem.RECONCILIATION_STALE')}</InfoText>
+      <InfoText>{msg(intl, 'reconcile.changed')}</InfoText>
     </Banner>
   ) : (
     <ErrorBanner error={decision.error} />
