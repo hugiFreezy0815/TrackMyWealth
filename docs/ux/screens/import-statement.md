@@ -175,7 +175,7 @@ import into that account offers "Continue" for it (see `IMPORT_TOO_MANY_OPEN_BAT
 |---|---|---|
 | M34 and W17 have no filter chips | Filter chips in the review | Accepted by the PO 2026-12-04 |
 | Trade rows | Hidden | Need #274 |
-| ⋯ "Correct" and "Edited" | Hidden | The API is ready (#698); the app part is #854 |
+| ⋯ and "Edited · Show original" | As drawn, with the additions under [Correcting a row](#differences-from-figma-for-correcting-a-row) | #854 |
 | M34 tiles: New, Possible duplicates, Errors | The same three tiles; Skipped only as a chip, warnings on their rows | PO 2026-12-05 (#755) |
 | W17 has no × | × on every width | without the bottom Cancel (#755) it is the one way to discard an open import |
 | M34 title is the review heading | The screen title "Import statement" stays above it | one header per screen; the review heading sits in the content |
@@ -314,7 +314,7 @@ Description (and for trades Units, Price). Saving marks the row `Edited` (badge 
 original" with the raw value). **The duplicate check runs again** on the corrected row: the
 server answers with the new status, and a row that became a duplicate switches off with the
 hint (PO rule).
-- **G7-4 (#698), API ready:** `PUT …/imports/{batchId}/rows/{rowNumber}/correction`
+- **G7-4 (#698, app #854):** `PUT …/imports/{batchId}/rows/{rowNumber}/correction`
   `{ transactionType, bookingDate, amount, description }` + `If-Match: "{batch.version}"` →
   `{ batch, row }`: the batch's new counts and version, and the row with its new status. Send all
   four values, prefilled from `canonical`. Other rows can change too, so reload the rows shown.
@@ -323,11 +323,28 @@ hint (PO rule).
 - ERROR rows can be corrected as well and become importable; an unreadable one is in the account's
   currency. SKIPPED rows cannot. A changed description has at most 500 characters; the file's own
   may be longer and stays valid unchanged. Values the ledger refuses are a 422 whose `detail` is
-  the reason:
-  keep the sheet open and show it.
+  the reason: keep the sheet open and show it.
+- A 412 reloads the batch and its rows. The sheet stays open, says that the import changed, and the
+  member saves again. The fields the member edited keep their input; the others show the row's new
+  values, so a correction made elsewhere is not undone unseen. Amount and direction count as one
+  field. While the row cannot be reloaded, saving again is another 412.
 
 **Undo for the member.** "Edited" rows can be reset ("Use the file's value"):
 `DELETE …/rows/{rowNumber}/correction` + `If-Match`, same answer. An ERROR row is then an error again.
+
+#### Differences from Figma for correcting a row
+
+Figma draws ⋯ and "Edited · Show original" in the review, but not the sheet behind them (#854,
+[captures](../evidence/854-check/README.md)).
+
+| Figma | App | Why |
+|---|---|---|
+| No ⋯ on error rows | ⋯ on error rows too, not on skipped ones | error rows can be corrected (#698, PO 2026-12-25) |
+| Sheet not drawn | Bottom sheet on a phone, dialog of at most 480 px on the web | the app's pattern for short forms |
+| Sheet not drawn | "Money out" / "Money in" beside an amount without a sign | the number keyboard of the iPhone has no minus key |
+| Sheet not drawn | The server's reason stands under a translated sentence, in English | the API has no translated reason, as for error rows |
+| Sheet not drawn | "Use the file's value" in "Show original" and in the correction sheet | the reset is found from both ways in |
+| Sheet not drawn | While amounts are hidden, the row's file cells are hidden as well; the amount field shows its value | the cells can hold amounts; a value cannot be corrected unseen |
 
 ### Step 3 v2: done
 
@@ -355,7 +372,6 @@ function named in the right column.
 | Frames | Figma | App | Waits for |
 |---|---|---|---|
 | M34, W17 | "Trades" table | not shown, cash bookings only | #274 |
-| M34, W17 | ⋯ per row, "Edited · Show original" | not shown | #698 |
 | W17b | Info box "PDF files cannot be mapped here. Report an unknown PDF format…" | not shown | FR-NAV-11 (format report) |
 | M33, W17b | Bank logo in "Save as format for" | name only | logos in the institution catalogue |
 | W17, W17b | Member name and e-mail at the foot of the sidebar | not shown | #760 |

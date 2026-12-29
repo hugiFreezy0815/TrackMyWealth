@@ -83,6 +83,8 @@ jest.mock('@/api/queries/invalidation', () => ({
 jest.mock('@/features/privacy/amount-visibility', () => ({
   useAmountsHidden: () => mockHidden,
 }));
+// Tested with the real components in row-correction.test.tsx.
+jest.mock('./row-correction', () => ({ RowDialog: () => null }));
 jest.mock('@/hooks/use-theme', () => ({
   useTheme: () => ({
     textPrimary: '#0B1C3F',
@@ -193,6 +195,8 @@ jest.mock('@/components/shared', () => {
     SectionCard: ({ title, children }: { title: string; children: React.ReactNode }) =>
       React.createElement(View, {}, React.createElement(Text, {}, title), children),
     Icon: () => null,
+    IconButton: ({ label, disabled, onPress }: Record<string, never>) =>
+      button(label, onPress, disabled),
     Badge: ({ label }: { label: string }) => React.createElement(Text, {}, label),
     // Keeps the live-region role: the account prompt must be the alert, not its button.
     Banner: ({
