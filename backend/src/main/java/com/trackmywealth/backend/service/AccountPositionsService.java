@@ -64,6 +64,7 @@ public class AccountPositionsService {
   private final FxRateService fxRateService;
   private final OrderCostBasisService orderCostBasisService;
   private final BusinessDateService businessDates;
+  private final ValueAgeService valueAgeService;
   private final String fxSource;
 
   public AccountPositionsService(
@@ -76,6 +77,7 @@ public class AccountPositionsService {
       FxRateService fxRateService,
       OrderCostBasisService orderCostBasisService,
       BusinessDateService businessDates,
+      ValueAgeService valueAgeService,
       @Value("${app.fx.default-source}") String fxSource) {
     this.accountLookupService = accountLookupService;
     this.accessControlService = accessControlService;
@@ -86,6 +88,7 @@ public class AccountPositionsService {
     this.fxRateService = fxRateService;
     this.orderCostBasisService = orderCostBasisService;
     this.businessDates = businessDates;
+    this.valueAgeService = valueAgeService;
     this.fxSource = fxSource;
   }
 
@@ -132,6 +135,7 @@ public class AccountPositionsService {
                 List.of(accountId), lacking, snapshot.getSnapshotDate());
     CostBasisSource recorded =
         MANUAL.equals(snapshot.getSource()) ? CostBasisSource.ENTERED : CostBasisSource.STATEMENT;
+    ValueStatus statementAge = statementAgeStatus(snapshot.getSnapshotDate(), today);
     List<AccountPositionResponse> positions = new ArrayList<>();
     for (SnapshotHolding holding : holdings) {
       Security security = securities.get(holding.getSecurityId());
@@ -147,7 +151,8 @@ public class AccountPositionsService {
                   holding.getQuantity(),
                   holding.getReportedCurrency())
               : Optional.empty();
-      positions.add(toPosition(holding, security, currency, rates, recorded, fromOrders));
+      positions.add(
+          toPosition(holding, security, currency, rates, recorded, fromOrders, statementAge));
     }
     positions.sort(
         Comparator.comparing(
@@ -308,7 +313,8 @@ public class AccountPositionsService {
       String accountCurrency,
       Function<String, Optional<CurrencyConversionResult>> rates,
       CostBasisSource recorded,
-      Optional<CostFromOrders> fromOrders) {
+      Optional<CostFromOrders> fromOrders,
+      ValueStatus statementAge) {
     BigDecimal reported = holding.getReportedValue();
     String reportedCurrency = holding.getReportedCurrency();
     CurrencyConversionResult rate = rate(reported, reportedCurrency, accountCurrency, rates);
@@ -341,7 +347,8 @@ public class AccountPositionsService {
         accountCost(costBasis, costCurrency, costInAccountCurrency, accountCurrency);
     BigDecimal accountGain = difference(inAccountCurrency, accountCost);
 
-    ValueStatus status = status(inAccountCurrency, rate, estimated);
+    ValueStatus status =
+        ValueStatus.worstOf(List.of(status(inAccountCurrency, rate, estimated), statementAge));
     return new AccountPositionResponse(
         security.getId(),
         security.getDisplayName(),
@@ -404,8 +411,20 @@ public class AccountPositionsService {
   }
 
   /**
+   * #872: what a statement's age alone says about the positions it reports, by the rule its
+   * account's value follows ({@link ValueAgeService}). To be combined with each position's {@link
+   * #status} by {@link ValueStatus#worstOf}, which keeps an unknown value UNKNOWN.
+   */
+  ValueStatus statementAgeStatus(LocalDate statementDate, LocalDate asOf) {
+    return valueAgeService.isOutdated(statementDate, asOf)
+        ? ValueStatus.STALE
+        : ValueStatus.CURRENT;
+  }
+
+  /**
    * Best to worst as in {@link ValueStatus#of}: an FX rate older than {@code app.fx.stale-after}
-   * makes the value STALE (PR-011), an estimated cost basis makes it ESTIMATED.
+   * makes the value STALE (PR-011), an estimated cost basis makes it ESTIMATED. The statement's age
+   * is not in it, see {@link #statementAgeStatus}.
    */
   static ValueStatus status(
       @Nullable BigDecimal valueInAccountCurrency,

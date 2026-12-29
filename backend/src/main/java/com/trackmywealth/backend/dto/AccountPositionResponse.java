@@ -61,4 +61,9 @@ public record AccountPositionResponse(
                 "unrealisedGainInAccountCurrency in percent of the cost in the account currency;"
                     + " null when that gain is.")
         @Nullable BigDecimal unrealisedGainInAccountCurrencyPercent,
-    ValueStatus valueStatus) {}
+    @Schema(
+            description =
+                "STALE when the exchange rate or the statement (asOf) is outdated, the latter as"
+                    + " for the account's own value. ESTIMATED for an estimated cost basis. UNKNOWN"
+                    + " without a valueInAccountCurrency.")
+        ValueStatus valueStatus) {}

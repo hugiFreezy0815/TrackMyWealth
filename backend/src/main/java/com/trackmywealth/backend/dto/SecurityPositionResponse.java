@@ -60,8 +60,9 @@ public record SecurityPositionResponse(
         @Nullable MissingGainReason missingGainReason,
     @Schema(
             description =
-                "The worst status of the accounts' values. As on an account's own positions, the"
-                    + " age of the statement does not count; asOf gives it.")
+                "The worst status of the accounts' positions. STALE when the value or the gain uses"
+                    + " an outdated exchange rate, or when the oldest statement (asOf) is outdated,"
+                    + " as for the account's own value.")
         ValueStatus valueStatus) {
 
   public SecurityPositionResponse {

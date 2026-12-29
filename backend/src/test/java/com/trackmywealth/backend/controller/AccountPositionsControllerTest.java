@@ -42,6 +42,8 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -427,8 +429,10 @@ class AccountPositionsControllerTest {
         .isFalse();
   }
 
-  @Test
-  void anOldStatementMakesTheDepotValueStale() {
+  // #872: the positions change status with the depot, the day after the default limit of 45 days.
+  @ParameterizedTest
+  @CsvSource({"45, CURRENT", "46, STALE"})
+  void anOldStatementMakesTheDepotValueAndItsPositionsStale(int age, ValueStatus expected) {
     String token = bootstrapStandardUser();
     AccountSummaryResponse depot = createAccount(token, "Old Depot", "SECURITIES");
     SecurityResponse security = createSecurity(token, "CH0038863350", "Nestle");
@@ -436,11 +440,14 @@ class AccountPositionsControllerTest {
         token,
         depot.id(),
         new RecordAccountSnapshotRequest(
-            today().minusDays(60),
+            today().minusDays(age),
             BigDecimal.ZERO,
             List.of(reportedHolding(security.id(), "5000", "CHF"))));
 
-    assertThat(listedDepot(token).valueStatus()).isEqualTo(ValueStatus.STALE);
+    assertThat(listedDepot(token).valueStatus()).isEqualTo(expected);
+    assertThat(positions(token, depot.id()).positions())
+        .extracting(AccountPositionResponse::valueStatus)
+        .containsExactly(expected);
   }
 
   @Test

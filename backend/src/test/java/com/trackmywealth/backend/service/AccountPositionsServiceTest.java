@@ -35,6 +35,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -49,6 +50,7 @@ import org.springframework.data.domain.Pageable;
 class AccountPositionsServiceTest {
 
   private static final LocalDate AS_OF = LocalDate.of(2026, 9, 30);
+  private static final Period STALE_AFTER = Period.ofDays(45);
 
   private final AccountLookupService accountLookup = mock(AccountLookupService.class);
   private final AccessControlService access = mock(AccessControlService.class);
@@ -71,6 +73,7 @@ class AccountPositionsServiceTest {
           fx,
           new OrderCostBasisService(transactions),
           businessDates,
+          new ValueAgeService(STALE_AFTER),
           "ECB");
 
   private final UUID accountId = UUID.randomUUID();
@@ -272,6 +275,34 @@ class AccountPositionsServiceTest {
         .extracting(AccountPositionResponse::valueStatus)
         .containsExactly(ValueStatus.ESTIMATED, ValueStatus.UNKNOWN);
     assertThat(positions).allMatch(AccountPositionResponse::costBasisEstimated);
+  }
+
+  // #872: the statement's age counts as for the account's value; an unknown value stays unknown.
+  @Test
+  void aStatementOlderThanTheLimitMakesItsKnownPositionsStale() {
+    allowedDepot("CHF");
+    holding("Current", "30", "CHF", "8");
+    holding("Estimated", "20", "CHF", "8").setCostBasisEstimated(true);
+    holding("Unknown", null, null, "8").setCostBasisEstimated(true);
+
+    AccountPositionsResponse result = read(AS_OF.minus(STALE_AFTER).minusDays(1));
+
+    assertThat(result.positions())
+        .extracting(AccountPositionResponse::valueStatus)
+        .containsExactly(ValueStatus.STALE, ValueStatus.STALE, ValueStatus.UNKNOWN);
+    // Outdated is still known.
+    assertThat(result.positions().get(0).unrealisedGain()).isEqualByComparingTo("22");
+  }
+
+  @Test
+  void aStatementExactlyAsOldAsTheLimitLeavesTheStatusesAlone() {
+    allowedDepot("CHF");
+    holding("Current", "30", "CHF", "8");
+    holding("Estimated", "20", "CHF", "8").setCostBasisEstimated(true);
+
+    assertThat(read(AS_OF.minus(STALE_AFTER)).positions())
+        .extracting(AccountPositionResponse::valueStatus)
+        .containsExactly(ValueStatus.CURRENT, ValueStatus.ESTIMATED);
   }
 
   @Test
@@ -615,10 +646,14 @@ class AccountPositionsServiceTest {
   }
 
   private AccountPositionsResponse read() {
+    return read(AS_OF);
+  }
+
+  private AccountPositionsResponse read(LocalDate statementDate) {
     UUID snapshotId = UUID.randomUUID();
     AccountSnapshot snapshot = mock(AccountSnapshot.class);
     when(snapshot.getId()).thenReturn(snapshotId);
-    when(snapshot.getSnapshotDate()).thenReturn(AS_OF);
+    when(snapshot.getSnapshotDate()).thenReturn(statementDate);
     when(snapshots.findNewestWithHoldings(eq(accountId), eq(AS_OF), any(Pageable.class)))
         .thenReturn(List.of(snapshot));
     when(holdings.findBySnapshotId(snapshotId)).thenReturn(List.copyOf(rows));

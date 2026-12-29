@@ -2025,7 +2025,10 @@ export interface components {
        * @description unrealisedGainInAccountCurrency in percent of the cost in the account currency; null when that gain is.
        */
       unrealisedGainInAccountCurrencyPercent: DecimalString | null;
-      /** @enum {string} */
+      /**
+       * @description STALE when the exchange rate or the statement (asOf) is outdated, the latter as for the account's own value. ESTIMATED for an estimated cost basis. UNKNOWN without a valueInAccountCurrency.
+       * @enum {string}
+       */
       valueStatus: 'CURRENT' | 'ESTIMATED' | 'STALE' | 'UNRECONCILED' | 'UNKNOWN';
     };
     AccountPositionsResponse: {
@@ -4227,7 +4230,7 @@ export interface components {
        */
       missingGainReason: 'COST_BASIS_MISSING' | 'COST_CURRENCY' | 'VALUE_UNKNOWN' | null;
       /**
-       * @description The worst status of the accounts' values. As on an account's own positions, the age of the statement does not count; asOf gives it.
+       * @description The worst status of the accounts' positions. STALE when the value or the gain uses an outdated exchange rate, or when the oldest statement (asOf) is outdated, as for the account's own value.
        * @enum {string}
        */
       valueStatus: 'CURRENT' | 'ESTIMATED' | 'STALE' | 'UNRECONCILED' | 'UNKNOWN';

@@ -149,7 +149,8 @@ public class SecurityPositionService {
                     holdings,
                     currency,
                     accountCurrencies,
-                    rates)));
+                    rates,
+                    today)));
     merged.sort(
         Comparator.comparing(
                 SecurityPositionResponse::value, Comparator.nullsLast(Comparator.reverseOrder()))
@@ -206,8 +207,16 @@ public class SecurityPositionService {
       List<ReportedHoldingValue> holdings,
       String currency,
       Map<UUID, String> accountCurrencies,
-      BiFunction<String, String, Optional<CurrencyConversionResult>> rates) {
+      BiFunction<String, String, Optional<CurrencyConversionResult>> rates,
+      LocalDate today) {
+    LocalDate oldestStatement =
+        holdings.stream()
+            .map(ReportedHoldingValue::getSnapshotDate)
+            .min(Comparator.naturalOrder())
+            .orElseThrow();
     List<ValueStatus> statuses = new ArrayList<>();
+    // #872: one outdated statement makes the merged position STALE, so the oldest one decides.
+    statuses.add(accountPositionsService.statementAgeStatus(oldestStatement, today));
     BigDecimal value = totalValue(holdings, currency, rates, statuses);
     int missingCosts =
         (int) holdings.stream().filter(holding -> holding.getReportedCostBasis() == null).count();
@@ -245,10 +254,7 @@ public class SecurityPositionService {
         security.getDisplayName(),
         security.getIsin(),
         holdings.stream().map(ReportedHoldingValue::getAccountId).toList(),
-        holdings.stream()
-            .map(ReportedHoldingValue::getSnapshotDate)
-            .min(Comparator.naturalOrder())
-            .orElseThrow(),
+        oldestStatement,
         holdings.stream()
             .map(ReportedHoldingValue::getQuantity)
             .reduce(BigDecimal.ZERO, BigDecimal::add),

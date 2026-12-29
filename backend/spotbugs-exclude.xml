@@ -114,10 +114,10 @@ holds itself to for its own exemption list.
         <Bug pattern="CT_CONSTRUCTOR_THROW"/>
     </Match>
 
-    <!-- Same reasoning again, for #380: AccountValuationService rejects a non-positive
+    <!-- Same reasoning again, for #380: ValueAgeService rejects a non-positive
          app.valuation.snapshot-stale-after, which would mark every snapshot stale. -->
     <Match>
-        <Class name="com.trackmywealth.backend.service.AccountValuationService"/>
+        <Class name="com.trackmywealth.backend.service.ValueAgeService"/>
         <Bug pattern="CT_CONSTRUCTOR_THROW"/>
     </Match>
 

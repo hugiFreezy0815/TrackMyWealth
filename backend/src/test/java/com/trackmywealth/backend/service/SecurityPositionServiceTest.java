@@ -30,6 +30,7 @@ import com.trackmywealth.backend.repository.WorkspaceRepository;
 import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -44,6 +45,8 @@ class SecurityPositionServiceTest {
 
   private static final LocalDate TODAY = LocalDate.of(2026, 12, 26);
   private static final LocalDate STATEMENT = LocalDate.of(2026, 11, 30);
+  private static final Period STALE_AFTER = Period.ofDays(45);
+  private static final LocalDate OLDEST_CURRENT = TODAY.minus(STALE_AFTER);
 
   private final AccessControlService access = mock(AccessControlService.class);
   private final AccountLookupService lookup = mock(AccountLookupService.class);
@@ -71,6 +74,7 @@ class SecurityPositionServiceTest {
               fx,
               new OrderCostBasisService(transactions),
               dates,
+              new ValueAgeService(STALE_AFTER),
               "ECB"),
           fx,
           dates,
@@ -256,6 +260,44 @@ class SecurityPositionServiceTest {
     assertThat(result.positions().get(1).valueStatus()).isEqualTo(ValueStatus.ESTIMATED);
     assertThat(result.positions().get(1).costBasisEstimated()).isTrue();
     assertThat(result.valueStatus()).isEqualTo(ValueStatus.STALE);
+  }
+
+  // #872: one old statement is enough, whichever depot it belongs to.
+  @Test
+  void anOutdatedStatementMakesTheMergedPositionStale() {
+    UUID other = security("Other");
+    UUID depot = depot("CHF");
+    lines.add(line(depot, world).value("1000", "CHF").cost("900", "CHF"));
+    lines.add(
+        line(depot("CHF"), world)
+            .on(OLDEST_CURRENT.minusDays(1))
+            .value("500", "CHF")
+            .cost("400", "CHF")
+            .estimated());
+    lines.add(line(depot, other).value("100", "CHF").cost("90", "CHF"));
+
+    SecurityPositionsResponse result = read("CHF");
+
+    assertThat(result.positions())
+        .extracting(SecurityPositionResponse::valueStatus)
+        .containsExactly(ValueStatus.STALE, ValueStatus.CURRENT);
+    assertThat(result.valueStatus()).isEqualTo(ValueStatus.STALE);
+    assertThat(result.positions().get(0).value()).isEqualByComparingTo("1500");
+    assertThat(result.positions().get(0).unrealisedGain()).isEqualByComparingTo("200");
+  }
+
+  @Test
+  void aStatementExactlyAsOldAsTheLimitIsNotOutdated() {
+    lines.add(line(depot("CHF"), world).on(OLDEST_CURRENT).value("1000", "CHF"));
+
+    assertThat(only(read("CHF")).valueStatus()).isEqualTo(ValueStatus.CURRENT);
+  }
+
+  @Test
+  void anUnknownValueFromAnOutdatedStatementStaysUnknown() {
+    lines.add(line(depot("CHF"), world).on(OLDEST_CURRENT.minusDays(1)).cost("250", "CHF"));
+
+    assertThat(only(read("CHF")).valueStatus()).isEqualTo(ValueStatus.UNKNOWN);
   }
 
   // The value needs no rate in USD, the CHF gain a stale one.

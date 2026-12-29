@@ -3,6 +3,8 @@ package com.trackmywealth.backend.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.trackmywealth.backend.dto.AccountListItemResponse;
+import com.trackmywealth.backend.dto.AccountPositionsResponse;
 import com.trackmywealth.backend.dto.AccountSnapshotResponse;
 import com.trackmywealth.backend.dto.AccountSummaryResponse;
 import com.trackmywealth.backend.dto.AllocationResponse;
@@ -10,6 +12,7 @@ import com.trackmywealth.backend.dto.AllocationShareResponse;
 import com.trackmywealth.backend.dto.CreateAccountRequest;
 import com.trackmywealth.backend.dto.CreateSecurityRequest;
 import com.trackmywealth.backend.dto.MissingGainReason;
+import com.trackmywealth.backend.dto.PageResponse;
 import com.trackmywealth.backend.dto.RecordAccountSnapshotRequest;
 import com.trackmywealth.backend.dto.SecurityPositionResponse;
 import com.trackmywealth.backend.dto.SecurityPositionsResponse;
@@ -28,6 +31,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -36,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -53,6 +58,7 @@ class SecurityPositionControllerTest {
   private static final String PASSWORD = "correct-horse-battery-staple";
   private static final String POSITIONS = "/api/v1/positions";
   private static final String ALLOCATION = "/api/v1/positions/allocation";
+  private static final int STALE_AFTER_DAYS = 10;
 
   @Container
   static PostgreSQLContainer<?> postgres =
@@ -67,6 +73,8 @@ class SecurityPositionControllerTest {
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
     registry.add("app.rate-limit.enabled", () -> "false");
+    // #872: not the default, to show that the account and its positions follow the setting.
+    registry.add("app.valuation.snapshot-stale-after", () -> "P" + STALE_AFTER_DAYS + "D");
   }
 
   @LocalServerPort int port;
@@ -296,6 +304,44 @@ class SecurityPositionControllerTest {
         .isEqualTo(ValueStatus.STALE);
   }
 
+  // #872: one depot's statement ages past the limit; the other's stays new.
+  @Test
+  void anOutdatedStatementMakesTheMergedPositionAndTheAllocationStale() {
+    String token = bootstrapStandardUser();
+    UUID recent = createAccount(token, "Recent", "SECURITIES").id();
+    UUID old = createAccount(token, "Old", "SECURITIES").id();
+    UUID shared = createSecurity(token, "CH0038863350", "Nestle", "CHF", "EQUITY", "CH");
+    UUID single = createSecurity(token, "US9220427424", "Vanguard", "USD", "ETF", "US");
+    record(
+        token,
+        recent,
+        "0",
+        held(shared, "1", "300", "CHF", null, false),
+        held(single, "1", "100", "CHF", null, false));
+
+    LocalDate limit = today().minusDays(STALE_AFTER_DAYS);
+    recordOn(limit.minusDays(1), token, old, "0", held(shared, "1", "200", "CHF", "150", true));
+
+    SecurityPositionsResponse positions = get(token, POSITIONS, SecurityPositionsResponse.class);
+    assertThat(positions.positions())
+        .extracting(SecurityPositionResponse::securityId, SecurityPositionResponse::valueStatus)
+        .containsExactly(tuple(shared, ValueStatus.STALE), tuple(single, ValueStatus.CURRENT));
+    assertThat(positions.valueStatus()).isEqualTo(ValueStatus.STALE);
+    assertThat(get(token, ALLOCATION, AllocationResponse.class).valueStatus())
+        .isEqualTo(ValueStatus.STALE);
+    assertThat(statusesOf(token, old)).containsOnly(ValueStatus.STALE);
+    assertThat(statusesOf(token, recent)).containsOnly(ValueStatus.CURRENT);
+
+    // A statement exactly as old as the limit: only the estimated cost basis is left to report.
+    recordOn(limit, token, old, "0", held(shared, "1", "200", "CHF", "150", true));
+
+    assertThat(get(token, POSITIONS, SecurityPositionsResponse.class).valueStatus())
+        .isEqualTo(ValueStatus.ESTIMATED);
+    assertThat(get(token, ALLOCATION, AllocationResponse.class).valueStatus())
+        .isEqualTo(ValueStatus.ESTIMATED);
+    assertThat(statusesOf(token, old)).containsExactly(ValueStatus.CURRENT, ValueStatus.ESTIMATED);
+  }
+
   // #779: a currency an import only took from the statement is marked, a stated one is not.
   @Test
   void aCurrencyKnownOnlyFromAStatementIsEstimated() throws SQLException {
@@ -382,6 +428,28 @@ class SecurityPositionControllerTest {
   }
 
   // --- Helpers ------------------------------------------------------------------------------
+
+  // The account's own status, then that of its one or more positions.
+  private List<ValueStatus> statusesOf(String token, UUID accountId) {
+    List<ValueStatus> statuses = new ArrayList<>();
+    client(token)
+        .get()
+        .uri("/api/v1/accounts")
+        .exchange()
+        .expectStatus()
+        .isOk()
+        .expectBody(new ParameterizedTypeReference<PageResponse<AccountListItemResponse>>() {})
+        .returnResult()
+        .getResponseBody()
+        .content()
+        .stream()
+        .filter(account -> account.id().equals(accountId))
+        .forEach(account -> statuses.add(account.valueStatus()));
+    get(token, "/api/v1/accounts/" + accountId + "/positions", AccountPositionsResponse.class)
+        .positions()
+        .forEach(position -> statuses.add(position.valueStatus()));
+    return statuses;
+  }
 
   private static List<String> groups(List<AllocationShareResponse> shares) {
     return shares.stream().map(share -> share.key() + " " + share.share().toPlainString()).toList();

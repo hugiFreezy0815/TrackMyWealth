@@ -24987,6 +24987,9 @@ components:
             account currency; null when that gain is.
         valueStatus:
           type: string
+          description: "STALE when the exchange rate or the statement (asOf) is outdated,\
+            \ the latter as for the account's own value. ESTIMATED for an estimated\
+            \ cost basis. UNKNOWN without a valueInAccountCurrency."
           enum:
           - CURRENT
           - ESTIMATED
@@ -30319,8 +30322,9 @@ components:
           - null
         valueStatus:
           type: string
-          description: "The worst status of the accounts' values. As on an account's\
-            \ own positions, the age of the statement does not count; asOf gives it."
+          description: "The worst status of the accounts' positions. STALE when the\
+            \ value or the gain uses an outdated exchange rate, or when the oldest\
+            \ statement (asOf) is outdated, as for the account's own value."
           enum:
           - CURRENT
           - ESTIMATED

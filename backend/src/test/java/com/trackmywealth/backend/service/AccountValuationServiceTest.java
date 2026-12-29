@@ -85,7 +85,7 @@ class AccountValuationServiceTest {
       mock(AccountDataQualityService.class);
   private final FxRateService fxRateService = mock(FxRateService.class);
   private final BusinessDateService businessDateService = mock(BusinessDateService.class);
-  private final AccountValuationService service = service(STALE_AFTER);
+  private final AccountValuationService service = newService();
 
   private Account account;
 
@@ -374,15 +374,6 @@ class AccountValuationServiceTest {
     assertThat(valuation.valueSourceStale()).isFalse();
   }
 
-  @Test
-  void aNonPositiveStalenessPeriodFailsStartup() {
-    assertThatThrownBy(() -> service(Period.ZERO))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("app.valuation.snapshot-stale-after");
-    assertThatThrownBy(() -> service(Period.ofDays(-1)))
-        .isInstanceOf(IllegalArgumentException.class);
-  }
-
   // --- Custom assets, loans and cards ----------------------------------------------------------
 
   @Test
@@ -668,7 +659,7 @@ class AccountValuationServiceTest {
 
   // --- Helpers ---------------------------------------------------------------------------------
 
-  private AccountValuationService service(Period staleAfter) {
+  private AccountValuationService newService() {
     return new AccountValuationService(
         accountLookupService,
         accessControlService,
@@ -682,8 +673,8 @@ class AccountValuationServiceTest {
         accountDataQualityService,
         fxRateService,
         businessDateService,
-        "ECB",
-        staleAfter);
+        new ValueAgeService(STALE_AFTER),
+        "ECB");
   }
 
   private void withReportedHoldings(NativeAccountValue value) {
