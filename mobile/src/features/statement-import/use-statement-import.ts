@@ -6,9 +6,12 @@ import { useOnline } from '@/hooks/use-online';
 import {
   commitStatement,
   confirmStatementAccount,
+  correctStatementRow,
   discardStatement,
   downloadErrorsCsv,
+  fetchStatementRow,
   parseStatement,
+  resetStatementRow,
   routeStatement,
   setStatementRowIncluded,
   uploadStatement,
@@ -16,6 +19,7 @@ import {
   useImportCache,
   useOpenBatches,
 } from './api';
+import type { CorrectionRequest } from './correction';
 import { deletePickedCopy, shareErrorsCsv } from './device-files';
 import { pickStatementFiles } from './pick-files';
 import { keyForUploadAttempt } from './upload-key';
@@ -44,6 +48,12 @@ type Options = {
   onExit: () => void;
   otherFileBusy?: boolean;
 };
+
+/** A row and the batch version it was read at: a change of it is only valid on that version. */
+export type RowAtVersion = { row: ImportRow; version: number };
+
+/** How a correction or its reset ended; `reloaded` is the row as it is now after a 412. */
+export type RowChange = { saved: boolean; error: unknown; reloaded: RowAtVersion | null };
 
 type Recovery = (failure: unknown) => Promise<void>;
 
@@ -486,6 +496,53 @@ export function useStatementImport({
     );
   }
 
+  /**
+   * #854: a correction or its reset. The sheet it comes from stays open and shows the failure
+   * itself, with the member's input, so it does not go to the page's error line. It is sent with
+   * the version the sheet's row was read at, not the newest one: a row the member has not seen is
+   * never overwritten, also when the reload after a 412 fails.
+   */
+  async function changeRow(
+    { row, version }: RowAtVersion,
+    change: (batchThen: Batch) => ReturnType<typeof correctStatementRow>,
+  ): Promise<RowChange> {
+    if (!batch) return { saved: false, error: null, reloaded: null };
+    const batchNow = batch;
+    let error: unknown = null;
+    let reloaded: RowAtVersion | null = null;
+    const saved = await write(
+      () => change({ ...batchNow, version }),
+      (next) => cache.afterWrite(batchNow, next.batch, next.row),
+      async (failure) => {
+        error = failure;
+        const code = importProblemCode(failure);
+        if (code === 'IMPORT_BATCH_STATE') return recoverBatch(failure);
+        setError(null);
+        if (code === 'VERSION_CONFLICT') {
+          // The row is read after the batch, so it is never older than the version it goes with.
+          reloaded = await cache
+            .reload(batchNow.id)
+            .then(async (next) => {
+              const fresh = await fetchStatementRow(accountId, next.id, row.rowNumber);
+              return fresh && { row: fresh, version: next.version };
+            })
+            .catch(() => null);
+        }
+      },
+    );
+    return { saved, error, reloaded };
+  }
+
+  function correctRow(at: RowAtVersion, request: CorrectionRequest): Promise<RowChange> {
+    return changeRow(at, (batchThen) =>
+      correctStatementRow(accountId, batchThen, at.row.rowNumber, request),
+    );
+  }
+
+  function resetRow(at: RowAtVersion): Promise<RowChange> {
+    return changeRow(at, (batchThen) => resetStatementRow(accountId, batchThen, at.row.rowNumber));
+  }
+
   function commit(unknownRow: boolean) {
     if (!batch || unknownRow || !canCommit(batch, busy, online)) return;
     void write(
@@ -612,6 +669,8 @@ export function useStatementImport({
     parse,
     confirmAccount,
     switchRow,
+    correctRow,
+    resetRow,
     commit,
     discard,
     discardOpen,
