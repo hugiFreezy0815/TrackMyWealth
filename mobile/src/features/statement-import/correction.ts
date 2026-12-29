@@ -62,6 +62,31 @@ export function draftOf({ canonical }: ImportRow): CorrectionDraft {
   };
 }
 
+/**
+ * The draft after the row was reloaded: what the member edited stays, everything else takes the
+ * row's new value. Amount and direction are one value to the server, so they stay or go together.
+ */
+export function rebaseDraft(
+  draft: CorrectionDraft,
+  before: ImportRow,
+  now: ImportRow,
+): CorrectionDraft {
+  const base = draftOf(before);
+  const fresh = draftOf(now);
+  const amountEdited = draft.amount !== base.amount || draft.direction !== base.direction;
+  const { amount, direction } = amountEdited ? draft : fresh;
+  return {
+    transactionType:
+      draft.transactionType === base.transactionType
+        ? fresh.transactionType
+        : draft.transactionType,
+    bookingDate: draft.bookingDate === base.bookingDate ? fresh.bookingDate : draft.bookingDate,
+    amount,
+    direction,
+    description: draft.description === base.description ? fresh.description : draft.description,
+  };
+}
+
 /** The file's own description may be longer than a typed one, as long as it stays unchanged. */
 export function descriptionTooLong(row: ImportRow, description: string): boolean {
   const text = description.trim();

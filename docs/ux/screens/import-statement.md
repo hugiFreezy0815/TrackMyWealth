@@ -324,8 +324,10 @@ hint (PO rule).
   currency. SKIPPED rows cannot. A changed description has at most 500 characters; the file's own
   may be longer and stays valid unchanged. Values the ledger refuses are a 422 whose `detail` is
   the reason: keep the sheet open and show it.
-- A 412 reloads the batch and its rows. The sheet stays open with the input, says that the import
-  changed, and the member saves again.
+- A 412 reloads the batch and its rows. The sheet stays open, says that the import changed, and the
+  member saves again. The fields the member edited keep their input; the others show the row's new
+  values, so a correction made elsewhere is not undone unseen. Amount and direction count as one
+  field. While the row cannot be reloaded, saving again is another 412.
 
 **Undo for the member.** "Edited" rows can be reset ("Use the file's value"):
 `DELETE …/rows/{rowNumber}/correction` + `If-Match`, same answer. An ERROR row is then an error again.

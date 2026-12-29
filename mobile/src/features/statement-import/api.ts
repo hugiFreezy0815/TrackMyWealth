@@ -58,6 +58,28 @@ export function fetchBatch(accountId: string, batchId: string): Promise<Batch> {
   });
 }
 
+/**
+ * One row as the server has it now, or null when the batch no longer holds it. The API reads rows
+ * only by page. They come in the order of their numbers, which may have gaps but start at 1, so
+ * row n is on the page of index n - 1 or on an earlier one.
+ */
+export async function fetchStatementRow(
+  accountId: string,
+  batchId: string,
+  rowNumber: number,
+): Promise<ImportRow | null> {
+  for (let page = Math.floor(Math.max(rowNumber - 1, 0) / ROWS_PAGE_SIZE); page >= 0; page--) {
+    const { content } = await typedApi.get('/api/v1/accounts/{accountId}/imports/{batchId}/rows', {
+      params: { accountId, batchId },
+      query: { page, size: ROWS_PAGE_SIZE, sort: ['rowNumber,asc'] },
+    });
+    const row = content.find((candidate) => candidate.rowNumber === rowNumber);
+    if (row) return row;
+    if (content.length > 0 && content[0].rowNumber < rowNumber) return null;
+  }
+  return null;
+}
+
 export function useImportBatch(accountId: string, batchId: string) {
   return useQuery({
     queryKey: importKeys.batch(accountId, batchId),

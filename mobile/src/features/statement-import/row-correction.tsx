@@ -31,12 +31,13 @@ import {
   descriptionTooLong,
   draftOf,
   isStorableAmount,
+  rebaseDraft,
   unsigned,
   type MoneyDirection,
 } from './correction';
 import { importErrorMessageKey, type ImportRow } from './model';
 import { transactionTypeLabel, useText } from './statement-text';
-import type { RowChange, StatementImport } from './use-statement-import';
+import type { RowAtVersion, RowChange, StatementImport } from './use-statement-import';
 
 /** The row a dialog is open for: ⋯ "Correct", or "Show original" of an edited row. */
 export type OpenRow = { row: ImportRow; view: 'correct' | 'original' };
@@ -91,16 +92,31 @@ function Container({
   );
 }
 
-/** Runs a change of the row; the dialog closes once it is saved and otherwise shows why not. */
-function useRowChange(onClose: () => void) {
+/**
+ * Runs a change of the row; the dialog closes once it is saved and otherwise shows why not. After
+ * a 412 the dialog goes on with the reloaded row: `row` is the current one, not the one it opened
+ * with, and `onReload` gets both.
+ */
+function useRowChange(
+  { flow, row: opened, onClose }: Props,
+  onReload?: (before: ImportRow, now: ImportRow) => void,
+) {
   const [failure, setFailure] = useState<RowChange | null>(null);
-  const run = async (change: () => Promise<RowChange>) => {
+  const [at, setAt] = useState<RowAtVersion>(() => ({
+    row: opened,
+    version: flow.batch?.version ?? 0,
+  }));
+  const run = async (change: (at: RowAtVersion) => Promise<RowChange>) => {
     setFailure(null);
-    const result = await change();
-    if (result.saved) onClose();
-    else if (result.error) setFailure(result);
+    const result = await change(at);
+    if (result.saved) return onClose();
+    if (result.reloaded) {
+      setAt(result.reloaded);
+      onReload?.(at.row, result.reloaded.row);
+    }
+    if (result.error) setFailure(result);
   };
-  return { failure, run };
+  return { row: at.row, failure, run };
 }
 
 function ChangeFailure({ failure }: { failure: RowChange | null }) {
@@ -162,7 +178,13 @@ function FileCells({ row }: { row: ImportRow }) {
   );
 }
 
-function ResetButton({ flow, row, run }: Props & { run: ReturnType<typeof useRowChange>['run'] }) {
+function ResetButton({
+  flow,
+  run,
+}: {
+  flow: StatementImport;
+  run: ReturnType<typeof useRowChange>['run'];
+}) {
   const t = useText();
   return (
     <ActionButton
@@ -170,19 +192,22 @@ function ResetButton({ flow, row, run }: Props & { run: ReturnType<typeof useRow
       label={t('statement.correct.reset')}
       disabled={flow.busy}
       disabledReason={flow.online ? undefined : t('statement.correct.offline')}
-      onPress={() => void run(() => flow.resetRow(row.rowNumber))}
+      onPress={() => void run(flow.resetRow)}
     />
   );
 }
 
 /** ⋯ → "Correct": type, booking date, amount and description, prefilled with the row's values. */
-function CorrectRow({ flow, row, onClose }: Props) {
+function CorrectRow(props: Props) {
+  const { flow, onClose } = props;
   const intl = useIntl();
   const t = useText();
   const theme = useTheme();
-  const { failure, run } = useRowChange(onClose);
   const account = flow.account.data;
-  const [draft, setDraft] = useState(() => draftOf(row));
+  const [draft, setDraft] = useState(() => draftOf(props.row));
+  const { row, failure, run } = useRowChange(props, (before, now) =>
+    setDraft((current) => rebaseDraft(current, before, now)),
+  );
   const [amountInvalid, setAmountInvalid] = useState(false);
   const change = (part: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...part }));
   const unreadable = row.canonical === null;
@@ -260,20 +285,21 @@ function CorrectRow({ flow, row, onClose }: Props) {
         disabled={flow.busy || request === null}
         disabledReason={flow.online ? undefined : t('statement.correct.offline')}
         onPress={() => {
-          if (request) void run(() => flow.correctRow(row.rowNumber, request));
+          if (request) void run((at) => flow.correctRow(at, request));
         }}
       />
-      {row.correction ? <ResetButton flow={flow} row={row} onClose={onClose} run={run} /> : null}
+      {row.correction ? <ResetButton flow={flow} run={run} /> : null}
     </Container>
   );
 }
 
 /** "Show original": what the file said, and the way back to it. */
-function OriginalRow({ flow, row, onClose }: Props) {
+function OriginalRow(props: Props) {
+  const { flow, onClose } = props;
   const intl = useIntl();
   const t = useText();
   const theme = useTheme();
-  const { failure, run } = useRowChange(onClose);
+  const { row, failure, run } = useRowChange(props);
   const values = row.correction?.fileValues;
   const error = row.correction?.fileError;
   return (
@@ -312,7 +338,7 @@ function OriginalRow({ flow, row, onClose }: Props) {
       ) : null}
       <FileCells row={row} />
       <ChangeFailure failure={failure} />
-      <ResetButton flow={flow} row={row} onClose={onClose} run={run} />
+      {row.correction ? <ResetButton flow={flow} run={run} /> : null}
     </Container>
   );
 }

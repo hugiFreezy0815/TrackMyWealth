@@ -7,7 +7,7 @@ import { typedApi } from '@/api/typed-api';
 import { setAmountsHidden } from '@/features/privacy/amount-visibility';
 import { withIntl } from '@/i18n/test-utils';
 
-import { correctionRequest, correctionTypes, draftOf } from './correction';
+import { correctionRequest, correctionTypes, draftOf, rebaseDraft } from './correction';
 import { FakeImportServer, problem, syntheticBatch, syntheticRow } from './fake-import-server';
 import type { Account, ImportRow } from './model';
 import { StatementImportScreen } from './statement-screen';
@@ -184,6 +184,74 @@ describe('correcting an import row (#854)', () => {
     expect(await screen.findByText('Changed')).toBeTruthy();
   });
 
+  describe('when someone else corrected the same row meanwhile', () => {
+    /** The other member's correction: a fee of 20.00, on a new batch version. */
+    const correctElsewhere = (rowNumber: number) => {
+      server.batch = { ...server.batch!, version: 9 };
+      server.rows = server.rows.map((row) =>
+        row.rowNumber === rowNumber
+          ? {
+              ...row,
+              canonical: { ...row.canonical!, transactionType: 'FEE', amount: '-20.00' },
+              correction: {
+                correctedAt: '2026-12-29T10:00:00Z',
+                fileValues: row.canonical,
+                fileError: null,
+              },
+            }
+          : row,
+      );
+    };
+    const bodies = () => server.callsOf('put', ROW).map(({ options }) => options.body);
+
+    // Row 60 is not on the first page, the only one the lists hold after a reload.
+    it.each([1, 60])('keeps their values and only the own edits (row %i)', async (rowNumber) => {
+      const rows = Array.from({ length: 60 }, (_, index) => syntheticRow(index + 1, 'PARSED'));
+      await review(rows);
+      const name = `Correct Synthetic shop ${rowNumber}`;
+      await screen.findByRole('button', { name: 'Correct Synthetic shop 1' });
+      if (rowNumber > 50) await press('Load more rows');
+      await press(name);
+      await type('Description', 'Changed');
+      correctElsewhere(rowNumber);
+      await press('Save');
+      expect(await screen.findByText(/has been reloaded/)).toBeTruthy();
+      expect(screen.getByLabelText('Amount').props.value).toBe('20.00');
+      expect(screen.getByLabelText('Description').props.value).toBe('Changed');
+      expect(screen.getByRole('button', { name: "Use the file's value" })).toBeTruthy();
+      await press('Save');
+      await waitFor(() => expect(sheet()).toBeNull());
+      expect(bodies()[1]).toEqual({
+        transactionType: 'FEE',
+        bookingDate: '2026-11-08',
+        amount: '-20.00',
+        description: 'Changed',
+      });
+    });
+
+    it('does not overwrite them when the reload failed', async () => {
+      await review([syntheticRow(1, 'PARSED')]);
+      await press('Correct Synthetic shop 1');
+      await type('Description', 'Changed');
+      correctElsewhere(1);
+      // The batch loads with its new version, but no read of the rows does.
+      const { get } = server;
+      jest.mocked(typedApi.get).mockImplementation((async (path: string, options: never) => {
+        if (path.endsWith('/rows')) throw problem('INTERNAL_ERROR', 500);
+        return get(path, options);
+      }) as never);
+      await press('Save');
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+      expect(screen.queryByText(/has been reloaded/)).toBeNull();
+      jest.mocked(typedApi.get).mockImplementation(get as never);
+      await press('Save');
+      expect(await screen.findByText(/has been reloaded/)).toBeTruthy();
+      expect(server.callsOf('put', ROW).map(({ options }) => options.version)).toEqual([4, 4]);
+      expect(server.rows[0].canonical).toMatchObject({ transactionType: 'FEE', amount: '-20.00' });
+      expect(screen.getByLabelText('Amount').props.value).toBe('20.00');
+    });
+  });
+
   it('shows the original and brings an error row’s error back', async () => {
     const corrected = syntheticRow(3, 'PARSED', {
       rawData: unreadable.rawData,
@@ -239,6 +307,12 @@ describe('the values of a correction', () => {
   const row = syntheticRow(1, 'PARSED');
   it.each(['0', '0.00', '1.23456', '12345678901234567'])('refuses the amount %s', (amount) => {
     expect(correctionRequest(row, { ...draftOf(row), amount: amount as never })).toBeNull();
+  });
+  it('keeps or replaces amount and direction together after a reload', () => {
+    const now = { ...row, canonical: { ...row.canonical!, amount: '20.00' as never } };
+    const own = { ...draftOf(row), amount: '33' as never };
+    expect(rebaseDraft(own, row, now)).toMatchObject({ amount: '33', direction: 'out' });
+    expect(rebaseDraft(draftOf(row), row, now)).toEqual(draftOf(now));
   });
   it('takes a long description only when it is the file’s own', () => {
     const long = 'x'.repeat(501);
