@@ -23,7 +23,7 @@ appId: ${APP}
 - waitForAnimationToEnd
 - tapOn: "Reconcile"
 - extendedWaitUntil:
-    visible: "Dismiss with a reason.*"
+    visible: "Statement check"
     timeout: 20000
 - waitForAnimationToEnd
 - scrollUntilVisible:

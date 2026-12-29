@@ -200,11 +200,7 @@ describe('first-run gate when the workspace or portfolios request fails (#567)',
 
   /** The real overview reads the same two queries, and its banners offer the retry. */
   const overview = (
-    <OverviewScreen
-      onAddPortfolio={jest.fn()}
-      onReviewChecks={jest.fn()}
-      onPortfolio={jest.fn()}
-    />
+    <OverviewScreen onAddPortfolio={jest.fn()} onReviewChecks={jest.fn()} onPortfolio={jest.fn()} />
   );
 
   beforeEach(() => {

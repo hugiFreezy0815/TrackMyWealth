@@ -2,7 +2,7 @@
 // reports axe WCAG 2.1 AA findings and horizontal overflow. All data is synthetic.
 //   EXPO_PUBLIC_API_URL=http://localhost:8745 npx expo export -p web --output-dir <web export>
 //   node ../745-web-check/mock-server.mjs <web export> &
-//   NODE_PATH=<folder with playwright and axe-core>/node_modules node checks-web.mjs <out> [langs] [schemes] [widths]
+//   NODE_PATH=<folder with playwright and axe-core>/node_modules node checks-web.mjs <out> [langs] [schemes] [widths] [screens]
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,21 +10,45 @@ import { answers } from "./data.mjs";
 const require = createRequire(process.env.NODE_PATH + "/x.js");
 const { chromium } = require("playwright");
 const axe = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
-const [out, langs = "en,de", schemes = "light,dark", widths = "320,390,720,1100,1440"] =
-  process.argv.slice(2);
+const [
+  out,
+  langs = "en,de",
+  schemes = "light,dark",
+  widths = "320,390,720,1100,1440",
+  only = "",
+] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 
 const SCREENS = {
   overview: ["/overview", /betrifft|affects/],
   checks: ["/checks", /Privatkonto/],
   reconcile: ["/accounts/viac/reconcile?result=r1", /3a Global 100/],
+  // The reason field, open and refused while empty.
+  reason: [
+    "/accounts/viac/reconcile?result=r1",
+    /3a Global 100/,
+    async (page) => {
+      await page
+        .getByRole("radio", { name: /^(Dismiss|Mit Begründung)/ })
+        .click();
+      await page
+        .getByRole("button", { name: /^(Dismiss|Differenz ignorieren)/ })
+        .click();
+    },
+  ],
+  import: [
+    "/imports/new",
+    /Drop a file or choose|Datei ablegen oder auswählen|Choose files|Dateien auswählen/,
+  ],
   investments: ["/investments", /Datenprüfung|Data checks|Investments|Anlagen/],
 };
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 let failed = false;
 // One page per language and scheme, side by side.
-const runs = langs.split(",").flatMap((lang) => schemes.split(",").map((scheme) => [lang, scheme]));
+const runs = langs
+  .split(",")
+  .flatMap((lang) => schemes.split(",").map((scheme) => [lang, scheme]));
 await Promise.all(
   runs.map(async ([lang, colorScheme]) => {
     const context = await browser.newContext({
@@ -38,7 +62,10 @@ await Promise.all(
       console.log("page error", e.message.slice(0, 300));
     });
     await page.route("**/api/v1/**", async (route) => {
-      const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
+      const path = new URL(route.request().url()).pathname.replace(
+        "/api/v1",
+        "",
+      );
       const headers = { "Access-Control-Allow-Origin": "*" };
       if (route.request().method() !== "GET") return route.continue();
       if (answers[path]) return route.fulfill({ json: answers[path], headers });
@@ -50,20 +77,38 @@ await Promise.all(
       });
     });
     await page.goto("http://localhost:8746/", { waitUntil: "networkidle" });
-    await page.getByLabel(/^(Email|E-Mail)/).first().fill("anna@example.ch");
+    await page
+      .getByLabel(/^(Email|E-Mail)/)
+      .first()
+      .fill("anna@example.ch");
     await page.getByLabel(/^(Password|Passwort)$/).fill("synthetic-value");
-    await page.getByRole("button", { name: /^(Sign in|Anmelden)/ }).last().click();
-    await page.getByTestId("overview-section-tiles").waitFor({ timeout: 20000 });
-    for (const [name, [path, ready]] of Object.entries(SCREENS)) {
+    await page
+      .getByRole("button", { name: /^(Sign in|Anmelden)/ })
+      .last()
+      .click();
+    await page
+      .getByTestId("overview-section-tiles")
+      .waitFor({ timeout: 20000 });
+    for (const [name, [path, ready, act]] of Object.entries(SCREENS)) {
+      if (only && !only.split(",").includes(name)) continue;
       await page.evaluate((to) => {
         history.pushState({}, "", to);
         dispatchEvent(new PopStateEvent("popstate"));
       }, path);
+      if (act) {
+        await page.getByText(ready).first().waitFor({ timeout: 10000 });
+        await act(page);
+      }
       for (const width of widths.split(",").map(Number)) {
-        await page.setViewportSize({ width, height: width < 1000 ? 1300 : 900 });
+        await page.setViewportSize({
+          width,
+          height: width < 1000 ? 1300 : 900,
+        });
         await page.getByText(ready).first().waitFor({ timeout: 10000 });
         await page.waitForTimeout(400);
-        await page.screenshot({ path: join(out, `${name}-${lang}-${colorScheme}-${width}.png`) });
+        await page.screenshot({
+          path: join(out, `${name}-${lang}-${colorScheme}-${width}.png`),
+        });
         await page.evaluate(axe);
         const { violations } = await page.evaluate(() =>
           window.axe.run(document, {
@@ -79,18 +124,30 @@ await Promise.all(
             // The Overview's portfolio tabs scroll sideways (M03).
             .filter((e) => {
               for (let p = e.parentElement; p; p = p.parentElement)
-                if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth)
+                if (
+                  /auto|scroll/.test(getComputedStyle(p).overflowX) &&
+                  p.scrollWidth > p.clientWidth
+                )
                   return p === document.scrollingElement;
               return true;
             })
             .map((e) => e.textContent.slice(0, 40)),
         );
-        const bad = violations.length > 0 || wide.length > 0;
+        const lost = await page.getByText("Unmatched Route").count();
+        const bad = violations.length > 0 || wide.length > 0 || lost > 0;
         failed ||= bad;
         const found = violations.flatMap((v) =>
           v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 200)}`),
         );
-        console.log(bad ? "FAIL" : "PASS", name, lang, colorScheme, width, wide, found);
+        console.log(
+          bad ? "FAIL" : "PASS",
+          name,
+          lang,
+          colorScheme,
+          width,
+          wide,
+          found,
+        );
       }
     }
     await context.close();

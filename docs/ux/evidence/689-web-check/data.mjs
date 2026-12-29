@@ -33,9 +33,20 @@ const checks = {
       probableCause: "DUPLICATE_ENTRY",
       reconciliationId: "r1",
     }),
-    check("COST_BASIS_MISSING", { accountId: "sq", accountName: "Swissquote Depot" }),
-    check("SECURITY_UNRESOLVED", { accountId: "yuh", accountName: "Yuh", asOf: "2026-10-03" }),
-    check("UNCATEGORISED", { accountId: "pk", accountName: "Privatkonto", count: 3 }),
+    check("COST_BASIS_MISSING", {
+      accountId: "sq",
+      accountName: "Swissquote Depot",
+    }),
+    check("SECURITY_UNRESOLVED", {
+      accountId: "yuh",
+      accountName: "Yuh",
+      asOf: "2026-10-03",
+    }),
+    check("UNCATEGORISED", {
+      accountId: "pk",
+      accountName: "Privatkonto",
+      count: 3,
+    }),
   ],
   resolved: [
     {

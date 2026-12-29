@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
@@ -22,6 +23,7 @@ import { isAccessFailure } from '@/features/account-detail/access';
 import { accountTypeLabel } from '@/features/account-detail/model';
 import { InfoText, msg, SectionHeading } from '@/features/overview/overview-text';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
+import { KeyboardFrame } from '@/features/shell/modal-form-screen';
 import { ShellScreen } from '@/features/shell/screen';
 import { ScreenHeader } from '@/features/shell/screen-header';
 import { showToast } from '@/features/shell/toast';
@@ -50,6 +52,7 @@ export function ReconcileScreen({ accountId, resultId, onBack }: Props) {
   const account = useAccount(accountId);
   const portfolios = usePortfolios();
   const query = useReconciliation(accountId, resultId);
+  const focused = useIsFocused();
   const summary = isAccessFailure(account.error) ? undefined : account.data;
   const result = isAccessFailure(query.error) ? undefined : query.data;
   const statement = useStatementBalance(accountId, result?.snapshotId);
@@ -57,62 +60,64 @@ export function ReconcileScreen({ accountId, resultId, onBack }: Props) {
   const portfolio = portfolios.data?.find(({ id }) => id === summary?.portfolioId)?.name;
 
   return (
-    <ShellScreen keyboardAware>
-      <ScreenHeader
-        title={
-          summary
-            ? msg(intl, 'reconcile.header', { account: summary.name })
-            : msg(intl, 'checks.fix.reconcile')
-        }
-        back={{ label: msg(intl, 'ui.back'), onPress: onBack }}
-      />
-      {failed ? (
-        <ErrorBanner
-          error={failed.error}
-          onRetry={() => {
-            void account.refetch();
-            void query.refetch();
-          }}
+    <KeyboardFrame enabled focused={focused}>
+      <ShellScreen keyboardAware>
+        <ScreenHeader
+          title={
+            summary
+              ? msg(intl, 'reconcile.header', { account: summary.name })
+              : msg(intl, 'checks.fix.reconcile')
+          }
+          back={{ label: msg(intl, 'ui.back'), onPress: onBack }}
         />
-      ) : null}
-      {summary && result ? (
-        <>
-          <View style={{ gap: Spacing.two }}>
-            <Text
-              accessibilityRole="header"
-              style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
-            >
-              {msg(intl, 'reconcile.title')}
-            </Text>
-            <InfoText>
-              {[
-                portfolio,
-                accountTypeLabel(summary.accountType, intl),
-                msg(intl, 'reconcile.compared', {
-                  currency: result.currency,
-                  date: formatDate(result.asOf, intl.locale),
-                }),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </InfoText>
-          </View>
-          <Comparison result={result} balance={statement.data?.balance ?? null} />
-          <Resolution
-            // Another difference starts without the earlier choice and reason.
-            key={result.id}
-            accountId={accountId}
-            result={result}
-            canAddFee={summary.hasTransactions}
-            onDone={onBack}
+        {failed ? (
+          <ErrorBanner
+            error={failed.error}
+            onRetry={() => {
+              void account.refetch();
+              void query.refetch();
+            }}
           />
-        </>
-      ) : result === null ? (
-        <EmptyState title={msg(intl, 'reconcile.none')} />
-      ) : failed ? null : (
-        <LoadingSkeleton count={4} />
-      )}
-    </ShellScreen>
+        ) : null}
+        {summary && result ? (
+          <>
+            <View style={{ gap: Spacing.two }}>
+              <Text
+                accessibilityRole="header"
+                style={{ ...TypeScale.headingLarge, color: theme.textPrimary }}
+              >
+                {msg(intl, 'reconcile.title')}
+              </Text>
+              <InfoText>
+                {[
+                  portfolio,
+                  accountTypeLabel(summary.accountType, intl),
+                  msg(intl, 'reconcile.compared', {
+                    currency: result.currency,
+                    date: formatDate(result.asOf, intl.locale),
+                  }),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </InfoText>
+            </View>
+            <Comparison result={result} balance={statement.data?.balance ?? null} />
+            <Resolution
+              // Another difference starts without the earlier choice and reason.
+              key={result.id}
+              accountId={accountId}
+              result={result}
+              canAddFee={summary.hasTransactions}
+              onDone={onBack}
+            />
+          </>
+        ) : result === null ? (
+          <EmptyState title={msg(intl, 'reconcile.none')} />
+        ) : failed ? null : (
+          <LoadingSkeleton count={4} />
+        )}
+      </ShellScreen>
+    </KeyboardFrame>
   );
 }
 

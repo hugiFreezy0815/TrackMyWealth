@@ -17,29 +17,47 @@ Object.assign(state["/data-checks"].open[0], {
   affectedSections: ["PILLAR_3A"],
 });
 const settle = (status) => {
-  state[RESULT] = { ...state[RESULT], status, version: state[RESULT].version + 1 };
-  state["/data-checks"].open = state["/data-checks"].open.filter((c) => c.reconciliationId !== "r1");
+  state[RESULT] = {
+    ...state[RESULT],
+    status,
+    version: state[RESULT].version + 1,
+  };
+  state["/data-checks"].open = state["/data-checks"].open.filter(
+    (c) => c.reconciliationId !== "r1",
+  );
   return state[RESULT];
 };
 
 function own(method, path, body) {
   if (method === "GET") return state[path];
   if (method !== "POST") return undefined;
-  if (path === "/accounts/viac/transactions") return settle("RESOLVED") && { id: "t1" };
-  if (path === `${RESULT}/accept`) return body.note ? settle("ACCEPTED") : undefined;
-  if (path === `${RESULT}/dismiss`) return body.note ? settle("DISMISSED") : undefined;
+  if (path === "/accounts/viac/transactions")
+    return settle("RESOLVED") && { id: "t1" };
+  if (path === `${RESULT}/accept`)
+    return body.note ? settle("ACCEPTED") : undefined;
+  if (path === `${RESULT}/dismiss`)
+    return body.note ? settle("DISMISSED") : undefined;
   return undefined;
 }
 
 http
   .createServer(async (req, res) => {
-    const path = new URL(req.url, "http://localhost").pathname.replace("/api/v1", "");
+    const path = new URL(req.url, "http://localhost").pathname.replace(
+      "/api/v1",
+      "",
+    );
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const sent = Buffer.concat(chunks);
     const json = { "Content-Type": "application/json" };
     const body = own(req.method, path, sent.length ? JSON.parse(sent) : {});
-    if (req.method !== "GET") console.log(req.method, path, req.headers["if-match"] ?? "", sent.length && path.includes("accounts") ? String(sent) : "");
+    if (req.method !== "GET")
+      console.log(
+        req.method,
+        path,
+        req.headers["if-match"] ?? "",
+        sent.length && path.includes("accounts") ? String(sent) : "",
+      );
     if (body) return res.writeHead(200, json).end(JSON.stringify(body));
     const response = await fetch(`http://localhost:8745${req.url}`, {
       method: req.method,

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { typedApi } from '@/api/typed-api';
@@ -16,6 +16,13 @@ jest.mock('@/global.css', () => ({}));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'key-1' }));
+const mockOverlap = jest.fn();
+jest.mock('@/hooks/use-keyboard-overlap', () => ({
+  useKeyboardOverlap: (...args: [unknown, unknown, { enabled: boolean }]) => {
+    mockOverlap(args[2]);
+    return args[2].enabled ? 300 : 0;
+  },
+}));
 jest.mock('@/features/auth/use-identity', () => ({ useIdentity: () => undefined }));
 
 const get = jest.mocked(typedApi.get);
@@ -86,6 +93,16 @@ beforeEach(() => setAmountsHidden(false));
 afterEach(() => jest.resetAllMocks());
 
 describe('reconcile (M15)', () => {
+  it('Android: keeps the space the keyboard covers free, so the reason stays in view', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    serve(difference);
+    await open();
+    await choose('Dismiss with a reason');
+    expect(screen.getByTestId('form-keyboard-frame')).toHaveStyle({ paddingBottom: 300 });
+    expect(mockOverlap).toHaveBeenLastCalledWith({ enabled: true });
+    os.restore();
+  });
+
   it('shows the server figures and suggests the missing fee', async () => {
     serve(difference);
     await open();

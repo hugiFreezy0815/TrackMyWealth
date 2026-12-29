@@ -262,13 +262,13 @@ function Frame({
 }
 
 /**
- * The import's page (S7) on native: its account panel has text fields (#804). iOS: ShellScreen's
+ * A native page with text fields: the import (S7, #804) and Reconcile (M15, #689). iOS: ShellScreen's
  * scroll view moves the focused field above the keyboard itself, so nothing is measured there.
  * Android draws edge-to-edge, so the window no longer shrinks: the frame leaves the keyboard's space,
  * as S6 does (#755), while the page is the one showing (a form pushed above it has its own frame).
- * Only the import: another page form with its own keyboard frame would be padded twice (#808).
+ * Not for the add forms: a page form with its own keyboard frame would be padded twice (#808).
  */
-function KeyboardFrame({
+export function KeyboardFrame({
   enabled,
   focused,
   children,
