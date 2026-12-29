@@ -2,12 +2,12 @@
 
 All data is synthetic (`data.mjs`, API error texts from the backend).
 
-| What | Pictures |
-|---|---|
-| Review beside Figma, 390 px (M34) | [English](en-review-390.png) · [German](de-review-390.png) |
-| Review beside Figma, 1440 px (W17) | [English](en-review-1440.png) · [German](de-review-1440.png) |
-| Sheet, refused values, "Show original", unreadable row; German dark | [Web, 390 px](web-sheet.png) |
-| Sheet, keyboard, corrected row, "Show original"; dark at 1.5 text size | [Android](android.png) |
+| What                                                                   | Pictures                                                     |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Review beside Figma, 390 px (M34)                                      | [English](en-review-390.png) · [German](de-review-390.png)   |
+| Review beside Figma, 1440 px (W17)                                     | [English](en-review-1440.png) · [German](de-review-1440.png) |
+| Sheet, refused values, "Show original", unreadable row; German dark    | [Web, 390 px](web-sheet.png)                                 |
+| Sheet, keyboard, corrected row, "Show original"; dark at 1.5 text size | [Android](android.png)                                       |
 
 The Figma frames show other sample data and trade rows (#274). Figma does not draw the sheet. The
 differences are in the
