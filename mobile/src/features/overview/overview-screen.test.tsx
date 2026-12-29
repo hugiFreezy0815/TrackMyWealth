@@ -47,7 +47,6 @@ type Workspace = components['schemas']['WorkspaceResponse'];
 type Portfolio = components['schemas']['PortfolioListItemResponse'];
 type NetWorth = components['schemas']['NetWorthResponse'];
 type CashFlow = components['schemas']['CashFlowResponse'];
-type Account = components['schemas']['AccountListItemResponse'];
 
 const workspace: Workspace = { id: 'workspace-1', name: 'Family Hug', currency: 'CHF', version: 3 };
 const portfolio: Portfolio = {

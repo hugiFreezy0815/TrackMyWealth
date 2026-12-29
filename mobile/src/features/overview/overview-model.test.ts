@@ -11,7 +11,6 @@ import {
   monthKey,
   scopeCurrencies,
   unknownValuations,
-  type Account,
   type NetWorth,
   type Portfolio,
 } from './overview-model';
