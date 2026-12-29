@@ -28,7 +28,7 @@ export function DepotPositions({
   if (positions.isError) {
     return <ErrorBanner error={positions.error} onRetry={() => void positions.refetch()} />;
   }
-  const { currency, positions: all } = positions.data;
+  const { asOf, currency, positions: all } = positions.data;
   if (all.length === 0) return null;
   return (
     <View style={{ gap: Spacing.two }}>
@@ -36,6 +36,7 @@ export function DepotPositions({
         positions={all.slice(0, INLINE_POSITIONS)}
         currency={currency}
         accountName={account.name}
+        asOf={asOf}
         onOpen={open}
       />
       {all.length > INLINE_POSITIONS ? (

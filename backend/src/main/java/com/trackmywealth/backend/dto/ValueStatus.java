@@ -14,6 +14,9 @@ import java.util.Collection;
  * since is recent enough (#445) - {@code ESTIMATED} when the value rests on an approximation
  * ({@link ValueBasisValues#isApproximate}) or leaves out transactions booked before the opening
  * balance.
+ *
+ * <p>A position of a holdings statement has its own status from the same ages: that of its exchange
+ * rate and, since #872, that of the statement. An estimated cost basis makes it {@code ESTIMATED}.
  */
 public enum ValueStatus {
   CURRENT,

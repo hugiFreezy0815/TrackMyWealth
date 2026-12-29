@@ -26,7 +26,6 @@ import com.trackmywealth.backend.validation.CurrencyCodes;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.Period;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -92,7 +91,7 @@ public class AccountValuationService {
   private final FxRateService fxRateService;
   private final BusinessDateService businessDateService;
   private final String fxDefaultSource;
-  private final Period snapshotStaleAfter;
+  private final ValueAgeService valueAgeService;
 
   public AccountValuationService(
       AccountLookupService accountLookupService,
@@ -107,8 +106,8 @@ public class AccountValuationService {
       AccountDataQualityService accountDataQualityService,
       FxRateService fxRateService,
       BusinessDateService businessDateService,
-      @Value("${app.fx.default-source}") String fxDefaultSource,
-      @Value("${app.valuation.snapshot-stale-after:P45D}") Period snapshotStaleAfter) {
+      ValueAgeService valueAgeService,
+      @Value("${app.fx.default-source}") String fxDefaultSource) {
     this.accountLookupService = accountLookupService;
     this.accessControlService = accessControlService;
     this.accountMortgageRepository = accountMortgageRepository;
@@ -122,12 +121,7 @@ public class AccountValuationService {
     this.fxRateService = fxRateService;
     this.businessDateService = businessDateService;
     this.fxDefaultSource = fxDefaultSource;
-    // A non-positive period would mark every snapshot stale, one taken today included.
-    if (snapshotStaleAfter.isNegative() || snapshotStaleAfter.isZero()) {
-      throw new IllegalArgumentException(
-          "app.valuation.snapshot-stale-after must be a positive period.");
-    }
-    this.snapshotStaleAfter = snapshotStaleAfter;
+    this.valueAgeService = valueAgeService;
   }
 
   /**
@@ -667,14 +661,13 @@ public class AccountValuationService {
         warnings);
   }
 
-  // #380: a value last confirmed longer than app.valuation.snapshot-stale-after before the
-  // valuation date - a snapshot or manual valuation by its own date (LATEST_SNAPSHOT,
-  // MANUAL_VALUATION), and since #445 a loan statement by its latest payment since, or else its
-  // own date: instalments or interest payments keep it current, a loan gone quiet does not. An
-  // opening
-  // balance plus the ledger after it never goes stale (PO decision on #380, see US-05-06).
+  // #380: what confirms a value (ValueAgeService) - a snapshot or manual valuation its own date
+  // (LATEST_SNAPSHOT, MANUAL_VALUATION), and since #445 a loan statement its latest payment since,
+  // or else its own date: instalments or interest payments keep it current, a loan gone quiet does
+  // not. An opening balance plus the ledger after it never goes stale (PO decision on #380, see
+  // US-05-06).
   private boolean isStale(LocalDate confirmedOn, LocalDate asOf) {
-    return confirmedOn != null && confirmedOn.isBefore(asOf.minus(snapshotStaleAfter));
+    return valueAgeService.isOutdated(confirmedOn, asOf);
   }
 
   /**

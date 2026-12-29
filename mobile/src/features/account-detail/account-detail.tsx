@@ -750,6 +750,7 @@ export function AccountDetail({
             positions={positions.data.positions}
             currency={positions.data.currency}
             accountName={summary.name}
+            asOf={positions.data.asOf}
             positionHref={archived ? undefined : positionHref}
           />
         ) : positions.data ? (

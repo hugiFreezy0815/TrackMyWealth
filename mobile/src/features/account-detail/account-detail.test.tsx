@@ -1341,6 +1341,16 @@ describe('S3 account detail acceptance checks (#494)', () => {
     expect(screen.queryByText('Fund regular')).toBeNull();
   });
 
+  it('names the statement date of an outdated position, also in its label (#872)', async () => {
+    fakeServer(
+      summary({ holdsPositions: true }),
+      [txn(0)],
+      positionSnapshot(holding('old', { valueStatus: 'STALE' })),
+    );
+    await renderDetail({ initialTab: 'positions' });
+    expect(await screen.findByLabelText(/^Fund old, .*Price from \d/)).toBeTruthy();
+  });
+
   it('shows activity for a cash account even when a link requests positions', async () => {
     fakeServer(summary(), [txn(0)]);
     await renderDetail({ initialTab: 'positions' });

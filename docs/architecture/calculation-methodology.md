@@ -198,6 +198,13 @@ yearly mortgage statement stays current while instalments or interest payments a
 goes stale once they stop. For a stale loan, `valueSourceDate` is still the statement's date - it
 says what the figure rests on, not when it was last confirmed. A figure derived from the ledger
 alone or from the loan terms never goes stale this way.
+
+The positions of a holdings statement follow the same rule and the same setting (#872): both
+positions endpoints report them as `STALE` from the day the account's value is. A security held in
+several accounts takes the worst status, so one outdated statement is enough, and the allocation
+takes the worst status of the positions in its shares. A position without a known value stays
+`UNKNOWN`, however old its statement is.
+
 `NetWorthResponse.approximate` is `true` when any included account has an approximate basis. It
 is independent of `complete`: an approximate account is still *known* (counted in the totals), but
 the figure must not be presented as exact.
