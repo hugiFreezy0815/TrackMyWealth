@@ -20,6 +20,7 @@ import {
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import { DETAIL_PANEL_WIDTH, ShellScreen } from '@/features/shell/screen';
+import { DataChecksButton } from '@/features/data-checks/data-checks-button';
 import { GlobalImportAction } from '@/features/statement-import/import-action';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
@@ -49,6 +50,7 @@ export function InvestmentsScreen({
   onAccount,
   positionHref,
   onImport,
+  onDataChecks,
 }: {
   accountId?: string;
   /** The Overview scope currency the Depot tile showed; the subtotal uses it (default: workspace). */
@@ -59,6 +61,8 @@ export function InvestmentsScreen({
   positionHref?: (securityId: string, accountId: string) => Href;
   /** The global Import (S7 v2, #702): the phone "+" menu, the web header button. */
   onImport?: () => void;
+  /** Opens S15 from the web header (W16). */
+  onDataChecks?: () => void;
 }) {
   const intl = useIntl();
   const theme = useTheme();
@@ -165,6 +169,7 @@ export function InvestmentsScreen({
             <IconButton icon="refresh" label={msg(intl, 'investments.refresh')} onPress={refresh} />
           ) : null}
           {onImport ? <GlobalImportAction onImport={onImport} /> : null}
+          {onDataChecks ? <DataChecksButton onPress={onDataChecks} /> : null}
         </>
       }
       refreshControl={

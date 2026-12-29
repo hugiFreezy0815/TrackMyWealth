@@ -46,9 +46,9 @@ export function homeFor(administrator: boolean): '/overview' | '/reference-data'
 
 export function isCurrentRoute(pathname: string, href: NavigationItem['href']): boolean {
   if (pathname === href) return true;
-  // Portfolio tabs, accounts and transactions all open from Overview (M25r).
+  // Data checks, portfolio tabs, accounts and transactions all open from Overview (M25r).
   if (href === '/overview') {
-    return /^\/(overview|accounts|portfolios|imports)\//.test(pathname);
+    return pathname === '/checks' || /^\/(overview|accounts|portfolios|imports)\//.test(pathname);
   }
   if (href === '/investments') return pathname.startsWith('/investments/securities/');
   // Settings is reached from More on phone and tablet.

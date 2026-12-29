@@ -29,6 +29,7 @@ export function useDesktopAccountLayout() {
 export function AccountDetailLayout({
   accountId,
   initialTab,
+  initialUncategorized,
   desktop,
   linkedTransaction,
   onCloseLinkedTransaction,
@@ -36,6 +37,7 @@ export function AccountDetailLayout({
 }: {
   accountId: string;
   initialTab?: AccountDetailProps['initialTab'];
+  initialUncategorized?: boolean;
   desktop: boolean;
   linkedTransaction?: TransactionSelection;
   onCloseLinkedTransaction?: () => void;
@@ -139,6 +141,7 @@ export function AccountDetailLayout({
       <AccountDetail
         accountId={accountId}
         initialTab={initialTab}
+        initialUncategorized={initialUncategorized}
         titleRef={titleRef}
         refreshing={refreshing}
         onRefresh={() => void refresh()}

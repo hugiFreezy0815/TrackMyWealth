@@ -26,6 +26,10 @@ describe('native tab links (ADR 0010)', () => {
     expect(tabPath('/accounts/a1/transactions/t1', 'investments')).toBe(
       '/(tabs)/(investments)/accounts/a1/transactions/t1',
     );
+    expect(tabPath('/checks?kind=VALUE_STALE', 'investments')).toBe(
+      '/(tabs)/(investments)/checks?kind=VALUE_STALE',
+    );
+    expect(tabPath('/checks', null)).toBe('/(tabs)/(overview)/checks');
     expect(tabPath('/overview/p1', null)).toBe('/(tabs)/(overview)/overview/p1');
     expect(tabPath('/accounts/a1', 'more')).toBe('/(tabs)/(overview)/accounts/a1');
   });

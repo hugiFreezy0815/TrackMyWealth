@@ -11,8 +11,8 @@ import {
 } from 'react-native';
 
 import {
-  useAccounts,
   useCashFlow,
+  useDataChecks,
   useNetWorth,
   useNetWorthHistory,
   usePortfolioHistories,
@@ -30,6 +30,7 @@ import { Spacing } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
+import { affectingTotal } from '@/features/data-checks/model';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { ScreenHeader } from '@/features/shell/screen-header';
 import {
@@ -52,7 +53,6 @@ import {
   monthKey,
   portfolioReturn,
   scopeCurrencies,
-  unreconciledAccounts,
 } from './overview-model';
 import { InfoText, SectionHeading, greeting, msg } from './overview-text';
 import { PortfoliosView } from './portfolios-view';
@@ -63,7 +63,7 @@ import { AssetsLiabilitiesCard, NetWorthCard, type FinancialPart } from './total
 
 export type OverviewScreenProps = {
   onAddPortfolio: () => void;
-  onReviewAccount: (accountId: string) => void;
+  onReviewChecks: () => void;
   onPortfolio?: (portfolioId: string) => void;
   missingPortfolioNotice?: boolean;
   /** Opens Investments for the Depot tile, in the scope currency the tile shows. */
@@ -94,7 +94,7 @@ function Columns({ main, side, testID }: { main: ReactNode; side: ReactNode; tes
 /** US-01-15 / S1: independent TanStack queries, no financial arithmetic in the UI. */
 export function OverviewScreen({
   onAddPortfolio,
-  onReviewAccount,
+  onReviewChecks,
   onPortfolio,
   missingPortfolioNotice = false,
   onInvestments,
@@ -120,10 +120,10 @@ export function OverviewScreen({
   // currency-less request that would be refetched (under another key) a moment later.
   const currency = selectedCurrency ?? workspace.data?.currency;
   const netWorth = useNetWorth(currency, { enabled: currency !== undefined });
-  const accounts = useAccounts();
+  const checks = useDataChecks();
   const cashFlow = useCashFlow(month, currency, { enabled: currency !== undefined });
   const portfolioItems = portfolios.data ?? [];
-  const unreconciled = unreconciledAccounts(accounts.data ?? []);
+  const affecting = affectingTotal(checks.data?.open ?? []).length;
   const firstRun = Boolean(
     portfolios.isSuccess &&
     netWorth.isSuccess &&
@@ -153,7 +153,7 @@ export function OverviewScreen({
     workspace,
     portfolios,
     netWorth,
-    accounts,
+    checks,
     cashFlow,
     ...(showHistory ? [history] : []),
     ...portfolioHistories,
@@ -182,8 +182,8 @@ export function OverviewScreen({
       intl={intl}
     />
   ) : null;
-  const notice = unreconciled.length ? (
-    <DataStatusBanner accounts={unreconciled} intl={intl} onReviewAccount={onReviewAccount} />
+  const notice = affecting ? (
+    <DataStatusBanner count={affecting} intl={intl} onReview={onReviewChecks} />
   ) : null;
   // W01 draws the notice inside the net-worth card; without that card it stays on its own.
   const noticeInCard = desktop && !firstRun && netWorth.data !== undefined;
@@ -373,8 +373,8 @@ export function OverviewScreen({
           {asOf}
         </View>
       ) : null}
-      {accounts.isError ? (
-        <ErrorBanner error={accounts.error} onRetry={() => void accounts.refetch()} />
+      {checks.isError ? (
+        <ErrorBanner error={checks.error} onRetry={() => void checks.refetch()} />
       ) : null}
       {noticeInCard ? null : notice}
       {firstRun ? (

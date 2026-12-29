@@ -26,6 +26,12 @@ export const useCurrentUser = () =>
     queryKey: queryKeys.me,
     queryFn: () => typedApi.get('/api/v1/users/me'),
   });
+/** S15: the workspace's open data checks and those settled in the last 30 days. */
+export const useDataChecks = () =>
+  useQuery({
+    queryKey: queryKeys.dataChecks,
+    queryFn: ({ signal }) => typedApi.get('/api/v1/data-checks', { signal }),
+  });
 export const usePortfolios = () =>
   useQuery({
     queryKey: queryKeys.portfolios,

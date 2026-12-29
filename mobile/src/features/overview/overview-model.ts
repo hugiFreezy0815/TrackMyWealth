@@ -19,10 +19,6 @@ export function isFirstRunEmpty(portfolios: readonly Portfolio[], netWorth: NetW
   return onlyDefault && netWorth.accounts.length === 0;
 }
 
-export function unreconciledAccounts(accounts: readonly Account[]): Account[] {
-  return accounts.filter((account) => !account.archived && account.valueStatus === 'UNRECONCILED');
-}
-
 export function unknownValuations(netWorth: NetWorth): NetWorth['accounts'] {
   return netWorth.accounts.filter((account) => !account.valueKnown);
 }

@@ -105,6 +105,8 @@ export type AccountDetailProps = {
   accountId: string;
   onBack: () => void;
   initialTab?: 'positions' | 'activity';
+  /** Starts with the "Uncategorised" filter (S15). */
+  initialUncategorized?: boolean;
   /** The screen heading, where focus returns when the row it came from is gone. */
   titleRef?: RefObject<ComponentRef<typeof Text> | null>;
   onTransaction?: (id: string) => void;
@@ -166,6 +168,7 @@ export function AccountDetail({
   positionHref,
   selectedTransactionId,
   initialTab = 'activity',
+  initialUncategorized = false,
   onImport,
   refreshing = false,
   onRefresh,
@@ -174,7 +177,7 @@ export function AccountDetail({
   const theme = useTheme();
   const online = useOnline();
   const client = useQueryClient();
-  const [uncategorized, setUncategorized] = useState(false);
+  const [uncategorized, setUncategorized] = useState(initialUncategorized);
   const [sort, setSort] = useState<TransactionSort>('bookingDate,desc');
   const [tab, setTab] = useState(initialTab);
   const [positionFilter, setPositionFilter] = useState('');

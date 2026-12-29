@@ -30,9 +30,7 @@ export default function OverviewRoute() {
         onInvestments={(currency) =>
           router.push({ pathname: '/investments', params: { currency } })
         }
-        onReviewAccount={(accountId) =>
-          router.push({ pathname: '/accounts/[accountId]', params: { accountId } })
-        }
+        onReviewChecks={() => router.push('/checks')}
       />
     </ShellScreen>
   );

@@ -202,7 +202,7 @@ describe('first-run gate when the workspace or portfolios request fails (#567)',
   const overview = (
     <OverviewScreen
       onAddPortfolio={jest.fn()}
-      onReviewAccount={jest.fn()}
+      onReviewChecks={jest.fn()}
       onPortfolio={jest.fn()}
     />
   );

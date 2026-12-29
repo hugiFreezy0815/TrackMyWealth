@@ -11,10 +11,12 @@ export const queryRoots = {
   reversalDates: 'reversal-dates',
   categories: 'categories',
   cashFlow: 'cash-flow',
+  dataChecks: 'data-checks',
 } as const;
 
 export const queryKeys = {
   workspace: [queryRoots.workspace] as const,
+  dataChecks: [queryRoots.dataChecks] as const,
   me: [queryRoots.users, 'me'] as const,
   portfolios: [queryRoots.portfolios] as const,
   portfolio: (id: string) => [queryRoots.portfolios, id] as const,
