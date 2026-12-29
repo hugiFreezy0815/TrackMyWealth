@@ -71,6 +71,7 @@ export function historyDescription(
   };
   const kinds: Record<string, string> = {
     IMPORTED: 'txn.history.imported',
+    IMPORT_CORRECTED: 'txn.history.importCorrected',
     CREATED: 'txn.history.created',
     CATEGORY_ASSIGNED: 'txn.history.assigned',
     CATEGORY_CHANGED: 'txn.history.changed',
@@ -87,6 +88,7 @@ export function historyDescription(
       'CATEGORY_CHANGED',
       'CATEGORY_RESET',
       'CORRECTED',
+      'IMPORT_CORRECTED',
       'VOIDED',
       'DELETED',
       'RESTORED',

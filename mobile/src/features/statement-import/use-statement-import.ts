@@ -6,9 +6,11 @@ import { useOnline } from '@/hooks/use-online';
 import {
   commitStatement,
   confirmStatementAccount,
+  correctStatementRow,
   discardStatement,
   downloadErrorsCsv,
   parseStatement,
+  resetStatementRow,
   routeStatement,
   setStatementRowIncluded,
   uploadStatement,
@@ -16,6 +18,7 @@ import {
   useImportCache,
   useOpenBatches,
 } from './api';
+import type { CorrectionRequest } from './correction';
 import { deletePickedCopy, shareErrorsCsv } from './device-files';
 import { pickStatementFiles } from './pick-files';
 import { keyForUploadAttempt } from './upload-key';
@@ -44,6 +47,9 @@ type Options = {
   onExit: () => void;
   otherFileBusy?: boolean;
 };
+
+/** How a correction or its reset ended; `reloaded` after a stale version (412). */
+export type RowChange = { saved: boolean; error: unknown; reloaded: boolean };
 
 type Recovery = (failure: unknown) => Promise<void>;
 
@@ -486,6 +492,45 @@ export function useStatementImport({
     );
   }
 
+  /**
+   * #854: a correction or its reset. The sheet it comes from stays open and shows the failure
+   * itself, with the member's input, so it does not go to the page's error line.
+   */
+  async function changeRow(
+    batchNow: Batch,
+    change: () => ReturnType<typeof correctStatementRow>,
+  ): Promise<RowChange> {
+    let error: unknown = null;
+    let reloaded = false;
+    const saved = await write(
+      change,
+      (next) => cache.afterWrite(batchNow, next.batch, next.row),
+      async (failure) => {
+        error = failure;
+        const code = importProblemCode(failure);
+        if (code === 'IMPORT_BATCH_STATE') return recoverBatch(failure);
+        setError(null);
+        if (code === 'VERSION_CONFLICT') {
+          reloaded = await cache.reload(batchNow.id).then(
+            () => true,
+            () => false,
+          );
+        }
+      },
+    );
+    return { saved, error, reloaded };
+  }
+
+  async function correctRow(rowNumber: number, request: CorrectionRequest): Promise<RowChange> {
+    if (!batch) return { saved: false, error: null, reloaded: false };
+    return changeRow(batch, () => correctStatementRow(accountId, batch, rowNumber, request));
+  }
+
+  async function resetRow(rowNumber: number): Promise<RowChange> {
+    if (!batch) return { saved: false, error: null, reloaded: false };
+    return changeRow(batch, () => resetStatementRow(accountId, batch, rowNumber));
+  }
+
   function commit(unknownRow: boolean) {
     if (!batch || unknownRow || !canCommit(batch, busy, online)) return;
     void write(
@@ -612,6 +657,8 @@ export function useStatementImport({
     parse,
     confirmAccount,
     switchRow,
+    correctRow,
+    resetRow,
     commit,
     discard,
     discardOpen,

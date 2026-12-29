@@ -5,6 +5,8 @@
  */
 import { ApiError } from '@/api/client';
 
+import type { components } from '@/api/schema';
+
 import type { Batch, ImportRow, Routing } from './model';
 
 type Call = { method: string; path: string; options: Record<string, unknown> };
@@ -124,6 +126,8 @@ export class FakeImportServer {
   calls: Call[] = [];
   /** Re-check on the next PATCH: these rows change status (moves rows between filters). */
   recheckOnNextPatch: { rowNumber: number; status: string }[] = [];
+  /** What a corrected row equals in the ledger: it turns into a duplicate (#698). */
+  bookedAmount: string | null = null;
   /** An upload that never answers until its signal aborts. */
   hangUploads = false;
   private failures: { method: string; path: string; error: unknown }[] = [];
@@ -264,6 +268,71 @@ export class FakeImportServer {
         },
       };
     });
+  };
+
+  private recount(batch: Batch): Batch {
+    const count = (status: string) => this.rows.filter((row) => row.status === status).length;
+    return {
+      ...batch,
+      counts: {
+        ...batch.counts,
+        newRows: count('PARSED'),
+        duplicates: count('DUPLICATE'),
+        errors: count('ERROR'),
+        included: this.rows.filter((row) => row.included).length,
+      },
+    };
+  }
+
+  private changeRow(options: Options, change: (row: ImportRow) => ImportRow) {
+    const rowNumber = Number(options.params?.rowNumber);
+    const batch = this.write(options, (current) => {
+      this.rows = this.rows.map((row) => (row.rowNumber === rowNumber ? change(row) : row));
+      return this.recount(current);
+    });
+    return { batch, row: this.rows.find((row) => row.rowNumber === rowNumber) };
+  }
+
+  put = async (path: string, options: Options = {}): Promise<unknown> => {
+    this.take('put', path, options);
+    const values = options.body as components['schemas']['ImportRowCorrectionRequest'];
+    return this.changeRow(options, (row) => {
+      const duplicate = values.amount === this.bookedAmount;
+      const base = row.canonical ?? syntheticRow(row.rowNumber, 'PARSED').canonical;
+      return {
+        ...row,
+        status: duplicate ? 'DUPLICATE' : 'PARSED',
+        included: !duplicate,
+        error: null,
+        canonical: base && { ...base, ...values, description: values.description ?? null },
+        duplicateOf: duplicate
+          ? {
+              bookingDate: values.bookingDate,
+              amount: values.amount,
+              currency: 'EUR',
+              merchantDescription: 'Booked before',
+            }
+          : null,
+        correction: row.correction ?? {
+          correctedAt: '2026-12-29T10:00:00Z',
+          fileValues: row.canonical,
+          fileError: row.error,
+        },
+      };
+    });
+  };
+
+  delete = async (path: string, options: Options = {}): Promise<unknown> => {
+    this.take('delete', path, options);
+    return this.changeRow(options, (row) => ({
+      ...row,
+      status: row.correction?.fileError ? 'ERROR' : 'PARSED',
+      included: !row.correction?.fileError,
+      error: row.correction?.fileError ?? null,
+      canonical: row.correction?.fileValues ?? null,
+      duplicateOf: null,
+      correction: null,
+    }));
   };
 
   upload = async (path: string, options: Options): Promise<unknown> => {
