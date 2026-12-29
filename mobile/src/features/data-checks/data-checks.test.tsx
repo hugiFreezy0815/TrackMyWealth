@@ -67,6 +67,19 @@ const costBasis = check('COST_BASIS_MISSING', {
   count: 2,
   securityIds: ['a', 'b'],
 });
+const settled: ResolvedDataCheck = {
+  kind: 'BALANCE_DIFFERS',
+  accountId: 'giro',
+  accountName: 'Girokonto',
+  portfolioId: 'bank',
+  portfolioName: 'Example Bank',
+  asOf: '2026-10-30',
+  differenceAmount: '-42.10',
+  currency: 'EUR',
+  reconciliationId: 'result',
+  resolution: 'ACCEPTED',
+  resolvedAt: '2026-11-02T10:00:00Z',
+};
 const uncategorised = check('UNCATEGORISED', { count: 3 });
 
 function serve(open: DataCheck[], resolved: ResolvedDataCheck[] = []) {
@@ -185,27 +198,17 @@ describe('data checks (S15)', () => {
   });
 
   it('lists the settled differences on request', async () => {
-    serve(
-      [],
-      [
-        {
-          kind: 'BALANCE_DIFFERS',
-          accountId: 'giro',
-          accountName: 'Girokonto',
-          portfolioId: 'bank',
-          portfolioName: 'Example Bank',
-          asOf: '2026-10-30',
-          differenceAmount: '-42.10',
-          currency: 'EUR',
-          reconciliationId: 'result',
-          resolution: 'ACCEPTED',
-          resolvedAt: '2026-11-02T10:00:00Z',
-        },
-      ],
-    );
+    serve([], [settled]);
     await open();
     await fireEvent.press(await screen.findByRole('button', { name: 'Done recently' }));
     expect(screen.getByText('Girokonto: difference accepted')).toBeTruthy();
+  });
+
+  it('keeps settled differences of other accounts out of one account’s checks', async () => {
+    serve([costBasis], [settled]);
+    await open('/checks?account=depot');
+    expect(await screen.findByText('2 positions have no cost basis')).toBeTruthy();
+    expect(screen.queryByText('Done recently')).toBeNull();
   });
 
   it.each([

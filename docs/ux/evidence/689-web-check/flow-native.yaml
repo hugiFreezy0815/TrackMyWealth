@@ -1,0 +1,49 @@
+appId: ${APP}
+---
+- extendedWaitUntil:
+    visible: "1 check affects your net worth.*"
+    timeout: 30000
+- takeScreenshot: 01-banner
+- tapOn: "1 check affects your net worth.*"
+- extendedWaitUntil:
+    visible: "3a Global 100 differs from its statement"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 02-checks
+- tapOn: "Reconcile"
+- extendedWaitUntil:
+    visible: "Statement check"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 03-reconcile
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "3a Global 100 differs from its statement"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Reconcile"
+- extendedWaitUntil:
+    visible: "Dismiss with a reason.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Dismiss with a reason.*"
+- tapOn: "Dismiss with a reason.*"
+- scrollUntilVisible:
+    element: "Dismiss the difference"
+- tapOn:
+    text: "Reason"
+    index: 1
+- inputText: "Checked with the provider"
+- waitForAnimationToEnd
+- takeScreenshot: 04-reason-keyboard
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Dismiss the difference"
+- tapOn: "Dismiss the difference"
+- extendedWaitUntil:
+    notVisible: "Statement check"
+    timeout: 20000
+- assertNotVisible: "3a Global 100 differs from its statement"
+- waitForAnimationToEnd
+- takeScreenshot: 05-after-dismiss

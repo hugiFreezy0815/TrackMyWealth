@@ -76,7 +76,7 @@ The app catalogues contain the complete [English](../../mobile/src/i18n/en.json)
 | S7 Import statement | `statement.*` |
 | Shared empty states, value statuses and conflicts | `ui.empty`, `valueStatus.*`, `total.incomplete`, `conflict.*` |
 
-Use one ICU message for each sentence or label, with named parameters such as `{date}`, `{amount}` and `{name}`. Use an ICU plural for counts, as in `overview.dataStatus.unreconciled`. Keep date and amount formatting in the existing formatters and pass the formatted values into the message. Keep parameter names stable so translators can reorder them or supply new catalogues without changing screens.
+Use one ICU message for each sentence or label, with named parameters such as `{date}`, `{amount}` and `{name}`. Use an ICU plural for counts, as in `overview.dataStatus.checks`. Keep date and amount formatting in the existing formatters and pass the formatted values into the message. Keep parameter names stable so translators can reorder them or supply new catalogues without changing screens.
 
 The [API error catalogue](../api/error-codes.md) defines the codes and reactions. Shared app errors use `problem.<CODE>` for known codes and `problem.reaction.<REACTION>` for the status-based fallback. Screen-specific copy takes precedence where the next action needs more context, such as `statement.error.*` for import failures. Import row warnings and errors use the API's localised `message` field. Keep the server's diagnostic problem detail out of user-visible copy.
 

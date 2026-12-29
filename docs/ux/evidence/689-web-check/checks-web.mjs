@@ -6,6 +6,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { answers } from "./data.mjs";
 const require = createRequire(process.env.NODE_PATH + "/x.js");
 const { chromium } = require("playwright");
 const axe = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -13,92 +14,6 @@ const [out, langs = "en,de", schemes = "light,dark", widths = "320,390,720,1100,
   process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 
-const check = (kind, extra) => ({
-  kind,
-  severity: "LIMITS_DETAIL",
-  affectedSections: [],
-  accountId: "giro",
-  accountName: "Girokonto",
-  portfolioId: "p3",
-  portfolioName: "DKB",
-  securityId: null,
-  securityName: null,
-  count: 1,
-  periodStart: null,
-  asOf: "2026-10-30",
-  differenceAmount: null,
-  currency: null,
-  missingUnits: null,
-  probableCause: null,
-  reconciliationId: null,
-  importBatchIds: [],
-  securityIds: [],
-  transactionIds: [],
-  missingFields: [],
-  ...extra,
-});
-const checks = {
-  open: [
-    check("BALANCE_DIFFERS", {
-      severity: "AFFECTS_TOTAL",
-      affectedSections: ["CASH_AND_SAVINGS"],
-      differenceAmount: "-42.10",
-      currency: "EUR",
-      probableCause: "DUPLICATE_ENTRY",
-      reconciliationId: "r1",
-    }),
-    check("COST_BASIS_MISSING", { accountId: "sq", accountName: "Swissquote Depot" }),
-    check("SECURITY_UNRESOLVED", { accountId: "yuh", accountName: "Yuh", asOf: "2026-10-03" }),
-    check("UNCATEGORISED", { accountId: "pk", accountName: "Privatkonto", count: 3 }),
-  ],
-  resolved: [
-    {
-      kind: "BALANCE_DIFFERS",
-      accountId: "pk",
-      accountName: "Privatkonto",
-      portfolioId: "p1",
-      portfolioName: "PostFinance",
-      asOf: "2026-09-30",
-      differenceAmount: "5.00",
-      currency: "CHF",
-      reconciliationId: "r0",
-      resolution: "DISMISSED",
-      resolvedAt: "2026-10-05T09:00:00Z",
-    },
-  ],
-};
-const answers = {
-  "/data-checks": checks,
-  "/accounts/viac": {
-    id: "viac",
-    portfolioId: "none",
-    name: "3a Global 100",
-    accountType: "PILLAR_3A",
-    nativeCurrency: "CHF",
-    nature: "ASSET",
-    hasTransactions: true,
-    status: "ACTIVE",
-    version: 1,
-    warnings: [],
-  },
-  "/accounts/viac/reconciliations/r1": {
-    id: "r1",
-    accountId: "viac",
-    snapshotId: "s1",
-    asOf: "2026-09-30",
-    differenceAmount: "-12.40",
-    currency: "CHF",
-    probableCause: "UNRECORDED_FEE",
-    status: "OPEN",
-    resolvedAt: null,
-    createdAt: "2026-10-01T08:00:00Z",
-    resolutionNote: null,
-    resolutionTransactionId: null,
-    version: 3,
-    finalized: false,
-  },
-  "/accounts/viac/snapshots/s1": { id: "s1", balance: "48758.95" },
-};
 const SCREENS = {
   overview: ["/overview", /betrifft|affects/],
   checks: ["/checks", /Privatkonto/],

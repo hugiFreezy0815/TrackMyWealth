@@ -5,6 +5,7 @@ import { Platform, StyleSheet } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import {
+  useAccounts,
   useCashFlow,
   useDataChecks,
   useNetWorth,
@@ -39,6 +40,7 @@ jest.mock('@/api/queries/resources', () => ({
   usePortfolios: jest.fn(),
   useNetWorth: jest.fn(),
   useNetWorthHistory: jest.fn(),
+  useAccounts: jest.fn(),
   useDataChecks: jest.fn(),
   useCashFlow: jest.fn(),
 }));
@@ -197,6 +199,9 @@ function setFixtures() {
   jest
     .mocked(useNetWorth)
     .mockReturnValue(success(netWorth) as unknown as ReturnType<typeof useNetWorth>);
+  jest
+    .mocked(useAccounts)
+    .mockReturnValue(success([]) as unknown as ReturnType<typeof useAccounts>);
   jest
     .mocked(useDataChecks)
     .mockReturnValue(

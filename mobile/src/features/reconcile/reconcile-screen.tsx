@@ -187,7 +187,10 @@ function Resolution({
   const online = useOnline();
   const decision = useDecision(accountId);
   const difference = result.differenceAmount;
-  const fee = canAddFee && result.probableCause === 'UNRECORDED_FEE' && difference !== null;
+  // A booked fee that did not settle the difference is not offered again.
+  const [feeAdded, setFeeAdded] = useState(false);
+  const fee =
+    canAddFee && !feeAdded && result.probableCause === 'UNRECORDED_FEE' && difference !== null;
   const [chosen, setChosen] = useState<Decision | null>(null);
   const [note, setNote] = useState('');
   const [noteMissing, setNoteMissing] = useState(false);
@@ -210,6 +213,7 @@ function Resolution({
       {
         onSuccess: (updated) => {
           showToast('reconcile.done.' + action);
+          if (action === 'fee') setFeeAdded(true);
           // A fee that does not settle the difference leaves it open for another decision.
           if (updated.status !== 'OPEN') onDone();
         },

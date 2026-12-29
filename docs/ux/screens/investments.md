@@ -269,7 +269,7 @@ sends it.
 | M28 chips in one scrolling row, 32 px | 44 px chips that wrap | Touch targets (README rules), as on S1 and S3 |
 | M28 value card change chip, chart, period chips | Hidden | G11-1, #694 |
 | M28 "As of … · prices from the statement" | "As of …" | The response says when, not where the prices come from |
-| M28/W16 "Check your units" card, W16 "Data checks" button | Hidden | S15, #689 |
+| M28/W16 "Check your units" card | Hidden | S15, second part of #689 |
 | M28/W16 Allocation card | Hidden | G11-4: API ready (#696), card not built yet |
 | M28 Dividends & interest card | Hidden | G11-5, #697 |
 | M28 no explanation on the value card | ⓘ beside the title opens the explanation | NFR-UX-003; a link would add a line Figma does not have |

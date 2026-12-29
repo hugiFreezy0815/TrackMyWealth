@@ -136,6 +136,9 @@ function CheckList({
   const group = chosen !== 'all' && count(chosen) === 0 ? 'all' : chosen;
   const shown = group === 'all' ? scoped : scoped.filter((check) => groupOf(check) === group);
   const affecting = affectingTotal(scoped).length;
+  const settled = scope.accountId
+    ? resolved.filter(({ accountId }) => accountId === scope.accountId)
+    : resolved;
   const narrowed = Boolean(scope.accountId || scope.kind);
 
   return (
@@ -192,7 +195,7 @@ function CheckList({
           description={msg(intl, 'checks.empty.detail')}
         />
       )}
-      {resolved.length > 0 ? <DoneRecently items={resolved} /> : null}
+      {settled.length > 0 ? <DoneRecently items={settled} /> : null}
     </>
   );
 }

@@ -127,8 +127,9 @@ describe('reconcile (M15)', () => {
     await press('Add fee of CHF\u00a012.40');
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][1]).toMatchObject({ body: { amount: '-12.40' } });
-    // Still open afterwards: the member can decide again.
-    expect(await screen.findByText('Resolve the difference')).toBeTruthy();
+    // Still open afterwards: the member can decide again, but not book the fee twice.
+    await waitFor(() => expect(screen.queryByText('Add the missing fee')).toBeNull());
+    expect(screen.getByText('Accept the statement figure')).toBeTruthy();
   });
 
   it('books nothing when the difference changed since it was shown', async () => {

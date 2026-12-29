@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import {
+  useAccounts,
   useCashFlow,
   useDataChecks,
   useNetWorth,
@@ -121,6 +122,8 @@ export function OverviewScreen({
   const currency = selectedCurrency ?? workspace.data?.currency;
   const netWorth = useNetWorth(currency, { enabled: currency !== undefined });
   const checks = useDataChecks();
+  // Nothing here shows it: S3 falls back to this list while its own request fails (offline).
+  const accounts = useAccounts();
   const cashFlow = useCashFlow(month, currency, { enabled: currency !== undefined });
   const portfolioItems = portfolios.data ?? [];
   const affecting = affectingTotal(checks.data?.open ?? []).length;
@@ -154,6 +157,7 @@ export function OverviewScreen({
     portfolios,
     netWorth,
     checks,
+    accounts,
     cashFlow,
     ...(showHistory ? [history] : []),
     ...portfolioHistories,

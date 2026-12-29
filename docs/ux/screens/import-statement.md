@@ -354,7 +354,6 @@ function named in the right column.
 
 | Frames | Figma | App | Waits for |
 |---|---|---|---|
-| W17, W17b | "Data checks" button in the header | not shown | #689 / #699 (S15 data checks) |
 | M34, W17 | "Trades" table | not shown, cash bookings only | #274 |
 | M34, W17 | ⋯ per row, "Edited · Show original" | not shown | #698 |
 | W17b | Info box "PDF files cannot be mapped here. Report an unknown PDF format…" | not shown | FR-NAV-11 (format report) |
