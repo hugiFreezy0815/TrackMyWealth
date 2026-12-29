@@ -15,8 +15,6 @@ mkdirSync(out, { recursive: true });
 const APP = "http://localhost:8746";
 const T = {
   en: {
-    resume: "Continue an earlier import",
-    open: "Continue",
     correct: "Correct Synthetic grocery",
     save: "Save",
     refused: "INCOME must have a positive amount.",
@@ -28,10 +26,8 @@ const T = {
     edited: "Edited · Show original: Synthetic railway",
     reset: "Use the file's value",
     error: "Correct row 14",
-    close: "Close",
     row14: /Row 14 · not imported/,
     sheet: "Correct row",
-    dup: "Possible duplicate",
   },
   de: {
     correct: "Synthetic grocery korrigieren",
@@ -45,10 +41,8 @@ const T = {
     edited: "Bearbeitet · Original anzeigen: Synthetic railway",
     reset: "Wert der Datei verwenden",
     error: "Zeile 14 korrigieren",
-    close: "Schliessen",
     row14: /Zeile 14 · nicht importiert/,
     sheet: "Zeile korrigieren",
-    dup: "Mögliches Duplikat",
   },
 };
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -164,19 +158,6 @@ async function run(lang, colorScheme, width) {
     history.pushState({}, "", `/accounts/a1/imports/new?batchId=${batch}`);
     dispatchEvent(new PopStateEvent("popstate"));
   }, BATCH);
-  await page.waitForTimeout(1200);
-  if (!(await page.getByText(t.row14).count())) {
-    await page
-      .getByRole("button", {
-        name: /(earlier|open|offene|früher|Continue|fortsetzen|Weiter)/i,
-      })
-      .first()
-      .click();
-    await page
-      .getByRole("button", { name: /^(Continue|Fortsetzen|Weiter)/ })
-      .last()
-      .click();
-  }
   await page.getByText(t.row14).waitFor();
   await state("review");
   await button(t.correct).click();

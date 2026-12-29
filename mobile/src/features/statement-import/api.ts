@@ -209,7 +209,7 @@ export function setStatementRowIncluded(
     body: { included },
   });
 }
-/** #698: all four values; the answer is the batch and the row after the duplicate check ran again. */
+/** #698: all four values; answers the batch and the row after the duplicate check ran again. */
 export function correctStatementRow(
   accountId: string,
   batch: Batch,
@@ -275,9 +275,9 @@ export function useImportCache(accountId: string) {
 
     /**
      * After a write that answered the batch: it replaces the cached batch, and the rows follow.
-     * A switched or corrected row shows its new values at once. The server may also have re-checked other rows
-     * (US-07-17, #308): when a status count moved, what the status filters list changed, so the
-     * lists restart at page 0 (docs/api/conventions.md); otherwise the loaded pages are refetched
+     * A switched or corrected row shows its new values at once. The server may also have re-checked
+     * other rows (US-07-17, #308): when a status count moved, what the status filters list changed,
+     * so the lists restart at page 0 (docs/api/conventions.md); otherwise the loaded pages are refetched
      * in place and the member keeps their place in a long statement. The refetch is not awaited:
      * the next write may start at once, and it cancels a refetch still running.
      */
