@@ -39,7 +39,20 @@ import org.jspecify.annotations.Nullable;
  *     rests on, so a client can show how old it is - set whenever {@code balance} is, even while
  *     {@code valueKnown} is {@code false} for want of an FX rate; {@code null} when the value is
  *     derived from the ledger or the loan terms
- * @param warnings the account's data-quality warnings ({@link DataQualityWarningValues}), sorted
+ * @param warnings the data-quality warnings ({@link DataQualityWarningValues}) of the value in
+ *     {@code workspaceCurrency}, sorted
+ * @param maskedIdentifier the stored server-masked IBAN or card number, else the masked contract
+ *     number; {@code null} while none is registered; never a raw identifier
+ * @param requestedCurrency the currency asked for with {@code currency}, or the workspace's (#691)
+ * @param balanceInRequestedCurrency the same value in {@code requestedCurrency}; {@code null} when
+ *     the account has no value in it, which {@code valueKnown} does not tell: it is about {@code
+ *     workspaceCurrency}
+ * @param requestedValueStatus how far {@code balanceInRequestedCurrency} can be trusted: {@code
+ *     UNKNOWN} exactly when it is {@code null}
+ * @param statementDate for a credit card: its most recently closed statement date; {@code null}
+ *     without a statement day
+ * @param dueDate for a credit card: the due date of that statement; {@code null} while its
+ *     statement cycle is not configured
  */
 public record AccountListItemResponse(
     UUID id,
@@ -63,7 +76,13 @@ public record AccountListItemResponse(
     @Nullable String valueBasis,
     LocalDate asOf,
     @Nullable LocalDate valueSourceDate,
-    List<String> warnings) {
+    List<String> warnings,
+    @Nullable String maskedIdentifier,
+    String requestedCurrency,
+    @Nullable BigDecimal balanceInRequestedCurrency,
+    ValueStatus requestedValueStatus,
+    @Nullable LocalDate statementDate,
+    @Nullable LocalDate dueDate) {
 
   public AccountListItemResponse {
     // Defensive/immutable copy (SpotBugs EI_EXPOSE_REP).

@@ -232,6 +232,7 @@ const mockChecks = (...severities: ('AFFECTS_TOTAL' | 'LIMITS_DETAIL')[]) =>
       resolved: [],
     }) as unknown as ReturnType<typeof useDataChecks>,
   );
+
 function mockNetWorth(overrides: Partial<NetWorth>) {
   jest
     .mocked(useNetWorth)

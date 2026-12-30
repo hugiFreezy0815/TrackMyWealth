@@ -13,8 +13,6 @@ import com.trackmywealth.backend.repository.TransactionRepository;
 import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import com.trackmywealth.backend.validation.CurrencyCodes;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -100,14 +98,7 @@ public class TransactionSearchService {
   private List<UUID> activeAccountsIn(PortfolioSection section, UUID workspaceId) {
     List<Account> active =
         accountRepository.findByWorkspaceIdAndStatusOrderByCreatedAtAsc(workspaceId, ACTIVE);
-    Map<UUID, PortfolioPlacement> placements = accountService.portfolioPlacementsOf(active);
-    return active.stream()
-        .map(Account::getId)
-        .filter(
-            id ->
-                Objects.requireNonNull(placements.get(id), "account placement").section()
-                    == section)
-        .toList();
+    return PortfolioPlacement.accountsIn(section, accountService.portfolioPlacementsOf(active));
   }
 
   // A filter that cannot match anything by construction is the client's mistake, said as a 400

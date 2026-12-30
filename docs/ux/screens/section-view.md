@@ -85,12 +85,10 @@ NOVEMBER 2026
 
 1. `GET /api/v1/net-worth?currency=Cur` → `sections[]` entry with `section = {section}`:
    `subtotal`, `valueStatus`, `complete`, `accountCount`. Usually already cached from S1.
-2. The accounts of the section: for every portfolio, `GET /api/v1/portfolios/{id}/view` →
-   `sections[]` with `section = {section}` → `accounts[]` (`AccountRow`). S1 already holds the
-   portfolio list, and S2 caches the views. **Gap G9-1:** a single
-   `GET /api/v1/accounts?section={section}` with `maskedIdentifier` and `portfolioName` would
-   replace the N calls. Until then the N view calls are bounded by the portfolio count; run at
-   most four at a time.
+2. The accounts of the section: `GET /api/v1/accounts?section={section}&currency=Cur&size=200` (G9-1,
+   served since #691): its active accounts across all portfolios, oldest first, exactly the ones the
+   subtotal of request 1 counts. Paged; read the next page while there is one. The portfolio's logo
+   comes from the portfolio list S1 already holds, by `portfolioId`.
 3. Recent activity: `GET /api/v1/transactions?section={section}&size=10` (G9-2, served since #692):
    the section's active accounts only, newest first. An archived account's rows are not included.
    A voided row and its reversal stay in the list, marked by `voidedAt` and
@@ -98,9 +96,8 @@ NOVEMBER 2026
    merge sorts across accounts and pages inconsistently.
 4. Change chip: `GET /api/v1/net-worth/history?period=1M` → `sections[].change` (#477). Hidden
    while that field is not sent.
-5. Credit cards in the section: `GET /api/v1/accounts/{cardAccountId}/statement` →
-   `periodEnd`, `dueDate`, `paid`, `closingBalance`. Alternatively `AccountRow.statementDate`
-   and `dueDate` from request 2 are enough for the row line, and are preferred.
+5. Credit cards in the section: `statementDate` and `dueDate` from request 2 are enough for the row
+   line; no request per card.
 
 ## Fields
 
@@ -111,11 +108,11 @@ NOVEMBER 2026
 | 3 | Total | | `Amount`, large, *Cur* | (1) `subtotal` |
 | 4 | Status | `ValueStatusBadge`, `total.incomplete` | | (1) `valueStatus`, `complete` |
 | 5 | Change chip | `history.*` as S1 field 8 | `ChangeChip` | (4), hidden until delivered |
-| 6 | Account row: logo, name | | | portfolio `logoUrl`; `AccountRow.name` |
-| 7 | Account row: subtitle | `section.accountSubtitle` "{portfolio} · {type} · {identifier}" | | portfolio `name`; `accountType.{code}`; `maskedIdentifier` |
-| 8 | Account row: value | | `Amount` in account currency | `balance`, `currency`; `valueKnown=false` ⇒ "–" |
-| 9 | Account row: converted value | "≈ {amount}" | secondary | **Gap G9-1**: `AccountRow` has `valueInPortfolioCurrency`, not a value in *Cur*. Shown only when the portfolio currency equals *Cur*; otherwise hidden |
-| 10 | Account row: status | `ValueStatusBadge` | | `valueStatus`, `valueSourceDate` |
+| 6 | Account row: logo, name | | | portfolio `logoUrl`; (2) `name` |
+| 7 | Account row: subtitle | `section.accountSubtitle` "{portfolio} · {type} · {identifier}" | | (2) `portfolioName`; `accountType.{code}`; `maskedIdentifier` |
+| 8 | Account row: value | | `Amount` in account currency | (2) `balance`, `currency`; `balance=null` ⇒ "–" |
+| 9 | Account row: converted value | "≈ {amount}" | secondary | (2) `balanceInRequestedCurrency`, `requestedCurrency`; hidden when it is null or `requestedCurrency` equals `currency` |
+| 10 | Account row: status | `ValueStatusBadge` | | (2) `requestedValueStatus`, `valueSourceDate`: the status of the value the total counts |
 | 11 | Card row line | `section.card.statement` "Statement {date} · due {dueDate}" | short dates | `statementDate`, `dueDate` |
 | 12 | Sort menu | "Value" (default, as sent), "Name", "Portfolio" | | Sorting rows is ordering, not a computation, so it is allowed (FR-API-010 forbids only derived figures) |
 
@@ -124,7 +121,7 @@ NOVEMBER 2026
 | Action | Result |
 |---|---|
 | Tap an account | [S3 Account detail](account-detail.md); for a loan [S10](loan-detail.md); for a depot [S11](investments.md) filtered to it |
-| Tap the total | Explanation sheet: which accounts count, as-of date, FX rates (from the views' `conversionRate*`), status |
+| Tap the total | Explanation sheet: which accounts count, as-of date, FX rates (from the portfolio views' `conversionRate*`), status |
 | "See all" (Recent activity) | Full transaction list of the section: request 3, paged |
 | Breadcrumb (web) | Back to the overview tab it came from |
 
@@ -133,7 +130,7 @@ NOVEMBER 2026
 | State | Rule |
 |---|---|
 | Section without accounts (stale deep link) | `EmptyState` "No accounts of this type yet" + "Add account" → [S6](add-account.md) |
-| One portfolio view fails | Its accounts are missing; an `ErrorBanner` "Some accounts could not be loaded" with Retry; the total from request 1 stays, with "Not all values are included" |
+| The account list (request 2) fails | An `ErrorBanner` with Retry in place of the list; the total from request 1 stays |
 | Loading, refreshing, offline, error | README |
 
 ## Design decisions (vs. the getquin example)
@@ -148,9 +145,7 @@ NOVEMBER 2026
 
 ## API gaps
 
-| Gap | Needed for | Owner story |
-|---|---|---|
-| G9-1 `GET /api/v1/accounts?section=` with `maskedIdentifier`, `portfolioName`, value in the requested currency | one request instead of N; field 9 | #691 |
+None open. G9-1 (accounts by section, #691) and G9-2 (transactions by section, #692) are served.
 
 ## Acceptance checks for the UI story
 

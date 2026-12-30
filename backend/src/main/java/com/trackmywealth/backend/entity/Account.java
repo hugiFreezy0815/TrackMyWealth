@@ -304,6 +304,14 @@ public class Account {
     this.contractIdentifierMasked = contractIdentifierMasked;
   }
 
+  /**
+   * The one masked identifier that tells this account apart in a list: its own (IBAN or card
+   * number), else its contract number's (#323); {@code null} while neither is registered.
+   */
+  public String displayIdentifierMasked() {
+    return identifierMasked == null ? contractIdentifierMasked : identifierMasked;
+  }
+
   public String getJurisdiction() {
     return jurisdiction;
   }

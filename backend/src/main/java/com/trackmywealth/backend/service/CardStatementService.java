@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.service;
 
 import com.trackmywealth.backend.dto.AccountValuation;
+import com.trackmywealth.backend.dto.CardStatementDates;
 import com.trackmywealth.backend.dto.CardStatementResponse;
 import com.trackmywealth.backend.dto.SetStatementConfigRequest;
 import com.trackmywealth.backend.dto.StatementConfigResponse;
@@ -13,8 +14,12 @@ import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -183,6 +188,28 @@ public class CardStatementService {
         closingBalance,
         card.getNativeCurrency(),
         paid);
+  }
+
+  /**
+   * The current statement dates of the credit cards among {@code accounts}, keyed by account id; an
+   * account without a statement cycle has no entry. One query at most, however many accounts.
+   * Performs no access check - pass only accounts the caller may see.
+   */
+  @Transactional(readOnly = true)
+  public Map<UUID, CardStatementDates> currentStatementDatesOf(Collection<Account> accounts) {
+    List<UUID> cards =
+        accounts.stream().filter(Account::isHasStatementCycle).map(Account::getId).toList();
+    if (cards.isEmpty()) {
+      return Map.of();
+    }
+    return accountCreditCardRepository.findAllById(cards).stream()
+        .collect(
+            Collectors.toMap(
+                AccountCreditCard::getAccountId,
+                card ->
+                    new CardStatementDates(
+                        currentStatementDate(card).orElse(null),
+                        currentDueDate(card).orElse(null))));
   }
 
   /**

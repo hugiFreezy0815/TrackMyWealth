@@ -6,6 +6,7 @@ import com.trackmywealth.backend.dto.AccountSummaryResponse;
 import com.trackmywealth.backend.dto.CreateAccountRequest;
 import com.trackmywealth.backend.dto.LinkSavingsPocketRequest;
 import com.trackmywealth.backend.dto.PageResponse;
+import com.trackmywealth.backend.dto.PortfolioSection;
 import com.trackmywealth.backend.dto.ReassignAccountPortfolioRequest;
 import com.trackmywealth.backend.dto.UpdateAccountRequest;
 import com.trackmywealth.backend.error.ProblemCode;
@@ -14,6 +15,7 @@ import com.trackmywealth.backend.service.AccountListService;
 import com.trackmywealth.backend.service.AccountService;
 import com.trackmywealth.backend.service.IdempotentCreateService;
 import com.trackmywealth.backend.service.SavingsPocketService;
+import com.trackmywealth.backend.web.FilterParameters;
 import com.trackmywealth.backend.web.IfMatchVersionParser;
 import com.trackmywealth.backend.web.Paged;
 import com.trackmywealth.backend.web.ProblemCodes;
@@ -24,6 +26,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
@@ -81,14 +84,32 @@ public class AccountController {
   public PageResponse<AccountListItemResponse> listAccounts(
       @RequestParam(required = false) UUID portfolioId,
       @RequestParam(required = false) String accountType,
+      @Parameter(
+              description =
+                  "Only the accounts in this section of the net worth: the active ones its subtotal"
+                      + " counts, or the archived ones with archived=true. A blank or unknown"
+                      + " section is a 400 VALIDATION_FAILED.")
+          @RequestParam(required = false)
+          PortfolioSection section,
       @RequestParam(defaultValue = "false") boolean archived,
+      @Parameter(
+              description =
+                  "ISO 4217 code of the currency for balanceInRequestedCurrency; the workspace's"
+                      + " currency when absent or blank.")
+          @RequestParam(required = false)
+          String currency,
       @Paged(fixedOrder = "createdAt ascending, then id ascending") Pageable pageable,
-      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor,
+      HttpServletRequest request) {
+    FilterParameters.requireNotBlank(request, "section");
     // An empty parameter (?accountType=) is a filter left unset, not an unknown type.
     String type = StringUtils.hasText(accountType) ? accountType : null;
     return PageResponse.of(
         accountListService.listAccounts(
-            new AccountListFilter(portfolioId, type, archived), pageable, actor));
+            new AccountListFilter(portfolioId, type, section, archived),
+            currency,
+            pageable,
+            actor));
   }
 
   @SuccessStatus(HttpStatus.CREATED)
