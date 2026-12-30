@@ -435,20 +435,10 @@ public class ImportStatementBalanceService {
     successor = snapshotRepository.saveAndFlush(successor);
     List<SnapshotHolding> copies = new ArrayList<>(carried.size());
     for (SnapshotHolding holding : carried) {
-      SnapshotHolding copy = new SnapshotHolding();
-      copy.setSnapshotId(successor.getId());
-      copy.setSecurityId(holding.getSecurityId());
-      copy.setQuantity(holding.getQuantity());
-      copy.setReported(
-          holding.getReportedPrice(), holding.getReportedValue(), holding.getReportedCurrency());
-      copy.setImportBatchId(holding.getImportBatchId());
+      SnapshotHolding copy = holding.copyTo(successor.getId());
       // US-15-08: the cost basis moves on too, unless this batch filled it.
-      if (!batch.getId().equals(holding.getCostBasisImportBatchId())) {
-        copy.setReportedCostBasis(holding.getReportedCostBasis());
-        copy.setReportedCostBasisCurrency(holding.getReportedCostBasisCurrency());
-        copy.setCostBasisInAccountCurrency(holding.getCostBasisInAccountCurrency());
-        copy.setCostBasisEstimated(holding.isCostBasisEstimated());
-        copy.setCostBasisImportBatchId(holding.getCostBasisImportBatchId());
+      if (batch.getId().equals(copy.getCostBasisImportBatchId())) {
+        copy.clearStatementCostBasis();
       }
       copies.add(copy);
     }
@@ -501,13 +491,7 @@ public class ImportStatementBalanceService {
         holdingRepository.findBySnapshotId(snapshot.getId()).stream()
             .filter(holding -> batch.getId().equals(holding.getCostBasisImportBatchId()))
             .toList();
-    for (SnapshotHolding holding : filled) {
-      holding.setReportedCostBasis(null);
-      holding.setReportedCostBasisCurrency(null);
-      holding.setCostBasisInAccountCurrency(null);
-      holding.setCostBasisEstimated(false);
-      holding.setCostBasisImportBatchId(null);
-    }
+    filled.forEach(SnapshotHolding::clearStatementCostBasis);
     holdingRepository.saveAllAndFlush(filled);
   }
 

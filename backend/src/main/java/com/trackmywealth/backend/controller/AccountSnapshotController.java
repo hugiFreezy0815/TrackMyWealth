@@ -1,6 +1,7 @@
 package com.trackmywealth.backend.controller;
 
 import com.trackmywealth.backend.dto.AccountSnapshotResponse;
+import com.trackmywealth.backend.dto.CorrectSnapshotHoldingRequest;
 import com.trackmywealth.backend.dto.PageResponse;
 import com.trackmywealth.backend.dto.RecordAccountSnapshotRequest;
 import com.trackmywealth.backend.dto.ReplaceAccountSnapshotRequest;
@@ -152,6 +153,43 @@ public class AccountSnapshotController {
     AccountSnapshotResponse response =
         accountSnapshotService.withdrawUnitsConfirmation(
             accountId, snapshotId, IfMatchVersionParser.parse(ifMatch), actor);
+    return VersionedResponse.ok(response, response.version());
+  }
+
+  @Operation(
+      operationId = "correctAccountSnapshotHolding",
+      summary = "Correct the units or cost basis of an imported position")
+  @ProblemCodes({ProblemCode.CONFLICT, ProblemCode.UNPROCESSABLE})
+  @PutMapping("/{snapshotId}/holdings/{securityId}/correction")
+  @SendsHeaders(ResponseHeader.ETAG)
+  public ResponseEntity<AccountSnapshotResponse> correctHolding(
+      @PathVariable UUID accountId,
+      @PathVariable UUID snapshotId,
+      @PathVariable UUID securityId,
+      @RequestHeader(value = IfMatchVersionParser.HEADER, required = false) String ifMatch,
+      @Valid @RequestBody CorrectSnapshotHoldingRequest request,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+    AccountSnapshotResponse response =
+        accountSnapshotService.correctHolding(
+            accountId, snapshotId, securityId, request, IfMatchVersionParser.parse(ifMatch), actor);
+    return VersionedResponse.ok(response, response.version());
+  }
+
+  @Operation(
+      operationId = "removeAccountSnapshotHoldingCorrection",
+      summary = "Take back the correction of an imported position")
+  @ProblemCodes(ProblemCode.CONFLICT)
+  @DeleteMapping("/{snapshotId}/holdings/{securityId}/correction")
+  @SendsHeaders(ResponseHeader.ETAG)
+  public ResponseEntity<AccountSnapshotResponse> removeHoldingCorrection(
+      @PathVariable UUID accountId,
+      @PathVariable UUID snapshotId,
+      @PathVariable UUID securityId,
+      @RequestHeader(value = IfMatchVersionParser.HEADER, required = false) String ifMatch,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal actor) {
+    AccountSnapshotResponse response =
+        accountSnapshotService.removeHoldingCorrection(
+            accountId, snapshotId, securityId, IfMatchVersionParser.parse(ifMatch), actor);
     return VersionedResponse.ok(response, response.version());
   }
 }

@@ -9,6 +9,8 @@ import com.trackmywealth.backend.dto.AccountPositionsResponse;
 import com.trackmywealth.backend.dto.AccountSnapshotResponse;
 import com.trackmywealth.backend.dto.AccountSummaryResponse;
 import com.trackmywealth.backend.dto.AccountValuation;
+import com.trackmywealth.backend.dto.CorrectSnapshotHoldingRequest;
+import com.trackmywealth.backend.dto.CostBasisSource;
 import com.trackmywealth.backend.dto.CreateSecurityRequest;
 import com.trackmywealth.backend.dto.ImportBatchResponse;
 import com.trackmywealth.backend.dto.ImportBatchValues;
@@ -76,6 +78,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -1476,6 +1479,290 @@ class HoldingsImportControllerTest {
                 "SELECT count(*) FROM account_snapshot WHERE source = 'DOCUMENT'"
                     + " AND withdrawn_at IS NULL"))
         .isZero();
+  }
+
+  // --- a member's correction (#689) ----------------------------------------------------------
+
+  @Test
+  void correctedUnitsScaleTheValueAndSetThePrintedCostBasisAsideUntilTheyAreTakenBack()
+      throws Exception {
+    UUID usd = createSecurity(ShippedTemplateFixtures.HOLDING_ISIN_USD, null, "EQUITY", "USD");
+    createSecurity(ShippedTemplateFixtures.HOLDING_ISIN_CHF, null, "EQUITY", "CHF");
+    createSecurity(null, ShippedTemplateFixtures.HOLDING_CRYPTO, "CRYPTO", "CHF");
+    byte[] statement = ShippedTemplateFixtures.swissquoteCostBasisHoldings();
+    commit(upload(depot, statement, null));
+    AccountSnapshotResponse imported = confirmUnits(snapshots(depot).get(0));
+    SnapshotHoldingResponse printed = holdingOf(imported, usd);
+    assertThat(printed.quantity()).isEqualByComparingTo("10");
+    assertThat(printed.reportedValue()).isEqualByComparingTo("1000");
+    assertThat(printed.correction()).isNull();
+
+    AccountSnapshotResponse corrected = corrected(imported, usd, units("15"));
+
+    SnapshotHoldingResponse holding = holdingOf(corrected, usd);
+    assertThat(holding.quantity()).isEqualByComparingTo("15");
+    assertThat(holding.reportedValue()).isEqualByComparingTo("1500");
+    assertThat(holding.reportedPrice()).isEqualByComparingTo(printed.reportedPrice());
+    // 750 is what 10 units cost, so 15 have no known cost and no gain.
+    assertThat(holding.reportedCostBasis()).isNull();
+    assertThat(positionOf(usd).unrealisedGain()).isNull();
+    assertThat(positionOf(usd).value()).isEqualByComparingTo("1500");
+    assertThat(holding.correction().statementQuantity()).isEqualByComparingTo("10");
+    assertThat(holding.correction().statementValue()).isEqualByComparingTo("1000");
+    assertThat(holding.correction().statementCostBasis()).isEqualByComparingTo("750");
+    assertThat(holding.correction().statementCostBasisCurrency()).isEqualTo("USD");
+    assertThat(holding.correction().costBasisEntered()).isFalse();
+    assertThat(corrected.version()).isGreaterThan(imported.version());
+    assertThat(corrected.updatedAt()).isNotNull();
+    // The member had confirmed other units.
+    assertThat(imported.unitsConfirmedAt()).isNotNull();
+    assertThat(corrected.unitsConfirmedAt()).isNull();
+    // The file still says what this snapshot's statement says: a duplicate, not a conflict.
+    assertThat(upload(depot, statement, null).holdings().snapshot())
+        .isEqualTo(ImportSnapshotValues.ALREADY_RECORDED);
+
+    // Corrected again, the figures still start from the statement's.
+    AccountSnapshotResponse again =
+        corrected(
+            corrected,
+            usd,
+            new CorrectSnapshotHoldingRequest(
+                new BigDecimal("20"), new BigDecimal("1600"), "USD", null, true));
+    assertThat(holdingOf(again, usd).reportedValue()).isEqualByComparingTo("2000");
+    assertThat(holdingOf(again, usd).correction().statementQuantity()).isEqualByComparingTo("10");
+    assertThat(positionOf(usd).unrealisedGain()).isEqualByComparingTo("400");
+    assertThat(positionOf(usd).costBasisSource()).isEqualTo(CostBasisSource.ENTERED);
+    assertThat(positionOf(usd).costBasisEstimated()).isTrue();
+
+    AccountSnapshotResponse restored = body(removal(again, usd));
+    assertThat(holdingOf(restored, usd)).isEqualTo(printed);
+    assertThat(positionOf(usd).unrealisedGain()).isEqualByComparingTo("250");
+    assertThat(positionOf(usd).costBasisSource()).isEqualTo(CostBasisSource.STATEMENT);
+    // Without a correction there is nothing to take back; the statement's own units are none.
+    assertThat(body(removal(restored, usd))).isEqualTo(restored);
+    assertThat(holdingOf(corrected(restored, usd, units("10.0")), usd)).isEqualTo(printed);
+  }
+
+  @Test
+  void anEnteredCostBasisGivesTheGainAndNoImportReplacesIt() throws Exception {
+    createAllSecurities();
+    byte[] statement = ShippedTemplateFixtures.swissquoteHoldings();
+    commit(upload(depot, statement, null));
+    execute(
+        "UPDATE snapshot_holding SET reported_cost_basis = NULL,"
+            + " reported_cost_basis_currency = NULL");
+    UUID chf = securityId(ShippedTemplateFixtures.HOLDING_ISIN_CHF);
+    AccountSnapshotResponse imported = confirmUnits(snapshots(depot).get(0));
+    BigDecimal value = holdingOf(imported, chf).reportedValue();
+
+    AccountSnapshotResponse entered = corrected(imported, chf, cost("100", "CHF"));
+
+    assertThat(holdingOf(entered, chf).reportedCostBasis()).isEqualByComparingTo("100");
+    assertThat(holdingOf(entered, chf).reportedValue()).isEqualByComparingTo(value);
+    assertThat(holdingOf(entered, chf).correction().costBasisEntered()).isTrue();
+    assertThat(holdingOf(entered, chf).correction().statementCostBasis()).isNull();
+    // The units are the ones the member confirmed.
+    assertThat(entered.unitsConfirmedAt()).isEqualTo(imported.unitsConfirmedAt());
+    assertThat(positionOf(chf).costBasisSource()).isEqualTo(CostBasisSource.ENTERED);
+    assertThat(positionOf(chf).unrealisedGain())
+        .isEqualByComparingTo(value.subtract(new BigDecimal("100")));
+
+    // The other positions get the cost basis the statement prints; this one keeps the member's.
+    commit(upload(depot, statement, null));
+    AccountSnapshotResponse filled = snapshots(depot).get(0);
+    assertThat(holdingOf(filled, chf)).isEqualTo(holdingOf(entered, chf));
+    assertThat(
+            holdingOf(filled, securityId(ShippedTemplateFixtures.HOLDING_ISIN_USD))
+                .reportedCostBasis())
+        .isEqualByComparingTo("4926");
+  }
+
+  @Test
+  void rollingBackAFilledCostBasisLeavesTheCorrectionButNotTheFill() throws Exception {
+    createAllSecurities();
+    byte[] statement = ShippedTemplateFixtures.swissquoteHoldings();
+    commit(upload(depot, statement, null));
+    execute(
+        "UPDATE snapshot_holding SET reported_cost_basis = NULL,"
+            + " reported_cost_basis_currency = NULL");
+    ImportBatchResponse filled = commit(upload(depot, statement, null));
+    UUID usd = securityId(ShippedTemplateFixtures.HOLDING_ISIN_USD);
+    UUID chf = securityId(ShippedTemplateFixtures.HOLDING_ISIN_CHF);
+    AccountSnapshotResponse snapshot = corrected(snapshots(depot).get(0), usd, units("1.5"));
+    snapshot = corrected(snapshot, chf, cost("100", "CHF"));
+    assertThat(holdingOf(snapshot, usd).correction().statementCostBasis())
+        .isEqualByComparingTo("4926");
+
+    rollback(get(depot, filled.id()));
+
+    AccountSnapshotResponse after = snapshots(depot).get(0);
+    assertThat(holdingOf(after, usd).quantity()).isEqualByComparingTo("1.5");
+    assertThat(holdingOf(after, usd).correction().statementCostBasis()).isNull();
+    assertThat(holdingOf(after, chf).reportedCostBasis()).isEqualByComparingTo("100");
+    AccountSnapshotResponse restored = body(removal(body(removal(after, usd)), chf));
+    assertThat(restored.holdings())
+        .allSatisfy(holding -> assertThat(holding.reportedCostBasis()).isNull());
+  }
+
+  @Test
+  void aCorrectionMovesOnWithThePositionsOfAnotherImport() throws Exception {
+    createWorkbookSecurities();
+    ImportBatchResponse cash =
+        commit(upload(depot, ShippedTemplateFixtures.postfinanceCashWorkbook(), EXPORT_DATE));
+    UUID recorded = documentSnapshotId();
+    dismissedResult(recorded);
+    recordSnapshot(EXPORT_DATE.plusDays(10), "1300.00");
+    commit(upload(depot, ShippedTemplateFixtures.postfinancePositionsWorkbook(), EXPORT_DATE));
+    AccountSnapshotResponse before = snapshot(recorded);
+    UUID security = before.holdings().get(0).securityId();
+    SnapshotHoldingResponse corrected =
+        holdingOf(corrected(before, security, units("7.25")), security);
+
+    rollback(get(depot, cash.id()));
+
+    UUID successor = documentSnapshotId();
+    assertThat(successor).isNotEqualTo(recorded);
+    SnapshotHoldingResponse moved = holdingOf(snapshot(successor), security);
+    assertThat(moved.quantity()).isEqualByComparingTo("7.25");
+    assertThat(moved.reportedValue()).isEqualByComparingTo(corrected.reportedValue());
+    assertThat(moved.correction()).isEqualTo(corrected.correction());
+    // The statement it came from is history now.
+    correction(snapshot(recorded), security, units("8"))
+        .expectStatus()
+        .isEqualTo(HttpStatus.CONFLICT);
+  }
+
+  @Test
+  void aCorrectionMustBeCompleteCurrentAndOfAnImportedPosition() throws Exception {
+    createAllSecurities();
+    commit(upload(depot, ShippedTemplateFixtures.swissquoteHoldings(), null));
+    AccountSnapshotResponse imported = snapshots(depot).get(0);
+    UUID chf = securityId(ShippedTemplateFixtures.HOLDING_ISIN_CHF);
+    BigDecimal one = BigDecimal.ONE;
+
+    for (CorrectSnapshotHoldingRequest incomplete :
+        List.of(
+            new CorrectSnapshotHoldingRequest(null, null, null, null, null),
+            new CorrectSnapshotHoldingRequest(one, null, "CHF", null, null),
+            new CorrectSnapshotHoldingRequest(one, null, null, one, null),
+            new CorrectSnapshotHoldingRequest(null, one, null, null, null),
+            // The account is in CHF, so there is no second cost.
+            new CorrectSnapshotHoldingRequest(null, one, "CHF", one, null),
+            // A value beyond what the database holds.
+            units("999999999999999999"))) {
+      expectProblem(correction(imported, chf, incomplete), 422, ProblemCode.UNPROCESSABLE);
+    }
+    expectProblem(correction(imported, chf, units("0")), 400, ProblemCode.VALIDATION_FAILED);
+    expectProblem(correction(imported, UUID.randomUUID(), units("1")), 404, ProblemCode.NOT_FOUND);
+
+    corrected(imported, chf, units("1"));
+    // The version the member saw is outdated now.
+    expectProblem(correction(imported, chf, units("2")), 412, ProblemCode.VERSION_CONFLICT);
+    expectProblem(removal(imported, chf), 412, ProblemCode.VERSION_CONFLICT);
+    AccountSnapshotResponse current = snapshot(imported.id());
+
+    // A snapshot entered by hand is replaced as a whole instead.
+    AccountSnapshotResponse byHand =
+        client()
+            .post()
+            .uri("/api/v1/accounts/" + depot + "/snapshots")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                new RecordAccountSnapshotRequest(
+                    STATEMENT_DATE.plusDays(1),
+                    null,
+                    List.of(new SnapshotHoldingRequest(chf, one, null, null))))
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .expectBody(AccountSnapshotResponse.class)
+            .returnResult()
+            .getResponseBody();
+    expectProblem(correction(byHand, chf, units("2")), 409, ProblemCode.CONFLICT);
+
+    String owner = token;
+    token = secondWorkspaceToken();
+    expectProblem(correction(current, chf, units("2")), 404, ProblemCode.NOT_FOUND);
+    expectProblem(removal(current, chf), 404, ProblemCode.NOT_FOUND);
+    token = owner;
+    assertThat(snapshot(imported.id())).isEqualTo(current);
+  }
+
+  private static CorrectSnapshotHoldingRequest units(String quantity) {
+    return new CorrectSnapshotHoldingRequest(new BigDecimal(quantity), null, null, null, null);
+  }
+
+  private static CorrectSnapshotHoldingRequest cost(String costBasis, String currency) {
+    return new CorrectSnapshotHoldingRequest(null, new BigDecimal(costBasis), currency, null, null);
+  }
+
+  private RestTestClient.ResponseSpec correction(
+      AccountSnapshotResponse snapshot, UUID security, CorrectSnapshotHoldingRequest request) {
+    return client()
+        .put()
+        .uri(snapshotUri(snapshot.id()) + "/holdings/" + security + "/correction")
+        .header(HttpHeaders.IF_MATCH, etag(snapshot.version()))
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(request)
+        .exchange();
+  }
+
+  private AccountSnapshotResponse corrected(
+      AccountSnapshotResponse snapshot, UUID security, CorrectSnapshotHoldingRequest request) {
+    return body(correction(snapshot, security, request));
+  }
+
+  private RestTestClient.ResponseSpec removal(AccountSnapshotResponse snapshot, UUID security) {
+    return client()
+        .delete()
+        .uri(snapshotUri(snapshot.id()) + "/holdings/" + security + "/correction")
+        .header(HttpHeaders.IF_MATCH, etag(snapshot.version()))
+        .exchange();
+  }
+
+  private AccountSnapshotResponse confirmUnits(AccountSnapshotResponse snapshot) {
+    return body(
+        client()
+            .put()
+            .uri(snapshotUri(snapshot.id()) + "/units-confirmation")
+            .header(HttpHeaders.IF_MATCH, etag(snapshot.version()))
+            .exchange());
+  }
+
+  private AccountSnapshotResponse snapshot(UUID id) {
+    return body(client().get().uri(snapshotUri(id)).exchange());
+  }
+
+  private String snapshotUri(UUID id) {
+    return "/api/v1/accounts/" + depot + "/snapshots/" + id;
+  }
+
+  private static AccountSnapshotResponse body(RestTestClient.ResponseSpec response) {
+    return response
+        .expectStatus()
+        .isOk()
+        .expectBody(AccountSnapshotResponse.class)
+        .returnResult()
+        .getResponseBody();
+  }
+
+  private static SnapshotHoldingResponse holdingOf(
+      AccountSnapshotResponse snapshot, UUID security) {
+    return snapshot.holdings().stream()
+        .filter(holding -> holding.securityId().equals(security))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private AccountPositionResponse positionOf(UUID security) {
+    return positions().positions().stream()
+        .filter(position -> position.securityId().equals(security))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private UUID securityId(String isin) {
+    return (UUID) rowsOf("SELECT id FROM security WHERE isin = ?", isin).get(0).get("id");
   }
 
   // --- refusals ------------------------------------------------------------------------------

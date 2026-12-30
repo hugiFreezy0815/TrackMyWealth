@@ -328,7 +328,11 @@ public class AccountPositionsService {
         orders == null ? holding.getReportedCostBasisCurrency() : orders.currency();
     BigDecimal costInAccountCurrency =
         orders == null ? holding.getCostBasisInAccountCurrency() : null;
-    CostBasisSource source = sourceOf(costBasis, orders != null, recorded);
+    CostBasisSource source =
+        sourceOf(
+            costBasis,
+            orders != null,
+            holding.isCostBasisEntered() ? CostBasisSource.ENTERED : recorded);
     // Calculated from recorded orders, never estimated - whatever the flag of the missing cost.
     boolean estimated = orders == null && holding.isCostBasisEstimated();
 

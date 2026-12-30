@@ -345,9 +345,14 @@ public class ImportSnapshotCompletionService {
   private static List<SnapshotHolding> fillableCostBases(
       List<SnapshotHolding> held, Map<UUID, BigDecimal> costBases) {
     return held.stream()
-        .filter(holding -> holding.getReportedCostBasis() == null)
+        .filter(ImportSnapshotCompletionService::takesCostBasis)
         .filter(holding -> costBases.containsKey(holding.getSecurityId()))
         .toList();
+  }
+
+  // #689: on a position a member corrected, the member's figures stand.
+  private static boolean takesCostBasis(SnapshotHolding holding) {
+    return holding.getReportedCostBasis() == null && !holding.isCorrected();
   }
 
   // US-15-08: sets the cost basis of each held position that has none, as the statement prints it,
@@ -363,7 +368,7 @@ public class ImportSnapshotCompletionService {
     List<SnapshotHolding> filled = new ArrayList<>();
     for (SnapshotHolding holding : holdingRepository.findBySnapshotId(snapshot.getId())) {
       ImportSnapshotHolding position = printed.get(holding.getSecurityId());
-      if (holding.getReportedCostBasis() == null && position != null) {
+      if (takesCostBasis(holding) && position != null) {
         // Only positions that print a cost basis are in printed.
         BigDecimal costBasis = Objects.requireNonNull(position.costBasis(), "costBasis");
         holding.setReportedCostBasis(costBasis.setScale(FxRateService.MONEY_SCALE));
@@ -452,11 +457,13 @@ public class ImportSnapshotCompletionService {
   }
 
   // Per security, in the snapshot's order then the statement's: a quantity only one side has, or
-  // two that differ. Quantities compare by value (25 is 25.0000000000).
+  // two that differ. Quantities compare by value (25 is 25.0000000000), and with what the
+  // snapshot's
+  // own statement lists, not with a member's correction (#689).
   private List<ImportSnapshotPlan.Conflict> holdingConflicts(
       List<SnapshotHolding> held, Map<UUID, BigDecimal> statement) {
     Map<UUID, BigDecimal> snapshot = new LinkedHashMap<>();
-    held.forEach(holding -> snapshot.put(holding.getSecurityId(), holding.getQuantity()));
+    held.forEach(holding -> snapshot.put(holding.getSecurityId(), holding.getStatementQuantity()));
     Set<UUID> securities = new LinkedHashSet<>(snapshot.keySet());
     securities.addAll(statement.keySet());
     List<UUID> differing =

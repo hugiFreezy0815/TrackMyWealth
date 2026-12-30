@@ -4,6 +4,7 @@ import com.trackmywealth.backend.dto.StatementUnits;
 import com.trackmywealth.backend.entity.SnapshotHolding;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -24,6 +25,9 @@ public interface SnapshotHoldingRepository extends JpaRepository<SnapshotHolding
   void deleteBySnapshotId(@Param("snapshotId") UUID snapshotId);
 
   List<SnapshotHolding> findBySnapshotId(UUID snapshotId);
+
+  // At most one: uq_snapshot_holding_security (V33).
+  Optional<SnapshotHolding> findBySnapshotIdAndSecurityId(UUID snapshotId, UUID securityId);
 
   /**
    * US-07-45: the units of {@code securityIds} each holdings statement in effect lists, by date

@@ -77,7 +77,7 @@ words them. Archived accounts are not checked.
 | `BALANCE_DIFFERS` | "{account} differs from its statement" | an open reconciliation difference: `differenceAmount`, `currency`, `asOf`, `probableCause`, `reconciliationId` | M15 Reconcile (accept / dismiss / reopen endpoints exist) |
 | `VALUE_UNKNOWN` | "The value of {account} is unknown" | the account has no known value | add a valuation / opening balance ([S6](add-account.md) step 2) or import a statement. No import button when `accountHasTransactions` is false: a car or vested benefits have no statement |
 | `VALUE_STALE` | "{account}: newest statement is from {date}" | the value's source is old (`asOf`). An old exchange rate alone is not reported: no member can fix it | import a statement ([S7](import-statement.md)), under the same condition |
-| `COST_BASIS_MISSING` | "{n} positions have no cost basis" | `count`, `securityIds` per depot | per position: enter a cost basis. This works today by replacing the newest holdings snapshot with `reportedCostBasis` set on that holding (`PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}` + `If-Match`, the other holdings unchanged). **G15-2** asks for a single-position endpoint so the app need not resend the whole snapshot. #589 also reads it from statements |
+| `COST_BASIS_MISSING` | "{n} positions have no cost basis" | `count`, `securityIds` per depot | per position: enter a cost basis, with its currency, through the [correction](#correcting-an-imported-position) of that position. #589 also reads it from statements |
 | `COST_BASIS_FOREIGN` | "{n} positions have a cost basis in another currency" | `count`, `securityIds` per depot | info only, with the explanation |
 | `SECURITY_UNRESOLVED` | "{n} securities could not be identified" | one per open holdings import: `count`, `importBatchIds` | "Find security" (`POST /api/v1/securities` with the position's `ticker`, or its ISIN if it has one), in the S7 v2 review. New securities with an ISIN are added by the import and not counted (#779) |
 | `SECURITY_INCOMPLETE` | "{security}: asset class and country missing" | one per held security, however many depots hold it: `securityId`, `missingFields`; no account | info; explains "Unknown" in the allocation |
@@ -124,10 +124,25 @@ Compare with your broker's app or statement.
   The server clears it when the snapshot's units change. The answers per row stay on the device.
 - "Differs" asks "What does your broker show?" (units field), then offers:
   1. **Import a newer holdings statement** ([S7](import-statement.md)),
-  2. **Correct the units of this snapshot**: `PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}`
-     (`ReplaceAccountSnapshotRequest`) + `If-Match`. The value is then marked by the server as
-     the member's entry.
+  2. **Correct the units of this snapshot**: the [correction](#correcting-an-imported-position) of
+     that position. It takes back a confirmation of the snapshot's units.
 - getquin's "No" leads nowhere. Ours always ends in one of these two fixes or "Ask me later".
+
+### Correcting an imported position
+
+The server keeps an imported snapshot as the statement reports it: replacing it is refused (409).
+A member corrects one position instead (PO 2026-12-30, #689):
+
+- `PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}/holdings/{securityId}/correction` +
+  `If-Match`, with `quantity`, `costBasis` (and `costBasisCurrency`) or both. It is the whole
+  correction: a figure left out is the statement's again. `DELETE` takes the correction back.
+- The holding then has the corrected figures; its `correction` has the statement's.
+- The value of corrected units is the statement's value in proportion to the units.
+- A cost basis the statement prints is the cost of the units it prints. With other units the
+  position has no cost basis until the member enters one: no wrong gain.
+- Importing the same statement again stays a duplicate and never changes the member's figures.
+  Rolling the import back removes the position with its correction.
+- A snapshot entered by hand is not corrected but replaced (`PUT …/snapshots/{snapshotId}`).
 
 ## Inline signals on other screens
 
@@ -198,11 +213,11 @@ stays for another decision.
 
 G15-4 and G15-5 were found while building M15.
 
-G15-1 (`GET /api/v1/data-checks`) and G15-3 (units confirmation) are served since #699.
+G15-1 (`GET /api/v1/data-checks`) and G15-3 (units confirmation) are served since #699, G15-2 (the
+cost basis of one position) with the correction above.
 
 | Gap | Needed for | Owner story |
 |---|---|---|
-| G15-2 write the cost basis of one position without resending the snapshot (optional; the snapshot `PUT` works) | simpler `COST_BASIS_MISSING` fix | EPIC 15, with #589 |
 | G15-4 the balance calculated from the transactions on a reconciliation result | M15 "Calculated from transactions" | open |
 | G15-5 the date of the last statement that matched | M15 "last match" | open |
 
