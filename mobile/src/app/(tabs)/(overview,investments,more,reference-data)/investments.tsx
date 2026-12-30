@@ -46,6 +46,7 @@ export default function InvestmentsRoute() {
         tabHref(positionDetailHref(securityId, accountId), 'investments')
       }
       onImport={() => router.push('/imports/new' as Href)}
+      onDataChecks={() => router.push('/checks')}
       onAccount={(accountId, tab) =>
         router.push({ pathname: '/accounts/[accountId]', params: { accountId, tab } })
       }

@@ -77,7 +77,11 @@ public class ReconciliationController {
   @Operation(
       operationId = "acceptReconciliation",
       summary = "Accept a difference with an adjusting entry")
-  @ProblemCodes({ProblemCode.RECONCILIATION_STALE, ProblemCode.RECONCILIATION_FINALIZED})
+  @ProblemCodes({
+    ProblemCode.ACCOUNT_ARCHIVED,
+    ProblemCode.RECONCILIATION_STALE,
+    ProblemCode.RECONCILIATION_FINALIZED
+  })
   @PostMapping("/{resultId}/accept")
   @SendsHeaders(ResponseHeader.ETAG)
   public ResponseEntity<ReconciliationResultResponse> accept(
@@ -93,7 +97,11 @@ public class ReconciliationController {
   }
 
   @Operation(operationId = "dismissReconciliation", summary = "Dismiss a difference")
-  @ProblemCodes({ProblemCode.RECONCILIATION_STALE, ProblemCode.RECONCILIATION_FINALIZED})
+  @ProblemCodes({
+    ProblemCode.ACCOUNT_ARCHIVED,
+    ProblemCode.RECONCILIATION_STALE,
+    ProblemCode.RECONCILIATION_FINALIZED
+  })
   @PostMapping("/{resultId}/dismiss")
   @SendsHeaders(ResponseHeader.ETAG)
   public ResponseEntity<ReconciliationResultResponse> dismiss(
@@ -111,7 +119,11 @@ public class ReconciliationController {
   @Operation(
       operationId = "reopenReconciliation",
       summary = "Reopen an accepted or dismissed difference")
-  @ProblemCodes({ProblemCode.RECONCILIATION_STALE, ProblemCode.RECONCILIATION_FINALIZED})
+  @ProblemCodes({
+    ProblemCode.ACCOUNT_ARCHIVED,
+    ProblemCode.RECONCILIATION_STALE,
+    ProblemCode.RECONCILIATION_FINALIZED
+  })
   @PostMapping("/{resultId}/reopen")
   @SendsHeaders(ResponseHeader.ETAG)
   public ResponseEntity<ReconciliationResultResponse> reopen(

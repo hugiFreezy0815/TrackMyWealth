@@ -125,7 +125,7 @@ Reconciliation line (FR-REC; the wording is a draft for #379):
 | `reconciliation.status` | Text (EN) | Style |
 |---|---|---|
 | `RECONCILED` | "Reconciled" / "Matches the statement of {asOf}." | success |
-| `OPEN_DIFFERENCE` | "Differs from the statement of {asOf} by {openDifference}" + "Review" (hidden: the reconcile screen M15 is not built yet) | warning |
+| `OPEN_DIFFERENCE` | "Differs from the statement of {asOf} by {openDifference}" + "Review" → [M15 Reconcile](data-checks.md#reconcile-m15) | warning |
 | `DISMISSED_DIFFERENCE` | "Difference of {openDifference} accepted on {asOf}" | neutral |
 | `NEVER` | "Not yet checked against a statement" | neutral |
 | `NO_OPENING_BALANCE` | "Add an opening balance to check against statements" | neutral |

@@ -15,6 +15,8 @@ import org.jspecify.annotations.Nullable;
  *     {@link DataCheckSeverity#LIMITS_DETAIL}
  * @param accountId the account; {@code null} for {@code SECURITY_INCOMPLETE}, which concerns every
  *     account holding the security
+ * @param accountHasTransactions whether the account keeps a transaction ledger: only such an
+ *     account takes a statement import; {@code null} without an account
  * @param securityId the one security of {@code NEGATIVE_UNITS}, {@code SELL_WITHOUT_BUY} and {@code
  *     SECURITY_INCOMPLETE}
  * @param count how many positions, transactions or duplicated bookings the check is about; 1 where
@@ -41,6 +43,7 @@ public record DataCheckResponse(
     List<PortfolioSection> affectedSections,
     @Nullable UUID accountId,
     @Nullable String accountName,
+    @Nullable Boolean accountHasTransactions,
     @Nullable UUID portfolioId,
     @Nullable String portfolioName,
     @Nullable UUID securityId,
@@ -80,6 +83,7 @@ public record DataCheckResponse(
     private List<PortfolioSection> affectedSections = List.of();
     private @Nullable UUID accountId;
     private @Nullable String accountName;
+    private @Nullable Boolean accountHasTransactions;
     private @Nullable UUID portfolioId;
     private @Nullable String portfolioName;
     private @Nullable UUID securityId;
@@ -106,6 +110,11 @@ public record DataCheckResponse(
       this.accountName = name;
       this.portfolioId = inPortfolioId;
       this.portfolioName = inPortfolioName;
+      return this;
+    }
+
+    public Builder keepingTransactions(boolean hasTransactions) {
+      this.accountHasTransactions = hasTransactions;
       return this;
     }
 
@@ -180,6 +189,7 @@ public record DataCheckResponse(
           affectedSections,
           accountId,
           accountName,
+          accountHasTransactions,
           portfolioId,
           portfolioName,
           securityId,

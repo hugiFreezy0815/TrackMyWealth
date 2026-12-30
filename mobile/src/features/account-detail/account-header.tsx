@@ -104,7 +104,14 @@ export function AccountHeaderCard({
 }
 
 /** M25: the reconciliation below the value card, as a banner where it needs attention or passed. */
-export function ReconciliationBanner({ summary }: { summary: AccountSummary }) {
+export function ReconciliationBanner({
+  summary,
+  onReview,
+}: {
+  summary: AccountSummary;
+  /** Opens M15 for an open difference. */
+  onReview?: () => void;
+}) {
   const intl = useIntl();
   const theme = useTheme();
   const line = reconciliationLine(summary.reconciliation);
@@ -125,7 +132,16 @@ export function ReconciliationBanner({ summary }: { summary: AccountSummary }) {
           </Text>
         </View>
       ) : (
-        <ReconciliationText summary={summary} icon={false} />
+        <View style={{ alignItems: 'flex-start' }}>
+          <ReconciliationText summary={summary} icon={false} />
+          {onReview ? (
+            <ActionButton
+              variant="text"
+              label={intl.formatMessage({ id: 'overview.warning.review' })}
+              onPress={onReview}
+            />
+          ) : null}
+        </View>
       )}
     </Banner>
   );

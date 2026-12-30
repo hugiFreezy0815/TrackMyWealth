@@ -1,6 +1,8 @@
 # S15 Data checks: find and fix what makes a figure unreliable
 
-**Figma:** M35 Data checks EN [196:843](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-843) / DE [196:1078](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-1078) · M36 Units check EN [196:972](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-972) / DE [196:1201](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-1201) · W18 EN [200:1710](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-1710) / DE [200:2154](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-2154). M15 Reconcile (existing) is the fix screen for balance differences.
+**Figma:** M35 Data checks EN [196:843](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-843) / DE [196:1078](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-1078) · M36 Units check EN [196:972](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-972) / DE [196:1201](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-1201) · W18 EN [200:1710](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-1710) / DE [200:2154](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-2154). M15 Reconcile EN [90:2516](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=90-2516) / DE [94:2732](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=94-2732) is the fix screen for balance differences.
+**Built (#689):** the list, M15, the S1 banner and the web header button. The units check (M36) and
+entering a cost basis follow in the second part of #689.
 **Requirements:** NFR-UX-003/004 (explainability, value status), FR-REC (reconciliation),
 EPIC 15 (cost basis), US-07-17 (duplicates), FR-API-010.
 **Rules for every screen:** see [README](README.md#rules-for-every-screen).
@@ -18,8 +20,9 @@ account.
 ## Entry points
 
 - S1 data status banner (field 5): it now counts **all** open checks, not only unreconciled
-  accounts. "{n} checks need your attention · Review".
-- Web header: a "Data checks" icon button with a count badge (hidden at 0).
+  accounts. "{n} checks affect your net worth · Review" (only `AFFECTS_TOTAL`).
+- Web header (W15–W17, desktop): a "Data checks" button; its badge counts the `AFFECTS_TOTAL`
+  checks and is hidden at 0.
 - Any `ValueStatusBadge` explanation sheet: "Fix" when a check belongs to that value.
 - Import done (S7 v2), the S11 units check card, S12 "Add cost basis".
 - Route `/checks`, `/checks?account={id}`, `/checks?kind={kind}`.
@@ -72,8 +75,8 @@ words them. Archived accounts are not checked.
 | Kind | Title (EN draft) | Rule and fields | Fix action |
 |---|---|---|---|
 | `BALANCE_DIFFERS` | "{account} differs from its statement" | an open reconciliation difference: `differenceAmount`, `currency`, `asOf`, `probableCause`, `reconciliationId` | M15 Reconcile (accept / dismiss / reopen endpoints exist) |
-| `VALUE_UNKNOWN` | "The value of {account} is unknown" | the account has no known value | add a valuation / opening balance ([S6](add-account.md) step 2) or import a statement |
-| `VALUE_STALE` | "{account}: newest statement is from {date}" | the value's source is old (`asOf`). An old exchange rate alone is not reported: no member can fix it | import a statement ([S7](import-statement.md)) |
+| `VALUE_UNKNOWN` | "The value of {account} is unknown" | the account has no known value | add a valuation / opening balance ([S6](add-account.md) step 2) or import a statement. No import button when `accountHasTransactions` is false: a car or vested benefits have no statement |
+| `VALUE_STALE` | "{account}: newest statement is from {date}" | the value's source is old (`asOf`). An old exchange rate alone is not reported: no member can fix it | import a statement ([S7](import-statement.md)), under the same condition |
 | `COST_BASIS_MISSING` | "{n} positions have no cost basis" | `count`, `securityIds` per depot | per position: enter a cost basis. This works today by replacing the newest holdings snapshot with `reportedCostBasis` set on that holding (`PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}` + `If-Match`, the other holdings unchanged). **G15-2** asks for a single-position endpoint so the app need not resend the whole snapshot. #589 also reads it from statements |
 | `COST_BASIS_FOREIGN` | "{n} positions have a cost basis in another currency" | `count`, `securityIds` per depot | info only, with the explanation |
 | `SECURITY_UNRESOLVED` | "{n} securities could not be identified" | one per open holdings import: `count`, `importBatchIds` | "Find security" (`POST /api/v1/securities` with the position's `ticker`, or its ISIN if it has one), in the S7 v2 review. New securities with an ISIN are added by the import and not counted (#779) |
@@ -142,8 +145,46 @@ Compare with your broker's app or statement.
 |---|---|
 | Filter chip | client filter over the loaded list (by kind group) |
 | Primary fix | the screen named in the table |
-| ⋯ → "Not a problem" | **only** for `BALANCE_DIFFERS` (dismiss reconciliation, exists) and info kinds stored on the device. Hidden for the others |
-| "Done recently" | `resolved`: balance differences resolved, accepted or dismissed in the last 30 days (PO 2026-12-25). Other kinds just disappear once fixed; hidden when empty |
+| "Not a problem" | for `BALANCE_DIFFERS` it is "Dismiss with a reason" on M15. The frames draw no ⋯ on a card, so the info kinds cannot be hidden |
+| "Done recently" | `resolved`: balance differences resolved, accepted or dismissed in the last 30 days (PO 2026-12-25). Other kinds just disappear once fixed; hidden when empty. A row opens M15 for its result, where a decision can be reopened |
+
+## Reconcile (M15)
+
+Route `/accounts/{id}/reconcile?result={reconciliationId}`; from S3 ("Review" on an open difference)
+without `result`, which opens the newest one. If the account reports an open difference the server
+has no stored result for (a statement older than the reconciliation engine), M15 says that it cannot
+be resolved here yet, instead of showing an older result. An archived account has no "Review" on S3
+and no decisions on M15; the server refuses them too (409 `ACCOUNT_ARCHIVED`).
+
+| Element | Source |
+|---|---|
+| Statement balance | `GET /accounts/{id}/snapshots/{snapshotId}` → `balance`. No decision is offered until it is read |
+| Difference, cause, status | `GET /accounts/{id}/reconciliations/{resultId}` |
+| "Add the missing fee" | only for the cause `UNRECORDED_FEE`, then preselected: `POST /accounts/{id}/transactions`, type `FEE`, dated `asOf`, the server's difference as money out. The difference is read again first; if it changed, nothing is booked. The server does not give this cause for a statement dated on the opening-balance day: that balance already contains the day's bookings |
+| "Accept the statement figure", "Dismiss with a reason" | `POST …/accept`, `POST …/dismiss` + `If-Match`. The server requires a reason for both. The adjustment is named as the server books it: on a liability with the opposite sign of the difference |
+| "Reopen" | `POST …/reopen` + `If-Match`, for an accepted or dismissed difference no newer statement has finalized |
+| "Show the newest comparison" | for a `SUPERSEDED` result, which was replaced and not settled |
+
+After a decision the screen closes and the check is gone. If the difference is still open, the screen
+stays for another decision.
+
+## Differences from Figma
+
+| Frame | App | Why |
+|---|---|---|
+| M35, W18 "Add cost basis" | Hidden | second part of #689 |
+| M35, W18 "Find security" | Hidden | no story has built the fix; the card explains the check (PO 2026-12-29) |
+| M35, W18 name of the unidentified security | Not shown | the API sends only the count |
+| W18 "Check your units" card | Hidden, the list uses the full width | second part of #689 |
+| M35 filter chips scroll sideways | They wrap | shared `ChipGroup`, no hidden chip |
+| M35, W18, M15 no eye control | Shown | the screens show amounts (FR-CLI-005) |
+| M15 "Calculated from transactions", "Cash in account", "Calculated" | Hidden | G15-4: the app does not compute amounts |
+| M15 "last match 30 Jun 2026" | "Open difference" only | G15-5 |
+| M15 "4 fund positions: units match the statement" | Hidden | accounts with positions are not reconciled by the server |
+| M15 explanation naming the bank's fee rhythm | One general sentence per cause | the API sends only the cause |
+| W17b the header button beside open files | Shown only while no import is unfinished | leaving there would drop the import without the question that × asks |
+| M15 no reason field | Shown after "Accept" or "Dismiss" is chosen | the server requires the reason (FR-REC-004) |
+| M15 on the web | The same single column | no web frame |
 
 ## States
 
@@ -155,11 +196,15 @@ Compare with your broker's app or statement.
 
 ## API gaps
 
+G15-4 and G15-5 were found while building M15.
+
 G15-1 (`GET /api/v1/data-checks`) and G15-3 (units confirmation) are served since #699.
 
 | Gap | Needed for | Owner story |
 |---|---|---|
 | G15-2 write the cost basis of one position without resending the snapshot (optional; the snapshot `PUT` works) | simpler `COST_BASIS_MISSING` fix | EPIC 15, with #589 |
+| G15-4 the balance calculated from the transactions on a reconciliation result | M15 "Calculated from transactions" | open |
+| G15-5 the date of the last statement that matched | M15 "last match" | open |
 
 ## Acceptance checks for the UI story
 

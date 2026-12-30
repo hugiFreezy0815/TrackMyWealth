@@ -105,6 +105,8 @@ export type AccountDetailProps = {
   accountId: string;
   onBack: () => void;
   initialTab?: 'positions' | 'activity';
+  /** Starts with the "Uncategorised" filter (S15). */
+  initialUncategorized?: boolean;
   /** The screen heading, where focus returns when the row it came from is gone. */
   titleRef?: RefObject<ComponentRef<typeof Text> | null>;
   onTransaction?: (id: string) => void;
@@ -117,6 +119,7 @@ export type AccountDetailProps = {
   /** The selected transaction in a desktop S4 panel, if any. */
   selectedTransactionId?: string | null;
   onImport: () => void;
+  onReconcile?: () => void;
   /** Native pull-to-refresh shares the same single SectionList scroll owner. */
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -166,7 +169,9 @@ export function AccountDetail({
   positionHref,
   selectedTransactionId,
   initialTab = 'activity',
+  initialUncategorized = false,
   onImport,
+  onReconcile,
   refreshing = false,
   onRefresh,
 }: AccountDetailProps) {
@@ -174,7 +179,7 @@ export function AccountDetail({
   const theme = useTheme();
   const online = useOnline();
   const client = useQueryClient();
-  const [uncategorized, setUncategorized] = useState(false);
+  const [uncategorized, setUncategorized] = useState(initialUncategorized);
   const [sort, setSort] = useState<TransactionSort>('bookingDate,desc');
   const [tab, setTab] = useState(initialTab);
   const [positionFilter, setPositionFilter] = useState('');
@@ -295,9 +300,12 @@ export function AccountDetail({
     setSort(nextSort);
   }
 
-  // Spec S3: fall back to All at page 0 once the server count reaches zero.
+  // Spec S3: fall back to All at page 0 once the server count reaches zero. A cached zero that is
+  // still being read again, or could not be, says nothing: an import may have added some since.
+  const noneUncategorized =
+    hasLedger && count.data === 0 && count.fetchStatus === 'idle' && !count.isError;
   useEffect(() => {
-    if (!uncategorized || count.data !== 0) return;
+    if (!uncategorized || !noneUncategorized) return;
     let active = true;
     void restartActivityQuery(false, sort).then(() => {
       if (active) setUncategorized(false);
@@ -305,7 +313,7 @@ export function AccountDetail({
     return () => {
       active = false;
     };
-  }, [count.data, restartActivityQuery, sort, uncategorized]);
+  }, [noneUncategorized, restartActivityQuery, sort, uncategorized]);
 
   // Spec S3 row 4: a category id the cached list lacks triggers one reload of /categories.
   const reloadedCategories = useRef(false);
@@ -691,7 +699,7 @@ export function AccountDetail({
             valueFeedback={valueFeedback}
             onExplainValue={() => setDialog('value')}
           />
-          <ReconciliationBanner summary={summary} />
+          <ReconciliationBanner summary={summary} onReview={archived ? undefined : onReconcile} />
         </>
       )}
       {summary.openedAt ? (

@@ -2825,6 +2825,7 @@ export interface components {
       /** Format: uuid */
       accountId: string | null;
       accountName: string | null;
+      accountHasTransactions: boolean | null;
       /** Format: uuid */
       portfolioId: string | null;
       portfolioName: string | null;
@@ -10463,6 +10464,7 @@ export interface operations {
       };
       /**
        * @description Problem codes:
+       *     - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
        *     - `RECONCILIATION_STALE`: The reconciliation result no longer describes the newest comparison (status, differenceAmount); reload and decide again.
        *     - `RECONCILIATION_FINALIZED`: A newer snapshot has finalized this decision; correct the difference in the latest reconciliation.
        */
@@ -10625,6 +10627,7 @@ export interface operations {
       };
       /**
        * @description Problem codes:
+       *     - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
        *     - `RECONCILIATION_STALE`: The reconciliation result no longer describes the newest comparison (status, differenceAmount); reload and decide again.
        *     - `RECONCILIATION_FINALIZED`: A newer snapshot has finalized this decision; correct the difference in the latest reconciliation.
        */
@@ -10783,6 +10786,7 @@ export interface operations {
       };
       /**
        * @description Problem codes:
+       *     - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
        *     - `RECONCILIATION_STALE`: The reconciliation result no longer describes the newest comparison (status, differenceAmount); reload and decide again.
        *     - `RECONCILIATION_FINALIZED`: A newer snapshot has finalized this decision; correct the difference in the latest reconciliation.
        */

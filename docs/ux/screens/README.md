@@ -114,7 +114,7 @@ Patterns and checklist: [platform guidelines](../04-platform-guidelines.md).
    | `CURRENT` | none | - | - |
    | `ESTIMATED` | Estimated / Geschätzt | `valueStatus.estimated` | "This value rests on an approximation, for example a rate or transactions before the opening balance." |
    | `STALE` | Price from {date} / Kurs vom {date} | `valueStatus.stale` | "The newest statement, valuation or exchange rate behind this value is older than usual." Uses `valueSourceDate` when sent. |
-   | `UNRECONCILED` | Differs from statement / Weicht vom Auszug ab | `valueStatus.unreconciled` | "The ledger and the bank statement disagree. Review the difference." Links to reconciliation (not built yet: the link is hidden). |
+   | `UNRECONCILED` | Differs from statement / Weicht vom Auszug ab | `valueStatus.unreconciled` | "The ledger and the bank statement disagree. Review the difference." Reconcile (M15) opens from S15 and from the S3 banner; the sheet has no link. |
    | `UNKNOWN` | Value unknown / Wert unbekannt | `valueStatus.unknown` | The amount is shown as "–", never as 0. |
    | unknown enum value | as `UNKNOWN` | - | The app handles unknown enum values safely (#452/#469). |
 

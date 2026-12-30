@@ -126,7 +126,7 @@ workspace currency (`GET /api/v1/workspace` → `currency`).
 | 2 | Title | `nav.overview` "Overview" / "Übersicht" | | |
 | 3 | Scope bar | `overview.scope` "All accounts · {currency}" | | *Cur*; account scoping is not offered by `/net-worth`, so the menu offers **only the currency** (workspace currency first, then CHF, EUR, USD, GBP) |
 | 4 | As-of chip | `overview.asOf` "As of {date}" / "Stand {date}" | short date | `GET /api/v1/net-worth?currency=Cur` → `asOf` |
-| 5 | Data status banner | `overview.dataStatus.unreconciled` (`count`) + `overview.warning.review` | one pill; on the desktop web inside the net-worth card | `GET /api/v1/accounts` → count of items with `valueStatus = UNRECONCILED` (a count of rows, not a money figure). Hidden when 0 |
+| 5 | Data status banner | `overview.dataStatus.checks` (`count`) + `overview.warning.review` | one pill; on the desktop web inside the net-worth card. Opens [S15](data-checks.md) | `GET /api/v1/data-checks` → count of `open` with `severity = AFFECTS_TOTAL` (a count of rows, not a money figure). Hidden when 0 |
 | 6 | Net worth | `overview.netWorth` "Net worth" / "Nettovermögen" | `Amount`, large | `/net-worth` → `netWorth`, `currency` |
 | 7 | Net worth status | `DataNotice`: the status badge and one warning line, `total.incomplete` or, when only the history is affected (past values or the split of the change), `history.notice` | the line opens the explanation sheet with every reason (PO 2026-12-03, #752) | `/net-worth` → `approximate` ⇒ Estimated; `complete=false` ⇒ "Not all values are included"; `warnings[]`; history `warningCodes[]` |
 | 8 | Change chip + period label | `history.return` "Return {percent}" inside the chip; `history.chipRange.*` "past month" right of the chip, or `history.chipSince` "{range} · return since {date}" ("past year · return since 17 Oct 2026") when `change.returnFrom` is after `from`: the amount keeps its period and the "since" date belongs to the return only (PO 2026-11-21, #645); `history.changeUncertain` in the explanation sheet when flagged | `ChangeChip`: sign, amount, then "· Return 0.0 %" (#607). Colour and arrow follow the return when one is shown, else the amount. The amount is neutral (no colour from it) when `warningCodes` has `VALUE_UNKNOWN`, `INCEPTION_UNCERTAIN` or `LIFECYCLE_UNVERIFIED` (the wealth change itself may be off); those codes no longer hide the return. No return when `change.returnPercent` is null or amounts are hidden | `GET /api/v1/net-worth/history?period=1M&currency=Cur` → `change.amount`, `change.returnPercent`, `change.returnFrom` for the selected period. `change.percent` (the wealth change) is not shown |
@@ -179,7 +179,7 @@ change, reload everything.
 | Loading, refreshing, offline, error | See the README. Each card fails on its own: a cash-flow error does not hide net worth. |
 | Estimated (`approximate=true`) | Badge "Estimated" next to net worth; the explanation sheet lists `warnings[]` through the glossary (#379). |
 | Incomplete (`complete=false`) | "Not all values are included", tap for the list of accounts with `valueKnown=false`. |
-| Stale / unreconciled accounts | Banner #5 for unreconciled. Stale shows on the account rows (S2), not on the overview. |
+| Stale / unreconciled accounts | Banner #5 for unreconciled and unknown values. Stale shows on the account rows (S2), not on the overview. |
 | Negative net worth | Shown with a minus sign and loss colour. Never hidden, never shown as 0 (FR-NAV-15). |
 | Archived accounts | Not included; the server leaves them out. |
 | Many portfolios (> 8) | The strip scrolls; the list shows all of them (no paging, the list is bounded). |
@@ -361,8 +361,8 @@ Until then the behaviour above stays.
 |---|---|---|---|
 | U1 | Section tiles become links | Tile (field 16) → [S9 Section view](section-view.md) for that section; Depot → [S11](investments.md) once built. Accessible hint "Opens {section}"; no chevron, as in M03 | S9 story |
 | U2 | "By portfolio · By type" switch | Dropped (PO 2026-12-04): M03 and W01 don't draw it | – |
-| U3 | Data status banner counts all checks | Field 5 counts the open [S15](data-checks.md) checks that affect a total (`severity = AFFECTS_TOTAL`: unreconciled, unknown value), not only `UNRECONCILED` accounts. Text `overview.dataStatus.checks` "{n, plural, one {# check affects} other {# checks affect}} your net worth · Review" → S15 | S15 story |
-| U4 | Global header (web) | **Import** (→ [S7 v2](import-statement.md#version-2-design-round-2026-11-22)) is built (#702). The **Data checks** button is only on the screens that draw it (W15–W17). The eye stays. No search, no bell until their stories exist | S7 v2, S15 |
+| U3 | Data status banner counts all checks | Field 5 counts the open [S15](data-checks.md) checks that affect a total (`severity = AFFECTS_TOTAL`: unreconciled, unknown value), not only `UNRECONCILED` accounts. Text `overview.dataStatus.checks` "{n, plural, one {# check affects} other {# checks affect}} your net worth · Review" → S15 | built (#689) |
+| U4 | Global header (web) | **Import** (→ [S7 v2](import-statement.md#version-2-design-round-2026-11-22)) is built (#702). The **Data checks** button (built, #689) is only on the screens that draw it (W15–W17). The eye stays. No search, no bell until their stories exist | S7 v2, S15 |
 | U5 | Liabilities line links | "Includes …" (field 15) names link to [S10](loan-detail.md) | S10 story |
 
 The overview stays by portfolio (FR-INS-013, PO-approved IA). The section tiles lead to the list by type.

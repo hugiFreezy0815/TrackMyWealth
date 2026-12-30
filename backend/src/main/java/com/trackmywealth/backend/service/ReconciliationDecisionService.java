@@ -6,6 +6,8 @@ import com.trackmywealth.backend.entity.Account;
 import com.trackmywealth.backend.entity.AccountSnapshot;
 import com.trackmywealth.backend.entity.ReconciliationResult;
 import com.trackmywealth.backend.entity.Transaction;
+import com.trackmywealth.backend.error.ApiException;
+import com.trackmywealth.backend.error.ProblemCode;
 import com.trackmywealth.backend.error.ReconciliationFinalizedException;
 import com.trackmywealth.backend.error.ReconciliationStaleException;
 import com.trackmywealth.backend.repository.ReconciliationResultRepository;
@@ -43,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
  * RECONCILIATION_FINALIZED}, and its adjusting row stays; a correction goes into the newest
  * comparison as a new, visible entry.
  *
+ * <p>An archived account is read-only: each decision on it is a 409 {@code ACCOUNT_ARCHIVED}.
+ *
  * <p>Each needs access to the account, as recording a transaction there does, and the result's
  * version in {@code If-Match} (ADR 0004). Only the account's newest comparison can be decided on: a
  * result a newer snapshot superseded, or one not in the state the decision applies to, is a 409
@@ -59,6 +63,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class ReconciliationDecisionService {
+
+  private static final String ACTIVE = "ACTIVE";
 
   private final AccountLookupService accountLookupService;
   private final AccessControlService accessControlService;
@@ -208,6 +214,10 @@ public class ReconciliationDecisionService {
     // a write cannot deadlock. The result, and so its version, is read only under those locks.
     accessControlService.requireAccountAccess(actor, account);
     historyService.requireResultExists(account, resultId, actor);
+    if (!ACTIVE.equals(account.getStatus())) {
+      throw new ApiException(
+          ProblemCode.ACCOUNT_ARCHIVED, "Cannot decide on a difference of an archived account.");
+    }
     settlementDetectionService.lockAffectedCards(account);
     transferDetectionService.lockForWrite(account);
     ReconciliationResult result = historyService.findResultOrThrow(account, resultId, actor);

@@ -295,6 +295,26 @@ class ReconciliationServiceTest {
     assertThat(captor.getValue().getProbableCause()).isEqualTo("UNRECORDED_FEE");
   }
 
+  @Test
+  void aSmallDebitOnTheOpeningBalancesDateIsNotAFeeCandidate() {
+    // The opening balance already contains that day, so a fee dated to it would not count.
+    opening = snapshot(SNAPSHOT_DATE, "10000.00", true);
+    when(snapshotRepository.findByAccountIdAndOpeningBalanceTrue(account.getId()))
+        .thenReturn(Optional.of(opening));
+    when(transactionRepository.sumAmountByAccountIdBookedAfter(
+            eq(account.getId()), eq(SNAPSHOT_DATE), any(), eq(SNAPSHOT_DATE)))
+        .thenReturn(Optional.empty());
+    snapshot.setBalance(new BigDecimal("9987.60"));
+
+    service.reconcileLatest(account, ACTOR.userId());
+
+    ArgumentCaptor<ReconciliationResult> captor =
+        ArgumentCaptor.forClass(ReconciliationResult.class);
+    verify(resultRepository).saveAndFlush(captor.capture());
+    assertThat(captor.getValue().getDifferenceAmount()).isEqualByComparingTo("-12.40");
+    assertThat(captor.getValue().getProbableCause()).isEqualTo("UNKNOWN");
+  }
+
   @ParameterizedTest
   // above the limit, a sub-cent amount, and an asset balance above the ledger (not a debit)
   @ValueSource(strings = {"12249.99", "12298.8750", "12340.00"})

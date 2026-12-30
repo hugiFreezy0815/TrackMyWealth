@@ -11,8 +11,6 @@ import {
   monthKey,
   scopeCurrencies,
   unknownValuations,
-  unreconciledAccounts,
-  type Account,
   type NetWorth,
   type Portfolio,
 } from './overview-model';
@@ -87,22 +85,6 @@ describe('overview server-driven selectors (#489)', () => {
   it('never replaces an unknown value with zero or aggregates a financial amount', () => {
     const data = netWorth([valuation('unknown', null, false), valuation('present', '0')]);
     expect(unknownValuations(data).map((row) => row.accountId)).toEqual(['unknown']);
-  });
-
-  it('identifies unreconciled, non-archived accounts only', () => {
-    const item = (id: string, status: string, archived: boolean) =>
-      ({
-        id,
-        valueStatus: status,
-        archived,
-      }) as Account;
-    expect(
-      unreconciledAccounts([
-        item('first', 'UNRECONCILED', false),
-        item('archived', 'UNRECONCILED', true),
-        item('healthy', 'CURRENT', false),
-      ]).map((row) => row.id),
-    ).toEqual(['first']);
   });
 
   it('selects cash-flow entries by server currency and hides zero pending amounts', () => {

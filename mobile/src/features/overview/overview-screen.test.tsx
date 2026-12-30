@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client';
 import {
   useAccounts,
   useCashFlow,
+  useDataChecks,
   useNetWorth,
   useNetWorthHistory,
   usePortfolioHistories,
@@ -40,6 +41,7 @@ jest.mock('@/api/queries/resources', () => ({
   useNetWorth: jest.fn(),
   useNetWorthHistory: jest.fn(),
   useAccounts: jest.fn(),
+  useDataChecks: jest.fn(),
   useCashFlow: jest.fn(),
 }));
 
@@ -47,7 +49,6 @@ type Workspace = components['schemas']['WorkspaceResponse'];
 type Portfolio = components['schemas']['PortfolioListItemResponse'];
 type NetWorth = components['schemas']['NetWorthResponse'];
 type CashFlow = components['schemas']['CashFlowResponse'];
-type Account = components['schemas']['AccountListItemResponse'];
 
 const workspace: Workspace = { id: 'workspace-1', name: 'Family Hug', currency: 'CHF', version: 3 };
 const portfolio: Portfolio = {
@@ -202,6 +203,11 @@ function setFixtures() {
     .mocked(useAccounts)
     .mockReturnValue(success([]) as unknown as ReturnType<typeof useAccounts>);
   jest
+    .mocked(useDataChecks)
+    .mockReturnValue(
+      success({ open: [], resolved: [] }) as unknown as ReturnType<typeof useDataChecks>,
+    );
+  jest
     .mocked(useCashFlow)
     .mockReturnValue(success(cashFlow) as unknown as ReturnType<typeof useCashFlow>);
 }
@@ -213,42 +219,20 @@ async function renderOverview(
   return render(
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale={locale} messages={locale === 'de' ? de : en}>
-        <OverviewScreen onAddPortfolio={jest.fn()} onReviewAccount={jest.fn()} {...props} />
+        <OverviewScreen onAddPortfolio={jest.fn()} onReviewChecks={jest.fn()} {...props} />
       </IntlProvider>
     </QueryClientProvider>,
   );
 }
 
-const unreconciledAccount = (id: string, name: string): Account => ({
-  id,
-  version: 1,
-  name,
-  accountType: 'CURRENT',
-  nature: 'ASSET',
-  portfolioId: 'portfolio-1',
-  portfolioName: 'Euro Bank',
-  currency: 'CHF',
-  archived: false,
-  hasTransactions: true,
-  hasStatementCycle: false,
-  hasAmortisation: false,
-  savingsPocketAccountId: null,
-  balance: '10.00',
-  workspaceCurrency: 'CHF',
-  balanceInWorkspaceCurrency: '10.00',
-  valueKnown: true,
-  valueStatus: 'UNRECONCILED',
-  valueBasis: 'LEDGER',
-  asOf: '2026-11-08',
-  valueSourceDate: null,
-  warnings: [],
-  maskedIdentifier: null,
-  requestedCurrency: 'CHF',
-  balanceInRequestedCurrency: '10.00',
-  requestedValueStatus: 'UNRECONCILED',
-  statementDate: null,
-  dueDate: null,
-});
+const mockChecks = (...severities: ('AFFECTS_TOTAL' | 'LIMITS_DETAIL')[]) =>
+  jest.mocked(useDataChecks).mockReturnValue(
+    success({
+      open: severities.map((severity) => ({ severity })),
+      resolved: [],
+    }) as unknown as ReturnType<typeof useDataChecks>,
+  );
+
 function mockNetWorth(overrides: Partial<NetWorth>) {
   jest
     .mocked(useNetWorth)
@@ -659,41 +643,20 @@ describe('Overview S1 (#489)', () => {
     expect(StyleSheet.flatten(amount.props.style).color).toBe(Colors.light.textPrimary);
   });
 
-  it('opens the one unreconciled account directly from "Review"', async () => {
-    jest
-      .mocked(useAccounts)
-      .mockReturnValue(
-        success([unreconciledAccount('acc-1', 'PostFinance Privat')]) as unknown as ReturnType<
-          typeof useAccounts
-        >,
-      );
+  it('counts only the checks that affect a total and opens them from "Review"', async () => {
+    mockChecks('AFFECTS_TOTAL', 'LIMITS_DETAIL');
     const review = jest.fn();
-    await renderOverview('en', { onReviewAccount: review });
+    await renderOverview('en', { onReviewChecks: review });
     await fireEvent.press(
-      screen.getByRole('button', { name: '1 account differs from its statement · Review' }),
+      screen.getByRole('button', { name: '1 check affects your net worth · Review' }),
     );
-    expect(review).toHaveBeenCalledWith('acc-1');
+    expect(review).toHaveBeenCalledTimes(1);
   });
 
-  it('lists several unreconciled accounts in a sheet, each opening its account', async () => {
-    jest
-      .mocked(useAccounts)
-      .mockReturnValue(
-        success([
-          unreconciledAccount('acc-1', 'PostFinance Privat'),
-          unreconciledAccount('acc-2', 'Yuh'),
-          { ...unreconciledAccount('acc-3', 'Archived'), archived: true },
-        ]) as unknown as ReturnType<typeof useAccounts>,
-      );
-    const review = jest.fn();
-    await renderOverview('en', { onReviewAccount: review });
-    await fireEvent.press(
-      screen.getByRole('button', { name: '2 accounts differ from their statement · Review' }),
-    );
-    expect(review).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Archived/)).toBeNull();
-    await fireEvent.press(screen.getByText('Yuh · Euro Bank'));
-    expect(review).toHaveBeenCalledWith('acc-2');
+  it('shows no banner while every open check only limits detail', async () => {
+    mockChecks('LIMITS_DETAIL', 'LIMITS_DETAIL');
+    await renderOverview();
+    expect(screen.queryByText(/Review/)).toBeNull();
   });
 
   it('explains data-quality warnings in plain words and never shows the server codes', async () => {

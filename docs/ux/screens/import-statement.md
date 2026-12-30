@@ -371,7 +371,6 @@ function named in the right column.
 
 | Frames | Figma | App | Waits for |
 |---|---|---|---|
-| W17, W17b | "Data checks" button in the header | not shown | #689 / #699 (S15 data checks) |
 | M34, W17 | "Trades" table | not shown, cash bookings only | #274 |
 | W17b | Info box "PDF files cannot be mapped here. Report an unknown PDF format…" | not shown | FR-NAV-11 (format report) |
 | M33, W17b | Bank logo in "Save as format for" | name only | logos in the institution catalogue |
