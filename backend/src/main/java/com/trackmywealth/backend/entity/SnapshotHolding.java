@@ -236,6 +236,7 @@ public class SnapshotHolding {
    * prints belongs to its own units, so it is set aside when they differ; {@link #enterCostBasis}
    * gives a new one.
    */
+  @SuppressWarnings("PMD.NullAssignment") // The set-aside cost basis is absent.
   public void correct(BigDecimal units, BigDecimal value, OffsetDateTime at, UUID memberId) {
     removeCorrection();
     statementQuantity = quantity;
@@ -266,6 +267,7 @@ public class SnapshotHolding {
   }
 
   /** #689: back to what the statement says; without a correction, nothing changes. */
+  @SuppressWarnings("PMD.NullAssignment") // Uncorrected is the absence of these columns.
   public void removeCorrection() {
     if (!isCorrected()) {
       return;
@@ -287,6 +289,7 @@ public class SnapshotHolding {
   }
 
   /** US-15-08: takes the statement's cost basis out; one a member entered stays (#689). */
+  @SuppressWarnings("PMD.NullAssignment") // No cost basis is the absence of these columns.
   public void clearStatementCostBasis() {
     costBasisImportBatchId = null;
     if (isCorrected()) {
