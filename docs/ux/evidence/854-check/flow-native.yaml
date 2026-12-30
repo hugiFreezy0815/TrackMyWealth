@@ -16,7 +16,7 @@ appId: ${APP}
 - waitForAnimationToEnd
 - takeScreenshot: 02-sheet
 # The type opens a second sheet on top
-- tapOn: "Type.*"
+- tapOn: "Type: .*"
 - tapOn: "Income"
 - waitForAnimationToEnd
 - scrollUntilVisible:
@@ -27,9 +27,9 @@ appId: ${APP}
     timeout: 10000
 - takeScreenshot: 03-refused
 - scrollUntilVisible:
-    element: "Type.*"
+    element: "Type: .*"
     direction: UP
-- tapOn: "Type.*"
+- tapOn: "Type: .*"
 - tapOn: "Expense"
 - waitForAnimationToEnd
 # The last field, with the keyboard open

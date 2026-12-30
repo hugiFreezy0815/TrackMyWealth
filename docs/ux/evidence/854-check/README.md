@@ -26,4 +26,10 @@ correction and after a reset, at 320, 390 and 1440 px, in English and German, li
 above the keyboard, the correction and the reset are sent with the current version. Passed in light
 mode at normal text size, and in light and dark mode at 1.5 text size.
 
-Not run: iOS.
+## iOS (iPhone 17 simulator, iOS 27.2, release build, 2026-12-30)
+
+The same flow passed in English, light mode, normal text size: the type picker opens above the sheet,
+[refused values](ios-refused.png) keep the sheet open, and the correction and the reset are sent with
+the current version. The flow now taps the field `Type: …`; on iOS, `Type.*` matched the label above it.
+
+Not run on iOS: German, dark mode and large text. Not run on a real phone.
