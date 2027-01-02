@@ -1,0 +1,139 @@
+// #684: captures the Section view (S9) of cash and of cards and "See all", and reports
+// axe WCAG 2.1 AA findings and horizontal overflow. All data is synthetic.
+//   EXPO_PUBLIC_API_URL=http://localhost:8745 npx expo export -p web --output-dir <web export>
+//   node ../745-web-check/mock-server.mjs <web export> &
+//   NODE_PATH=<folder with playwright and axe-core>/node_modules node section-web.mjs <out> [langs] [schemes] [widths] [screens]
+import { createRequire } from "node:module";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { answer } from "./data.mjs";
+const require = createRequire(process.env.NODE_PATH + "/x.js");
+const { chromium } = require("playwright");
+const axe = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+const [
+  out,
+  langs = "en,de",
+  schemes = "light,dark",
+  widths = "320,390,720,1100,1339,1440",
+  only = "",
+] = process.argv.slice(2);
+mkdirSync(out, { recursive: true });
+
+const SCREENS = {
+  section: ["/overview/sections/cash-and-savings", /Rent November/],
+  cards: ["/overview/sections/cards", /Example Books/],
+  activity: ["/overview/sections/cash-and-savings/activity", /Rent November/],
+};
+
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+let failed = false;
+// One page per language and scheme, side by side.
+const runs = langs
+  .split(",")
+  .flatMap((lang) => schemes.split(",").map((scheme) => [lang, scheme]));
+await Promise.all(
+  runs.map(async ([lang, colorScheme]) => {
+    const context = await browser.newContext({
+      locale: lang === "de" ? "de-CH" : "en-GB",
+      colorScheme,
+      viewport: { width: 1440, height: 1100 },
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => {
+      failed = true;
+      console.log("page error", e.message.slice(0, 300));
+    });
+    await page.route("**/api/v1/**", async (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname.replace("/api/v1", "");
+      const headers = { "Access-Control-Allow-Origin": "*" };
+      if (route.request().method() !== "GET") return route.continue();
+      const json = answer(path, url.searchParams);
+      if (json) return route.fulfill({ json, headers });
+      if (path !== "/users/me") return route.continue();
+      const response = await route.fetch();
+      return route.fulfill({
+        response,
+        json: { ...(await response.json()), language: lang.toUpperCase() },
+      });
+    });
+    await page.goto("http://localhost:8746/", { waitUntil: "networkidle" });
+    await page
+      .getByLabel(/^(Email|E-Mail)/)
+      .first()
+      .fill("anna@example.ch");
+    await page.getByLabel(/^(Password|Passwort)$/).fill("synthetic-value");
+    await page
+      .getByRole("button", { name: /^(Sign in|Anmelden)/ })
+      .last()
+      .click();
+    await page
+      .getByTestId("overview-section-tiles")
+      .waitFor({ timeout: 20000 });
+    for (const [name, [path, ready, act]] of Object.entries(SCREENS)) {
+      if (only && !only.split(",").includes(name)) continue;
+      await page.evaluate((to) => {
+        history.pushState({}, "", to);
+        dispatchEvent(new PopStateEvent("popstate"));
+      }, path);
+      if (act) {
+        await page.getByText(ready).first().waitFor({ timeout: 10000 });
+        await act(page);
+      }
+      for (const width of widths.split(",").map(Number)) {
+        await page.setViewportSize({
+          width,
+          height: 1300,
+        });
+        await page.getByText(ready).first().waitFor({ timeout: 10000 });
+        await page.waitForTimeout(400);
+        await page.screenshot({
+          path: join(out, `${name}-${lang}-${colorScheme}-${width}.png`),
+
+        });
+        await page.evaluate(axe);
+        const { violations } = await page.evaluate(() =>
+          window.axe.run(document, {
+            runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+            // Off for the reason given in ../745-web-check/README.md.
+            rules: { "label-content-name-mismatch": { enabled: false } },
+          }),
+        );
+        const wide = await page.evaluate(() =>
+          [...document.querySelectorAll("div, span")]
+            .filter((e) => e.offsetParent && !e.children.length)
+            .filter((e) => e.getBoundingClientRect().right > innerWidth + 1)
+            // The Overview's portfolio tabs scroll sideways (M03).
+            .filter((e) => {
+              for (let p = e.parentElement; p; p = p.parentElement)
+                if (
+                  /auto|scroll/.test(getComputedStyle(p).overflowX) &&
+                  p.scrollWidth > p.clientWidth
+                )
+                  return p === document.scrollingElement;
+              return true;
+            })
+            .map((e) => e.textContent.slice(0, 40)),
+        );
+        const lost = await page.getByText("Unmatched Route").count();
+        const bad = violations.length > 0 || wide.length > 0 || lost > 0;
+        failed ||= bad;
+        const found = violations.flatMap((v) =>
+          v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 200)}`),
+        );
+        console.log(
+          bad ? "FAIL" : "PASS",
+          name,
+          lang,
+          colorScheme,
+          width,
+          wide,
+          found,
+        );
+      }
+    }
+    await context.close();
+  }),
+);
+await browser.close();
+process.exit(failed ? 1 : 0);

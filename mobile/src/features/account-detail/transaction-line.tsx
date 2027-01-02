@@ -31,7 +31,8 @@ export type TransactionLineProps = {
   last: boolean;
   selected?: boolean;
   onOpen?: (id: string) => void;
-  onCategory: (transaction: Transaction) => void;
+  /** Left out where the category is only shown (S9). */
+  onCategory?: (transaction: Transaction) => void;
   onActions?: (transaction: Transaction) => void;
 };
 
@@ -76,6 +77,7 @@ export function TransactionLine({
   const label = [
     view.title,
     date,
+    context.accountCurrencies ? row.accountName : null,
     view.purpose,
     view.typeLabel,
     amount.label,
@@ -172,7 +174,9 @@ export function TransactionLine({
               </IconText>
             ))}
           </Pressable>
-          {view.categoryLabel ? (
+          {view.categoryLabel && !onCategory ? (
+            <Badge label={view.categoryLabel} tone={view.categoryTone} />
+          ) : view.categoryLabel ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={intl.formatMessage(
@@ -181,7 +185,7 @@ export function TransactionLine({
               )}
               aria-disabled={!view.canCategorize}
               disabled={!view.canCategorize}
-              onPress={() => onCategory(row)}
+              onPress={() => onCategory?.(row)}
               style={{
                 alignSelf: 'flex-start',
                 maxWidth: '100%',

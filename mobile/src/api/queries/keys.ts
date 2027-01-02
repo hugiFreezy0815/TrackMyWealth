@@ -12,6 +12,7 @@ export const queryRoots = {
   categories: 'categories',
   cashFlow: 'cash-flow',
   dataChecks: 'data-checks',
+  transactions: 'transactions',
 } as const;
 
 export const queryKeys = {
@@ -27,6 +28,11 @@ export const queryKeys = {
   portfolioHistory: (id: string, period: string) =>
     [queryRoots.portfolios, id, 'history', period] as const,
   accounts: (filters?: object) => [queryRoots.accounts, filters ?? {}] as const,
+  sectionAccounts: (section: string, currency?: string) =>
+    [queryRoots.accounts, { section, currency }] as const,
+  /** Transactions of every account in a net-worth section (S9). */
+  sectionTransactions: (section: string, filters?: object) =>
+    [queryRoots.transactions, { section, ...filters }] as const,
   account: (id: string) => [queryRoots.accounts, id] as const,
   /** Prefix of every transaction query of one account: lists, counts and single rows. */
   accountTransactionScope: (id: string) => [queryRoots.accounts, id, 'transactions'] as const,

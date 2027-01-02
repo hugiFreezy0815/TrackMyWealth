@@ -14,6 +14,7 @@ const FINANCIAL_ROOTS: ReadonlySet<unknown> = new Set([
   queryRoots.accounts,
   queryRoots.cashFlow,
   queryRoots.dataChecks,
+  queryRoots.transactions,
 ]);
 
 const isFinancial = (query: Query) => FINANCIAL_ROOTS.has(query.queryKey[0]);

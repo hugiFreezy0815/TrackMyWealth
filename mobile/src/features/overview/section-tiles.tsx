@@ -23,6 +23,9 @@ const SECTION_LABELS: Record<NetWorth['sections'][number]['section'], string> = 
   OTHER: 'overview.sections.OTHER',
 };
 
+export const sectionLabelKey = (section: string) =>
+  labelFor(SECTION_LABELS, section, 'overview.unknownSection');
+
 /** M03: 12 px between tiles, 16 px inside, 2 per row on a phone; W01: 4 per row when they fit. */
 const GAP = Spacing.compact;
 const PADDING = Spacing.three;
@@ -62,6 +65,7 @@ export function SectionTiles({
   changePeriod,
   changeUncertain = false,
   onInvestments,
+  onSection,
 }: {
   data: NetWorth;
   hidden: boolean;
@@ -72,6 +76,8 @@ export function SectionTiles({
   changeUncertain?: boolean;
   /** Gets the currency the tiles show, so Investments shows the same subtotal. */
   onInvestments?: (currency: string) => void;
+  /** Opens S9 for every other section, in the currency the tiles show. */
+  onSection?: (section: NetWorth['sections'][number]['section'], currency: string) => void;
 }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -87,14 +93,14 @@ export function SectionTiles({
       style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}
     >
       {data.sections.map((section) => {
-        const title = msg(
-          intl,
-          labelFor(SECTION_LABELS, section.section, 'overview.unknownSection'),
-        );
+        const title = msg(intl, sectionLabelKey(section.section));
         const open =
           section.section === 'DEPOT' && onInvestments
             ? () => onInvestments(data.currency)
-            : undefined;
+            : // A section only a newer server knows has no page here.
+              onSection && Object.hasOwn(SECTION_LABELS, section.section)
+              ? () => onSection(section.section, data.currency)
+              : undefined;
         const TileHeading = open ? Pressable : View;
         const change = changes?.find((item) => item.section === section.section)?.change;
         const valueKnown = section.valueStatus !== 'UNKNOWN';
@@ -124,6 +130,9 @@ export function SectionTiles({
               accessible
               accessibilityRole={open ? 'link' : undefined}
               accessibilityLabel={[title, texts.label, status].filter(Boolean).join(', ')}
+              accessibilityHint={
+                open ? msg(intl, 'overview.sections.open', { section: title }) : undefined
+              }
               onPress={open}
               style={{ gap: Spacing.one, minHeight: open ? 44 : undefined }}
             >

@@ -18,9 +18,9 @@ const TAB_ROOTS: Record<string, TabGroup> = {
   '/reference-data': 'reference-data',
 };
 
-/** Data checks, portfolio, account and transaction screens, also as route patterns such as `[accountId]`. */
+/** Data checks, portfolio, section, account and transaction screens, also as route patterns such as `[accountId]`. */
 const DETAIL =
-  /^\/(?:checks|overview\/[^/]+|accounts\/[^/]+(?:\/transactions\/[^/]+|\/reconcile)?)$/;
+  /^\/(?:checks|overview\/(?:sections\/[^/]+(?:\/activity)?|[^/]+)|accounts\/[^/]+(?:\/transactions\/[^/]+|\/reconcile)?)$/;
 /** Position detail: kept in the tab it is opened from, otherwise in Investments. */
 const SECURITY = /^\/investments\/securities\/[^/]+$/;
 

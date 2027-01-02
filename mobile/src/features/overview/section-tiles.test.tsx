@@ -42,13 +42,21 @@ function Tiles({
   data,
   hidden = false,
   onInvestments,
+  onSection,
 }: {
   data: NetWorth;
   hidden?: boolean;
   onInvestments?: (currency: string) => void;
+  onSection?: (section: string, currency: string) => void;
 }) {
   return (
-    <SectionTiles data={data} hidden={hidden} intl={useIntl()} onInvestments={onInvestments} />
+    <SectionTiles
+      data={data}
+      hidden={hidden}
+      intl={useIntl()}
+      onInvestments={onInvestments}
+      onSection={onSection}
+    />
   );
 }
 
@@ -173,6 +181,31 @@ describe('section tiles (M03/W01)', () => {
     );
     await fireEvent.press(screen.getByRole('link'));
     expect(onInvestments).toHaveBeenCalledWith('EUR');
+  });
+
+  it('opens the section of every other tile, but none this version does not know', async () => {
+    const onInvestments = jest.fn();
+    const onSection = jest.fn();
+    const unknown = { ...section('OTHER', '1.00'), section: 'ART' } as unknown as ReturnType<
+      typeof section
+    >;
+    await render(
+      withIntl(
+        <Tiles
+          data={netWorth([section('CARDS', '-486.20'), section('DEPOT', '50000.00'), unknown])}
+          onInvestments={onInvestments}
+          onSection={onSection}
+        />,
+      ),
+    );
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(2);
+    expect(links[0].props.accessibilityHint).toBe('Opens Credit cards');
+    await fireEvent.press(links[0]);
+    expect(onSection).toHaveBeenCalledWith('CARDS', 'CHF');
+    await fireEvent.press(links[1]);
+    expect(onInvestments).toHaveBeenCalledWith('CHF');
+    expect(onSection).toHaveBeenCalledTimes(1);
   });
 
   it('omits the tile grid when the server returns no sections', async () => {

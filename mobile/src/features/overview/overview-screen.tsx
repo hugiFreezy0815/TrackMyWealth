@@ -19,6 +19,7 @@ import {
   usePortfolioHistories,
   usePortfolios,
   useWorkspace,
+  type NetWorthSection,
 } from '@/api/queries/resources';
 import {
   Banner,
@@ -69,6 +70,8 @@ export type OverviewScreenProps = {
   missingPortfolioNotice?: boolean;
   /** Opens Investments for the Depot tile, in the scope currency the tile shows. */
   onInvestments?: (currency: string) => void;
+  /** Opens the Section view (S9) of any other tile. */
+  onSection?: (section: NetWorthSection, currency: string) => void;
   /** Global header actions, e.g. Import. */
   actions?: ReactNode;
 };
@@ -99,6 +102,7 @@ export function OverviewScreen({
   onPortfolio,
   missingPortfolioNotice = false,
   onInvestments,
+  onSection,
   actions,
 }: OverviewScreenProps) {
   const intl = useIntl();
@@ -256,6 +260,7 @@ export function OverviewScreen({
   const tilesPart = netWorth.data ? (
     <SectionTiles
       onInvestments={onInvestments}
+      onSection={onSection}
       data={netWorth.data}
       hidden={hidden}
       intl={intl}

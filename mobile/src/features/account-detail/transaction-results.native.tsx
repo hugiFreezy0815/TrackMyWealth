@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { SectionList, Text, View } from 'react-native';
-import { useIntl } from 'react-intl';
+import { SectionList, View } from 'react-native';
 
-import { Spacing, TypeScale } from '@/constants/theme';
-import { formatDayHeading } from '@/format/date';
+import { Spacing } from '@/constants/theme';
 import { useLocalDay } from '@/hooks/use-local-day';
-import { useTheme } from '@/hooks/use-theme';
 
 import { groupedTransactions, type RowContext, type Transaction } from './model';
 import { nextPageTrigger } from './pagination';
+import { DayHeading } from './transaction-days';
 import { TransactionLine } from './transaction-line';
 
 export type TransactionResultsProps = {
@@ -16,7 +14,7 @@ export type TransactionResultsProps = {
   context: RowContext;
   byDate: boolean;
   onOpen?: (id: string) => void;
-  onCategory: (transaction: Transaction) => void;
+  onCategory?: (transaction: Transaction) => void;
   onActions?: (transaction: Transaction) => void;
   selectedTransactionId?: string | null;
   onEndReached?: () => void;
@@ -42,8 +40,6 @@ export function TransactionResults({
   refreshing = false,
   onRefresh,
 }: TransactionResultsProps) {
-  const intl = useIntl();
-  const theme = useTheme();
   // "Today" moves on at midnight.
   useLocalDay();
   const loadMore = useRef(onEndReached);
@@ -90,21 +86,7 @@ export function TransactionResults({
           <View style={{ gap: 12, paddingTop: Spacing.three }}>{listFooter}</View>
         ) : undefined
       }
-      renderSectionHeader={({ section }) =>
-        section.day ? (
-          <Text
-            accessibilityRole="header"
-            style={{
-              ...TypeScale.overline,
-              color: theme.textSecondary,
-              textTransform: 'uppercase',
-              paddingVertical: Spacing.three,
-            }}
-          >
-            {formatDayHeading(section.day, intl)}
-          </Text>
-        ) : null
-      }
+      renderSectionHeader={({ section }) => (section.day ? <DayHeading day={section.day} /> : null)}
       renderItem={({ item, index, section }) => (
         <TransactionLine
           transaction={item}
