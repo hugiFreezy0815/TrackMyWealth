@@ -26688,7 +26688,17 @@ components:
         sessionId:
           type: string
           format: uuid
+        email:
+          type: string
+        displayName:
+          type:
+          - string
+          - "null"
+          description: "US-01-26: the name of the user's workspace member; null for\
+            \ an administrator, who is not a member."
       required:
+      - displayName
+      - email
       - language
       - role
       - sessionId
