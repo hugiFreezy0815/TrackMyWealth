@@ -9269,6 +9269,7 @@ paths:
           description: |-
             Problem codes:
             - `CONFLICT`: The request conflicts with the current state; detail says how.
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
           headers:
             X-Correlation-Id:
               description: Correlation id assigned to this request.
@@ -9369,6 +9370,7 @@ paths:
       - CONFLICT
       - VERSION_REQUIRED
       - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
       - UNPROCESSABLE
       - APP_UPDATE_REQUIRED
       - INTERNAL
@@ -9481,6 +9483,7 @@ paths:
           description: |-
             Problem codes:
             - `CONFLICT`: The request conflicts with the current state; detail says how.
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
           headers:
             X-Correlation-Id:
               description: Correlation id assigned to this request.
@@ -9566,6 +9569,7 @@ paths:
       - CONFLICT
       - VERSION_REQUIRED
       - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
       - APP_UPDATE_REQUIRED
       - INTERNAL
   /api/v1/accounts/{accountId}/snapshots/{snapshotId}/units-confirmation:
@@ -25369,6 +25373,11 @@ components:
           format: decimal
           description: Exact decimal encoded as a plain JSON string. Strings are canonical
             on requests; JSON numbers remain accepted for compatibility.
+        quantityCorrected:
+          type: boolean
+          description: "Whether a member corrected the units of the imported position\
+            \ (#689): quantity is then the member's and value the statement's in proportion\
+            \ to it. The snapshot's correction has the statement's own figures."
         price:
           type:
           - string
@@ -25489,6 +25498,7 @@ components:
       - price
       - priceCurrency
       - quantity
+      - quantityCorrected
       - securityId
       - unrealisedGain
       - unrealisedGainCurrency
@@ -26642,7 +26652,8 @@ components:
             \ account currency."
         costBasisIsEstimated:
           type: boolean
-          description: Whether the member worked the cost basis out. Defaults to false.
+          description: Whether the member worked the cost basis out. Defaults to false;
+            true needs costBasis.
     CorrectTransactionRequest:
       type: object
       properties:

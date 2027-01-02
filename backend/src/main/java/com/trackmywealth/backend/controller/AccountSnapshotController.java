@@ -159,7 +159,7 @@ public class AccountSnapshotController {
   @Operation(
       operationId = "correctAccountSnapshotHolding",
       summary = "Correct the units or cost basis of an imported position")
-  @ProblemCodes({ProblemCode.CONFLICT, ProblemCode.UNPROCESSABLE})
+  @ProblemCodes({ProblemCode.CONFLICT, ProblemCode.ACCOUNT_ARCHIVED, ProblemCode.UNPROCESSABLE})
   @PutMapping("/{snapshotId}/holdings/{securityId}/correction")
   @SendsHeaders(ResponseHeader.ETAG)
   public ResponseEntity<AccountSnapshotResponse> correctHolding(
@@ -178,7 +178,7 @@ public class AccountSnapshotController {
   @Operation(
       operationId = "removeAccountSnapshotHoldingCorrection",
       summary = "Take back the correction of an imported position")
-  @ProblemCodes(ProblemCode.CONFLICT)
+  @ProblemCodes({ProblemCode.CONFLICT, ProblemCode.ACCOUNT_ARCHIVED})
   @DeleteMapping("/{snapshotId}/holdings/{securityId}/correction")
   @SendsHeaders(ResponseHeader.ETAG)
   public ResponseEntity<AccountSnapshotResponse> removeHoldingCorrection(

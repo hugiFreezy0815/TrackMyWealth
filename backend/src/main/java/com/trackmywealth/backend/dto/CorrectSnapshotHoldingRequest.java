@@ -37,5 +37,7 @@ public record CorrectSnapshotHoldingRequest(
         @PositiveOrZero
         @Digits(integer = 16, fraction = 4)
         BigDecimal costBasisInAccountCurrency,
-    @Schema(description = "Whether the member worked the cost basis out. Defaults to false.")
+    @Schema(
+            description =
+                "Whether the member worked the cost basis out. Defaults to false; true needs costBasis.")
         Boolean costBasisIsEstimated) {}

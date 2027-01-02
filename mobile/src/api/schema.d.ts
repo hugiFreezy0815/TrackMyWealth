@@ -1999,6 +1999,8 @@ export interface components {
        * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
        */
       quantity: DecimalString;
+      /** @description Whether a member corrected the units of the imported position (#689): quantity is then the member's and value the statement's in proportion to it. The snapshot's correction has the statement's own figures. */
+      quantityCorrected: boolean;
       /**
        * Format: decimal
        * @description Exact decimal encoded as a plain JSON string. Strings are canonical on requests; JSON numbers remain accepted for compatibility.
@@ -2553,7 +2555,7 @@ export interface components {
        * @description For a cost basis in another currency: its cost in the account currency at the purchase-date rate(s). Omit for a cost basis in the account currency.
        */
       costBasisInAccountCurrency?: DecimalString;
-      /** @description Whether the member worked the cost basis out. Defaults to false. */
+      /** @description Whether the member worked the cost basis out. Defaults to false; true needs costBasis. */
       costBasisIsEstimated?: boolean;
     };
     CorrectTransactionRequest: {
@@ -12277,6 +12279,7 @@ export interface operations {
       /**
        * @description Problem codes:
        *     - `CONFLICT`: The request conflicts with the current state; detail says how.
+       *     - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
        */
       409: {
         headers: {
@@ -12450,6 +12453,7 @@ export interface operations {
       /**
        * @description Problem codes:
        *     - `CONFLICT`: The request conflicts with the current state; detail says how.
+       *     - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
        */
       409: {
         headers: {

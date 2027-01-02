@@ -141,6 +141,7 @@ const position: Position = {
   displayName: 'Example Fund',
   isin: null,
   quantity: '1.24',
+  quantityCorrected: false,
   price: '100',
   priceCurrency: 'USD',
   value: '123.45',

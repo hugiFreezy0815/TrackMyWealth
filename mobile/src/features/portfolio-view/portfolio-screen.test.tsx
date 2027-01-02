@@ -161,6 +161,7 @@ const position = (id: string, overrides: Partial<Position> = {}): Position => {
     displayName: `Fund ${id}`,
     isin: `IE00000000${id}`,
     quantity: '10.000000',
+    quantityCorrected: false,
     price: '10.00',
     priceCurrency: 'EUR',
     value: '100.00',

@@ -66,8 +66,10 @@ import org.springframework.web.server.ResponseStatusException;
  * </ul>
  *
  * <p>{@link #replace} fully replaces a {@code MANUAL} snapshot's balance and holdings and records
- * who changed it and when. A provider-reported snapshot (any other source) is never edited through
- * the API: it is the institution's statement, not the user's transcription of it (409).
+ * who changed it and when. A provider-reported snapshot (any other source) is never replaced: it is
+ * the institution's statement, not the user's transcription of it (409). A member may correct
+ * single positions of an imported one ({@link #correctHolding}, #689), which keeps the statement's
+ * figures.
  *
  * <p>Reads and writes need access to the account (US-03-06). {@code is_opening_balance} is always
  * {@code false} for a snapshot recorded here. The account's opening balance (US-25-04) is a
@@ -82,6 +84,7 @@ public class AccountSnapshotService {
 
   private static final String MANUAL = "MANUAL";
   private static final String DOCUMENT = "DOCUMENT";
+  private static final String ACTIVE = "ACTIVE";
   private static final String WITHDRAWN = "This snapshot was withdrawn with its import.";
   private static final int MONEY_INTEGER_DIGITS = 16;
   // The column scales (V11): a write answers with the same 150.0000 a later read returns, not the
@@ -286,6 +289,7 @@ public class AccountSnapshotService {
    *
    * @throws ResponseStatusException 409 for a snapshot that was not imported or is withdrawn, 404
    *     for a security it does not list, 422 for an incomplete or impossible correction
+   * @throws ApiException 409 {@code ACCOUNT_ARCHIVED} on an archived account
    */
   @Transactional
   public AccountSnapshotResponse correctHolding(
@@ -305,6 +309,9 @@ public class AccountSnapshotService {
             : atScale(request.quantity(), QUANTITY_SCALE);
     if (request.costBasis() == null && units.compareTo(holding.getStatementQuantity()) == 0) {
       // What the statement says is no correction.
+      if (!holding.isCorrected()) {
+        return toResponse(snapshot);
+      }
       holding.removeCorrection();
     } else {
       holding.correct(
@@ -344,6 +351,10 @@ public class AccountSnapshotService {
   private AccountSnapshot lockImported(
       UUID accountId, UUID snapshotId, Integer expectedVersion, AuthenticatedUserPrincipal actor) {
     AccountSnapshot snapshot = lockCurrent(accountId, snapshotId, expectedVersion, actor);
+    if (!ACTIVE.equals(snapshot.getAccount().getStatus())) {
+      throw new ApiException(
+          ProblemCode.ACCOUNT_ARCHIVED, "Cannot correct a position of an archived account.");
+    }
     if (!DOCUMENT.equals(snapshot.getSource())) {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT,
@@ -370,6 +381,9 @@ public class AccountSnapshotService {
     }
     if ((request.costBasis() == null) != (request.costBasisCurrency() == null)) {
       throw unprocessable("Send costBasis and costBasisCurrency together.");
+    }
+    if (Boolean.TRUE.equals(request.costBasisIsEstimated()) && request.costBasis() == null) {
+      throw unprocessable("costBasisIsEstimated is only for a costBasis.");
     }
     if (request.costBasisInAccountCurrency() != null
         && (request.costBasis() == null || currency.equals(request.costBasisCurrency()))) {

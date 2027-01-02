@@ -20,7 +20,10 @@ import com.trackmywealth.backend.repository.SecurityRepository;
 import com.trackmywealth.backend.repository.SnapshotForeignCashRepository;
 import com.trackmywealth.backend.repository.SnapshotHoldingRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -93,6 +96,7 @@ public class ImportSnapshotCompletionService {
   private final ImportBatchRepository batchRepository;
   private final ReconciliationService reconciliationService;
   private final BusinessDateService businessDates;
+  private final Clock clock;
 
   public ImportSnapshotCompletionService(
       AccountSnapshotRepository snapshotRepository,
@@ -102,7 +106,8 @@ public class ImportSnapshotCompletionService {
       SecurityRepository securityRepository,
       ImportBatchRepository batchRepository,
       ReconciliationService reconciliationService,
-      BusinessDateService businessDates) {
+      BusinessDateService businessDates,
+      Clock clock) {
     this.snapshotRepository = snapshotRepository;
     this.holdingRepository = holdingRepository;
     this.cashRepository = cashRepository;
@@ -111,6 +116,7 @@ public class ImportSnapshotCompletionService {
     this.batchRepository = batchRepository;
     this.reconciliationService = reconciliationService;
     this.businessDates = businessDates;
+    this.clock = clock;
   }
 
   /**
@@ -297,6 +303,8 @@ public class ImportSnapshotCompletionService {
       if (balance != null && snapshot.getBalance() == null) {
         snapshot.setImportedBalance(balance.setScale(FxRateService.MONEY_SCALE), batch.getId());
       }
+      // Also when only holdings or foreign cash change: a member's view of it is outdated now.
+      snapshot.markChanged(OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS), committedBy);
       outcome = ImportSnapshotValues.COMPLETED;
     }
     // Flushed: a concurrent snapshot of the date surfaces here as the unique index's 409.
@@ -341,7 +349,7 @@ public class ImportSnapshotCompletionService {
     return outcome;
   }
 
-  // US-15-08: the held positions without a cost basis whose cost basis the statement prints.
+  // US-15-08: the held positions whose statement gave no cost basis yet and now prints one.
   private static List<SnapshotHolding> fillableCostBases(
       List<SnapshotHolding> held, Map<UUID, BigDecimal> costBases) {
     return held.stream()
@@ -350,13 +358,15 @@ public class ImportSnapshotCompletionService {
         .toList();
   }
 
-  // #689: on a position a member corrected, the member's figures stand.
+  // #689: on a position a member corrected, the statement's own cost basis counts, not the
+  // member's.
   private static boolean takesCostBasis(SnapshotHolding holding) {
-    return holding.getReportedCostBasis() == null && !holding.isCorrected();
+    return holding.getStatementCostBasis() == null;
   }
 
   // US-15-08: sets the cost basis of each held position that has none, as the statement prints it,
   // in the position's currency; one the snapshot holds (imported or entered) is never overwritten.
+  // A corrected position keeps the member's figures and gets it among the statement's (#689).
   private void fillCostBases(
       AccountSnapshot snapshot, ImportBatch batch, List<ImportSnapshotHolding> holdings) {
     Map<UUID, ImportSnapshotHolding> printed = new LinkedHashMap<>();
@@ -371,9 +381,8 @@ public class ImportSnapshotCompletionService {
       if (takesCostBasis(holding) && position != null) {
         // Only positions that print a cost basis are in printed.
         BigDecimal costBasis = Objects.requireNonNull(position.costBasis(), "costBasis");
-        holding.setReportedCostBasis(costBasis.setScale(FxRateService.MONEY_SCALE));
-        holding.setReportedCostBasisCurrency(position.currency());
-        holding.setCostBasisImportBatchId(batch.getId());
+        holding.fillStatementCostBasis(
+            costBasis.setScale(FxRateService.MONEY_SCALE), position.currency(), batch.getId());
         filled.add(holding);
       }
     }
@@ -458,8 +467,7 @@ public class ImportSnapshotCompletionService {
 
   // Per security, in the snapshot's order then the statement's: a quantity only one side has, or
   // two that differ. Quantities compare by value (25 is 25.0000000000), and with what the
-  // snapshot's
-  // own statement lists, not with a member's correction (#689).
+  // snapshot's own statement lists, not with a member's correction (#689).
   private List<ImportSnapshotPlan.Conflict> holdingConflicts(
       List<SnapshotHolding> held, Map<UUID, BigDecimal> statement) {
     Map<UUID, BigDecimal> snapshot = new LinkedHashMap<>();

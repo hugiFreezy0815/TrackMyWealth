@@ -137,11 +137,13 @@ A member corrects one position instead (PO 2026-12-30, #689):
   `If-Match`, with `quantity`, `costBasis` (and `costBasisCurrency`) or both. It is the whole
   correction: a figure left out is the statement's again. `DELETE` takes the correction back.
 - The holding then has the corrected figures; its `correction` has the statement's.
-- The value of corrected units is the statement's value in proportion to the units.
+- The value of corrected units is the statement's value in proportion to the units. The position
+  (`GET /api/v1/accounts/{id}/positions`) then has `quantityCorrected = true`.
 - A cost basis the statement prints is the cost of the units it prints. With other units the
   position has no cost basis until the member enters one: no wrong gain.
 - Importing the same statement again stays a duplicate and never changes the member's figures.
   Rolling the import back removes the position with its correction.
+- On an archived account a correction is refused (409 `ACCOUNT_ARCHIVED`).
 - A snapshot entered by hand is not corrected but replaced (`PUT …/snapshots/{snapshotId}`).
 
 ## Inline signals on other screens

@@ -288,6 +288,21 @@ public class SnapshotHolding {
     correctedBy = null;
   }
 
+  /**
+   * US-15-08: the cost basis a later import of the statement prints, for a position that had none.
+   * On a corrected one it joins the statement's figures; the member's stay (#689).
+   */
+  public void fillStatementCostBasis(BigDecimal costBasis, String currency, UUID batchId) {
+    costBasisImportBatchId = batchId;
+    if (isCorrected()) {
+      statementCostBasis = costBasis;
+      statementCostBasisCurrency = currency;
+      return;
+    }
+    reportedCostBasis = costBasis;
+    reportedCostBasisCurrency = currency;
+  }
+
   /** US-15-08: takes the statement's cost basis out; one a member entered stays (#689). */
   @SuppressWarnings("PMD.NullAssignment") // No cost basis is the absence of these columns.
   public void clearStatementCostBasis() {

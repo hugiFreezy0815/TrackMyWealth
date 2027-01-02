@@ -1507,6 +1507,7 @@ class HoldingsImportControllerTest {
     assertThat(holding.reportedCostBasis()).isNull();
     assertThat(positionOf(usd).unrealisedGain()).isNull();
     assertThat(positionOf(usd).value()).isEqualByComparingTo("1500");
+    assertThat(positionOf(usd).quantityCorrected()).isTrue();
     assertThat(holding.correction().statementQuantity()).isEqualByComparingTo("10");
     assertThat(holding.correction().statementValue()).isEqualByComparingTo("1000");
     assertThat(holding.correction().statementCostBasis()).isEqualByComparingTo("750");
@@ -1538,9 +1539,10 @@ class HoldingsImportControllerTest {
     assertThat(holdingOf(restored, usd)).isEqualTo(printed);
     assertThat(positionOf(usd).unrealisedGain()).isEqualByComparingTo("250");
     assertThat(positionOf(usd).costBasisSource()).isEqualTo(CostBasisSource.STATEMENT);
+    assertThat(positionOf(usd).quantityCorrected()).isFalse();
     // Without a correction there is nothing to take back; the statement's own units are none.
     assertThat(body(removal(restored, usd))).isEqualTo(restored);
-    assertThat(holdingOf(corrected(restored, usd, units("10.0")), usd)).isEqualTo(printed);
+    assertThat(corrected(restored, usd, units("10.0"))).isEqualTo(restored);
   }
 
   @Test
@@ -1564,17 +1566,51 @@ class HoldingsImportControllerTest {
     // The units are the ones the member confirmed.
     assertThat(entered.unitsConfirmedAt()).isEqualTo(imported.unitsConfirmedAt());
     assertThat(positionOf(chf).costBasisSource()).isEqualTo(CostBasisSource.ENTERED);
+    assertThat(positionOf(chf).quantityCorrected()).isFalse();
     assertThat(positionOf(chf).unrealisedGain())
         .isEqualByComparingTo(value.subtract(new BigDecimal("100")));
 
-    // The other positions get the cost basis the statement prints; this one keeps the member's.
+    // Every position gets the cost basis the statement prints; this one keeps the member's in
+    // effect.
     commit(upload(depot, statement, null));
     AccountSnapshotResponse filled = snapshots(depot).get(0);
-    assertThat(holdingOf(filled, chf)).isEqualTo(holdingOf(entered, chf));
+    assertThat(holdingOf(filled, chf).reportedCostBasis()).isEqualByComparingTo("100");
+    assertThat(holdingOf(filled, chf).correction().costBasisEntered()).isTrue();
+    BigDecimal printed = holdingOf(filled, chf).correction().statementCostBasis();
+    assertThat(printed).isNotNull();
+    assertThat(holdingOf(filled, chf).correction().statementCostBasisCurrency()).isEqualTo("CHF");
     assertThat(
             holdingOf(filled, securityId(ShippedTemplateFixtures.HOLDING_ISIN_USD))
                 .reportedCostBasis())
         .isEqualByComparingTo("4926");
+    assertThat(upload(depot, statement, null).holdings().snapshot())
+        .isEqualTo(ImportSnapshotValues.ALREADY_RECORDED);
+    assertThat(holdingOf(body(removal(filled, chf)), chf).reportedCostBasis())
+        .isEqualByComparingTo(printed);
+  }
+
+  @Test
+  void aCorrectionFromBeforeACostBasisWasFilledOrTakenOutIsOutdated() throws Exception {
+    createAllSecurities();
+    byte[] statement = ShippedTemplateFixtures.swissquoteHoldings();
+    commit(upload(depot, statement, null));
+    execute(
+        "UPDATE snapshot_holding SET reported_cost_basis = NULL,"
+            + " reported_cost_basis_currency = NULL");
+    UUID usd = securityId(ShippedTemplateFixtures.HOLDING_ISIN_USD);
+    AccountSnapshotResponse before = snapshots(depot).get(0);
+
+    ImportBatchResponse fill = commit(upload(depot, statement, null));
+
+    AccountSnapshotResponse filled = snapshots(depot).get(0);
+    assertThat(filled.version()).isGreaterThan(before.version());
+    expectProblem(correction(before, usd, cost("100", "USD")), 412, ProblemCode.VERSION_CONFLICT);
+
+    clock.set(clock.instant().plusSeconds(1));
+    rollback(get(depot, fill.id()));
+
+    assertThat(snapshots(depot).get(0).version()).isGreaterThan(filled.version());
+    expectProblem(correction(filled, usd, cost("100", "USD")), 412, ProblemCode.VERSION_CONFLICT);
   }
 
   @Test
@@ -1646,6 +1682,7 @@ class HoldingsImportControllerTest {
             new CorrectSnapshotHoldingRequest(one, null, "CHF", null, null),
             new CorrectSnapshotHoldingRequest(one, null, null, one, null),
             new CorrectSnapshotHoldingRequest(null, one, null, null, null),
+            new CorrectSnapshotHoldingRequest(one, null, null, null, true),
             // The account is in CHF, so there is no second cost.
             new CorrectSnapshotHoldingRequest(null, one, "CHF", one, null),
             // A value beyond what the database holds.
@@ -1660,6 +1697,12 @@ class HoldingsImportControllerTest {
     expectProblem(correction(imported, chf, units("2")), 412, ProblemCode.VERSION_CONFLICT);
     expectProblem(removal(imported, chf), 412, ProblemCode.VERSION_CONFLICT);
     AccountSnapshotResponse current = snapshot(imported.id());
+
+    execute(
+        "UPDATE account SET status = 'ARCHIVED', archived_at = now() WHERE id = '" + depot + "'");
+    expectProblem(correction(current, chf, units("2")), 409, ProblemCode.ACCOUNT_ARCHIVED);
+    expectProblem(removal(current, chf), 409, ProblemCode.ACCOUNT_ARCHIVED);
+    execute("UPDATE account SET status = 'ACTIVE', archived_at = NULL WHERE id = '" + depot + "'");
 
     // A snapshot entered by hand is replaced as a whole instead.
     AccountSnapshotResponse byHand =

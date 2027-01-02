@@ -358,6 +358,7 @@ public class AccountPositionsService {
         security.getDisplayName(),
         security.getIsin(),
         holding.getQuantity(),
+        holding.getQuantity().compareTo(holding.getStatementQuantity()) != 0,
         holding.getReportedPrice(),
         reportedCurrency,
         reported,

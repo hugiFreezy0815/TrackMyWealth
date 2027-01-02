@@ -1604,8 +1604,13 @@ position resolves.
 A holdings statement that agrees on the held positions and prints the cost basis of one that has
 none adds the part `COST_BASIS` (US-15-08, V126): the commit fills each empty cost basis, never
 one the snapshot holds, and records the filling batch in
-`snapshot_holding.cost_basis_import_batch_id`. So a statement imported before its template read
+`snapshot_holding.cost_basis_import_batch_id`. On a position a member corrected (#689) it fills an
+empty `statement_cost_basis` and leaves the member's figures. So a statement imported before its template read
 the cost basis gets it by being imported again.
+
+A completion, and a rollback that takes parts out, sets the snapshot's `updated_at`/`updated_by` and
+so raises its `version`, even if only holdings changed: a correction sent with an older `If-Match`
+is then a 412.
 
 Each part records the batch that contributed it (`balance_import_batch_id`,
 `snapshot_foreign_cash.import_batch_id`, `snapshot_holding.import_batch_id`). V123 restores
