@@ -139,7 +139,6 @@ Activity  (S3 transaction list)
 | M27 "from the loan statement" beside the date | Only the date; the source is in the explanation sheet | As on every account |
 | M27 repayment rows without a currency | "Principal EUR 518.70" | Every amount names its currency |
 | M27 chart with a base line and a dot at the next payment | Line and end dot of the shared chart | One chart for every screen |
-| M27b "+" | Hidden until #769 ships | PO 2026-12-04 |
 
 ## PO decisions
 

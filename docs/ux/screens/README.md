@@ -51,9 +51,8 @@ API gaps of the planned screens and their stories. UI stories: #684 (S9), #685 (
 
 **Sprint-7 scope (PO decision 2026-11-05).** S1–S7 are in. They cover the first-run journey:
 add a portfolio, add an account, import a statement or enter an opening balance, see the
-overview. Not built yet (hidden, never disabled): edit/correct a transaction, add a
-transaction by hand (#769), removed transactions and restore, import history and rollback (M19),
-holdings import (#367), notifications, search, the Cash flow tab.
+overview. Not built yet (hidden, never disabled): edit/correct a transaction,
+removed transactions and restore, import history and rollback (M19), holdings import (#367), notifications, search, the Cash flow tab.
 
 Figma file: <https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth>. The mockups
 are **binding** for layout and look (PO). **Only the pages "📱 Mobile (EN | DE)" and

@@ -3,6 +3,7 @@ import { Platform, RefreshControl, useWindowDimensions, View, type Text } from '
 
 import { useAccount } from '@/api/queries/resources';
 import { Spacing } from '@/constants/theme';
+import { addTransactionHref } from '@/features/add-transaction/links';
 import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
 import { positionDetailHref } from '@/features/position-detail/links';
 import { layoutFor } from '@/features/shell/navigation';
@@ -158,6 +159,7 @@ export function AccountDetailLayout({
         onReconcile={() =>
           router.push({ pathname: '/accounts/[accountId]/reconcile', params: { accountId } })
         }
+        onAddTransaction={() => router.push(addTransactionHref({ account: accountId }))}
         onImport={() =>
           router.push({
             pathname: '/accounts/[accountId]/imports/new',

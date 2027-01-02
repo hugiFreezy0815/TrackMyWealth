@@ -330,18 +330,21 @@ function Frame({
   );
 }
 
-/** The form as its own screen (S6): it owns the header × and the keyboard space. */
-function ScreenFrame({
+/** A form as its own screen (S6, S16): it owns the header × and the keyboard space. */
+export function ScreenFrame({
   dialog,
   saving,
+  onClose = null,
   children,
 }: {
   dialog: boolean;
   saving: boolean;
+  /** What the header × does instead of leaving the screen. */
+  onClose?: (() => void) | null;
   children: ReactNode;
 }) {
-  // Closing mid-POST would leave while the account is still created: × waits for the save.
-  useFormClose(null, saving);
+  // Closing mid-POST would leave while the record is still created: × waits for the save.
+  useFormClose(onClose, saving);
   const frame = useRef<ComponentRef<typeof View>>(null);
   const keyboardOverlap = useKeyboardOverlap(frame, useFormRoot());
   return (

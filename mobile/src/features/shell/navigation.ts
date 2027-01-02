@@ -48,7 +48,10 @@ export function isCurrentRoute(pathname: string, href: NavigationItem['href']): 
   if (pathname === href) return true;
   // Data checks, portfolio tabs, accounts and transactions all open from Overview (M25r).
   if (href === '/overview') {
-    return pathname === '/checks' || /^\/(overview|accounts|portfolios|imports)\//.test(pathname);
+    return (
+      pathname === '/checks' ||
+      /^\/(overview|accounts|portfolios|imports|transactions)\//.test(pathname)
+    );
   }
   if (href === '/investments') return pathname.startsWith('/investments/securities/');
   // Settings is reached from More on phone and tablet.
@@ -63,7 +66,7 @@ export function isImportRoute(pathname: string): boolean {
 }
 
 export function isFormRoute(pathname: string): boolean {
-  return /^\/(?:imports|accounts\/[^/]+\/imports|portfolios(?:\/[^/]+\/accounts)?)\/new$/.test(
+  return /^\/(?:imports|transactions|accounts\/[^/]+\/imports|portfolios(?:\/[^/]+\/accounts)?)\/new$/.test(
     pathname,
   );
 }

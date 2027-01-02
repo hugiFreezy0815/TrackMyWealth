@@ -32,7 +32,7 @@ Record one transaction without importing a file.
 | Account (S3) | "+" in the header (M25, M27b, M06) | "Add transaction" (W03), "Add" (W06) | Account |
 | Position (S12) | "+" in the header (M29, M37) | "Add transaction" (W19, W20) | Security; the depot too if only one holds it |
 
-The "+" is labelled "Add transaction" for screen readers. Until #769 ships, it's hidden.
+The "+" is labelled "Add transaction" for screen readers.
 
 There's no button on:
 
@@ -82,6 +82,9 @@ Only the types the account accepts are offered. Changing the account updates the
 
 - **The member enters every amount as on the statement.** The app doesn't calculate the total. The
   server checks it against units, price and fee.
+- **Currency** is the account's and can be changed, except for a transfer. The app sends no rate: the
+  server converts at its daily rate and marks the result as estimated (decided 2027-01-02).
+- The settlement date starts empty, because it is usually later than the trade date.
 - The member types amounts and units without a sign. The app adds the minus the API expects:
   `amount` for an expense, purchase, buy or transfer, and `quantity` for a sale.
 - "To account" lists accounts that can receive a transfer. Credit cards, loans and pensions are
@@ -91,7 +94,8 @@ Only the types the account accepts are offered. Changing the account updates the
 
 The Security field opens M18e or W21c.
 
-- The list shows the securities the member holds. Typing filters it by name.
+- The list shows the securities the member holds: for a buy in all accounts, for a sale or dividend
+  in the chosen account (`GET /api/v1/positions`). Typing filters it by name.
 - **Buy:** a complete ISIN also searches all known securities (`GET /api/v1/securities?isin=`). If
   there's no match, **Add a new security** opens M18f or W21d with the ISIN filled in (PO 2026-12-04).
 - **Sell and Dividend:** only securities the member holds; "Add a new security" is hidden.
@@ -126,6 +130,15 @@ A new security is saved with `POST /api/v1/securities`, and the form returns wit
 | No connection | "Try again"; the entries stay |
 | Saved, but the category failed | The transaction is kept. The message says that the category was not saved |
 | Closing with unsaved entries | A question before the entries are discarded |
+
+## Differences from Figma
+
+The frames could not be opened while #769 was built (Figma call limit), so the layout follows this
+spec and the existing add forms. The comparison with the frames is still open.
+
+| Figma | App | Why |
+|---|---|---|
+| Not compared | A Currency field on every type except a transfer | A foreign trade is entered as on the statement (decided 2027-01-02) |
 
 ## Open points
 

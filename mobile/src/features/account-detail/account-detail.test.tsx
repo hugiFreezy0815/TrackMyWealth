@@ -274,6 +274,7 @@ async function renderDetail(
     initialUncategorized?: boolean;
     cachedCount?: number;
     onReconcile?: () => void;
+    onAddTransaction?: () => void;
     staleTime?: number;
     locale?: 'en' | 'de';
     desktop?: boolean;
@@ -301,6 +302,7 @@ async function renderDetail(
           initialTab={props.initialTab}
           initialUncategorized={props.initialUncategorized}
           onReconcile={props.onReconcile}
+          onAddTransaction={props.onAddTransaction}
           onBack={onBack}
           onTransaction={onTransaction}
           onRepaymentTransaction={onRepaymentTransaction}
@@ -2301,5 +2303,34 @@ describe('S3 account detail acceptance checks (#494)', () => {
     expect(await screen.findByText('Value source not available')).toBeTruthy();
     expect(listCalls()).toEqual([]);
     expect(screen.queryByText('All')).toBeNull();
+  });
+});
+
+describe('Add transaction (#769)', () => {
+  const button = () => screen.queryByRole('button', { name: /^Add( transaction)?$/ });
+
+  it.each([
+    ['a current account', {}],
+    ['a credit card', { accountType: 'CREDIT_CARD', hasStatementCycle: true }],
+    ['a depot', { accountType: 'SECURITIES', holdsPositions: true }],
+  ])('opens the form from %s', async (_name, flags) => {
+    fakeServer(summary(flags), []);
+    const onAddTransaction = jest.fn();
+    await renderDetail({ onAddTransaction });
+    await screen.findByRole('button', { name: 'Account actions' });
+    await fireEvent.press(button()!);
+    expect(onAddTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a loan', { accountType: 'LOAN', hasAmortisation: true }],
+    ['a pension without positions', { accountType: 'PENSION', hasContributionLimit: true }],
+    ['a property', { accountType: 'CUSTOM_ASSET', hasTransactions: false }],
+    ['an archived account', { status: 'ARCHIVED' }],
+  ])('is not offered on %s', async (_name, flags) => {
+    fakeServer(summary(flags), []);
+    await renderDetail({ onAddTransaction: jest.fn() });
+    await screen.findByRole('button', { name: 'Account actions' });
+    expect(button()).toBeNull();
   });
 });

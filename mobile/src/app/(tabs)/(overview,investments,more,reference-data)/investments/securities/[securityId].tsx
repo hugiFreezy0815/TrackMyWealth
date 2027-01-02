@@ -1,5 +1,6 @@
 import { Redirect, useLocalSearchParams, type Href } from 'expo-router';
 
+import { addTransactionHref } from '@/features/add-transaction/links';
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
 import { PositionDetailScreen } from '@/features/position-detail/position-detail-screen';
@@ -33,6 +34,15 @@ export default function PositionDetailRoute() {
       onBack={() => leaveScreen(router, backTarget)}
       onInvestments={() => router.replace('/investments')}
       onImport={() => router.push('/imports/new')}
+      onAddTransaction={() =>
+        router.push(
+          addTransactionHref({
+            security: securityId,
+            ...(accountId ? { depot: accountId } : {}),
+            ...(from === 'account' ? { from } : {}),
+          }),
+        )
+      }
     />
   );
 }
