@@ -54,6 +54,7 @@ import { moveAccessibilityFocus } from '@/components/shared/accessibility-focus'
 import { Spacing, TypeScale } from '@/constants/theme';
 import { formatDate } from '@/format/date';
 import { validationErrors } from '@/features/add-flow/model';
+import { entryTypesFor } from '@/features/add-transaction/model';
 import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
 import type { OpenRepaymentTransaction } from '@/features/liability-detail/repayments';
 import { InfoText } from '@/features/overview/overview-text';
@@ -119,6 +120,8 @@ export type AccountDetailProps = {
   /** The selected transaction in a desktop S4 panel, if any. */
   selectedTransactionId?: string | null;
   onImport: () => void;
+  /** Opens S16; the button shows only where a transaction can be recorded by hand. */
+  onAddTransaction?: () => void;
   onReconcile?: () => void;
   /** Native pull-to-refresh shares the same single SectionList scroll owner. */
   refreshing?: boolean;
@@ -171,6 +174,7 @@ export function AccountDetail({
   initialTab = 'activity',
   initialUncategorized = false,
   onImport,
+  onAddTransaction,
   onReconcile,
   refreshing = false,
   onRefresh,
@@ -595,6 +599,28 @@ export function AccountDetail({
   const actionView = actionRow ? presentTransaction(actionRow, context, intl) : null;
   const purpose = actionRow ? transactionPurpose(actionRow) : null;
 
+  // M25 "+", W03 "Add transaction", W06 "Add". Hidden on loans, pensions without positions and
+  // archived accounts.
+  const addTransaction =
+    !onAddTransaction || entryTypesFor(summary).length === 0 ? null : desktop ? (
+      <ActionButton
+        icon="plus"
+        label={intl.formatMessage({
+          id: depotPage ? 'addTransaction.title' : 'addTransaction.entry.short',
+        })}
+        accessibilityHint={
+          depotPage ? undefined : intl.formatMessage({ id: 'addTransaction.title' })
+        }
+        onPress={onAddTransaction}
+      />
+    ) : (
+      <IconButton
+        icon="plus"
+        label={intl.formatMessage({ id: 'addTransaction.title' })}
+        onPress={onAddTransaction}
+      />
+    );
+
   // The header and controls scroll WITH the transactions on native. This keeps one
   // virtualized scroll owner (SectionList) rather than nesting a list in ShellScreen's ScrollView.
   const accountHeader = (
@@ -649,6 +675,7 @@ export function AccountDetail({
                 onPress={onImport}
               />
             ) : null}
+            {addTransaction}
             <IconButton
               icon="more"
               label={intl.formatMessage({ id: 'account.actions' })}

@@ -123,6 +123,8 @@ type Props = {
   leaveTo?: Href;
   /** From `useDraftGuard`: the desktop web dialog asks before it drops unsaved input. */
   draft?: DraftState;
+  /** The widest the desktop web dialog gets. */
+  dialogWidth?: number;
 };
 
 /**
@@ -163,6 +165,7 @@ function Frame({
   fill = false,
   leaveTo,
   draft = 'clean',
+  dialogWidth = FORM_DIALOG_WIDTH,
   handler,
   closeDisabled,
   unfinished,
@@ -200,6 +203,7 @@ function Frame({
           onClose={close}
           closeDisabled={closeDisabled}
           unsaved={draft === 'unsaved'}
+          width={dialogWidth}
         >
           {children}
         </FormDialog>
@@ -347,6 +351,7 @@ function FormDialog({
   onClose,
   closeDisabled,
   unsaved,
+  width,
   children,
 }: {
   title: string;
@@ -354,6 +359,7 @@ function FormDialog({
   closeDisabled: boolean;
   /** ×, Escape and the browser ask first, as native does (UX-05): one Escape is easily pressed. */
   unsaved: boolean;
+  width: number;
   children: ReactNode;
 }) {
   const intl = useIntl();
@@ -394,7 +400,7 @@ function FormDialog({
           aria-label={title}
           style={{
             width: '100%',
-            maxWidth: FORM_DIALOG_WIDTH,
+            maxWidth: width,
             maxHeight: '100%',
             backgroundColor: theme.bgSurface,
             borderRadius: Radii.card,

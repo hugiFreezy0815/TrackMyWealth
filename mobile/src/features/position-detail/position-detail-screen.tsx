@@ -34,6 +34,7 @@ type Props = {
   onBack: () => void;
   onInvestments: () => void;
   onImport: () => void;
+  onAddTransaction: () => void;
 };
 
 const INSTRUMENT_TYPES = new Set([
@@ -115,6 +116,7 @@ function SecurityPage({
   onBack,
   onInvestments,
   onImport,
+  onAddTransaction,
 }: Props & { data: Security; warning: ReactNode }) {
   const intl = useIntl();
   const theme = useTheme();
@@ -198,12 +200,25 @@ function SecurityPage({
         back={desktop ? undefined : { label: msg(intl, 'ui.back'), onPress: onBack }}
         actions={
           desktop ? (
-            <ActionButton
-              label={msg(intl, 'import.entry')}
-              onPress={onImport}
-              variant="secondary"
+            <>
+              <ActionButton
+                label={msg(intl, 'import.entry')}
+                onPress={onImport}
+                variant="secondary"
+              />
+              <ActionButton
+                icon="plus"
+                label={msg(intl, 'addTransaction.title')}
+                onPress={onAddTransaction}
+              />
+            </>
+          ) : (
+            <IconButton
+              icon="plus"
+              label={msg(intl, 'addTransaction.title')}
+              onPress={onAddTransaction}
             />
-          ) : undefined
+          )
         }
         leading={desktop ? avatar : undefined}
         subtitle={desktop ? subtitle : undefined}

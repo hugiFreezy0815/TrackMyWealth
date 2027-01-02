@@ -153,6 +153,7 @@ function show(accountId?: string, from?: string) {
       'investments/securities/[securityId]': PositionDetailRoute,
       'accounts/[accountId]/index': () => <Text>Depot account</Text>,
       investments: () => <Text>Investments page</Text>,
+      'transactions/new': () => <Text>Transaction form</Text>,
     }),
     {
       // A native deep link passes through +native-intent, which names its tab; jest skips it.
@@ -432,3 +433,11 @@ it.each([
     expect(view.getPathname()).toBe(path);
   },
 );
+
+it('opens the transaction form with the security and the way back (#769)', async () => {
+  const view = await show('one', 'account');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add transaction' }));
+  expect(await screen.findByText('Transaction form')).toBeOnTheScreen();
+  expect(view.getPathname()).toBe('/transactions/new');
+  expect(view.getSearchParams()).toEqual({ security: 'fund', depot: 'one', from: 'account' });
+});

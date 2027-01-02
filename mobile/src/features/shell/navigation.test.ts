@@ -67,6 +67,7 @@ describe('add and import presentation', () => {
     '/accounts/[accountId]/imports/new',
     '/portfolios/new',
     '/portfolios/p/accounts/new',
+    '/transactions/new',
   ])('presents %s as a form', (pathname) => {
     expect(isFormRoute(pathname)).toBe(true);
   });

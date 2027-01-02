@@ -54,6 +54,10 @@ export const queryKeys = {
   transactionHistory: (accountId: string, transactionId: string) =>
     [queryRoots.accounts, accountId, 'transactions', transactionId, 'history'] as const,
   security: (id: string) => ['securities', id] as const,
+  securityByIsin: (isin: string) => ['securities', 'isin', isin] as const,
+  /** Below the accounts root, so a new transaction refreshes it. */
+  heldSecurities: (accountId: string | null) =>
+    [queryRoots.accounts, 'held-securities', accountId ?? 'all'] as const,
   categories: (includeInactive?: boolean) =>
     [queryRoots.categories, includeInactive ?? false] as const,
   cashFlow: (month: string, currency?: string) =>

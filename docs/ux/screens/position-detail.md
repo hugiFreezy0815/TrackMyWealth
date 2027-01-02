@@ -97,7 +97,7 @@ available now (PO 2026-12-04).
 
 | Action | Result |
 |---|---|
-| Phone "+", web "Add transaction" | [S16](add-transaction.md) with the security filled in; hidden until #769 ships |
+| Phone "+", web "Add transaction" | [S16](add-transaction.md) with the security filled in |
 | Web "Import" | [S7](import-statement.md) |
 | Tap the value / gain | Explanation sheet: price source and date, cost basis source, FX |
 | "Add cost basis" | [S15](data-checks.md) |
