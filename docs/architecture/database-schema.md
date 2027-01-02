@@ -118,6 +118,7 @@ base). Requirement IDs below refer to the consolidated v5 specification unless n
 | `V130` | Units confirmation (US-07-45, #699): `account_snapshot.units_confirmed_at`, `units_confirmed_by` (both or neither, `chk_account_snapshot_units_confirmation`): a member confirmed that a holdings snapshot's units match the broker. The application withdraws it when those units change; cost basis, prices and cash do not affect it. |
 | `V131` | Opening balances (US-07-45, #699): `import_batch.opening_balance_after_day`: the statement's opening balance is known to include its own day's bookings (a `camt.053`'s `PRCD`, or an earlier `CLBD`); `FALSE` when the file does not say, and for batches imported before (`chk_import_batch_opening_balance_after_day`: only with an opening balance) |
 | `V132` | Workspace transaction list by security or type (US-07-42, #692): `idx_transaction_workspace_security_order` (`workspace_id, security_id, booking_date DESC, created_at DESC, id DESC WHERE deleted_at IS NULL AND security_id IS NOT NULL`) and `idx_transaction_workspace_type_order` (the same with `transaction_type`, `WHERE deleted_at IS NULL`). They replace V10's `idx_transaction_security` and `idx_transaction_type_date`: securities and types are shared by every workspace, so those led to all tenants' matching rows, and the planner still chose them for some physical row orders. No other query reads by security or type alone. `section` needs no index: `AccountService` resolves it to active accounts, which V115's indexes serve. `WorkspaceTransactionListPlanTest` checks the plans as the runtime role. |
+| `V133` | Correction of an imported position (US-07-44, #689): `snapshot_holding.corrected_at`, `corrected_by`, `cost_basis_entered` and what the statement said before it, `statement_quantity`, `statement_value`, `statement_cost_basis`, `statement_cost_basis_currency` (`chk_snapshot_holding_correction_recorded`, `chk_snapshot_holding_entered_cost_basis`); `chk_snapshot_holding_cost_basis_import_batch` also accepts a filled cost basis that a correction set aside |
 
 All twenty of the original migrations have been applied end-to-end against a real PostgreSQL 16
 instance as part of this design (including a positive/negative row-level-security test as a
@@ -451,7 +452,10 @@ discoverable by another workspace. Rules that follow from the table being global
 - **Duplicates and corrections.** A second `MANUAL` snapshot for the same account and date is a
   409 carrying `existingSnapshotId`; `PUT .../snapshots/{snapshotId}` replaces a `MANUAL`
   snapshot's balance and holdings and sets `updated_at`/`updated_by` (`V33`). Snapshots from any
-  other source are never edited through the API.
+  other source are never replaced. A member may correct one position of an imported (`DOCUMENT`)
+  snapshot (`PUT .../holdings/{securityId}/correction`, `V133`, #689): `quantity`,
+  `reported_value` and the cost basis columns then hold the figures in effect, and `statement_*`
+  what the statement said, which imports and rollbacks go on comparing and `DELETE` brings back.
 - **Isolation.** `account_snapshot` and `snapshot_foreign_cash` use workspace RLS.
   Holdings inherit isolation through the parent snapshot.
 
@@ -1600,8 +1604,13 @@ position resolves.
 A holdings statement that agrees on the held positions and prints the cost basis of one that has
 none adds the part `COST_BASIS` (US-15-08, V126): the commit fills each empty cost basis, never
 one the snapshot holds, and records the filling batch in
-`snapshot_holding.cost_basis_import_batch_id`. So a statement imported before its template read
+`snapshot_holding.cost_basis_import_batch_id`. On a position a member corrected (#689) it fills an
+empty `statement_cost_basis` and leaves the member's figures. So a statement imported before its template read
 the cost basis gets it by being imported again.
+
+A completion, and a rollback that takes parts out, sets the snapshot's `updated_at`/`updated_by` and
+so raises its `version`, even if only holdings changed: a correction sent with an older `If-Match`
+is then a 412.
 
 Each part records the batch that contributed it (`balance_import_batch_id`,
 `snapshot_foreign_cash.import_batch_id`, `snapshot_holding.import_batch_id`). V123 restores

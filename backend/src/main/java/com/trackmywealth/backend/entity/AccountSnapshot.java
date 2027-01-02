@@ -244,6 +244,16 @@ public class AccountSnapshot {
     return unitsConfirmedBy;
   }
 
+  /**
+   * #689: an import or a rollback changed a part of the snapshot, possibly only its holdings. Those
+   * are rows of their own, so without this its version, and the ETag a member corrects it with,
+   * would stay the same.
+   */
+  public void markChanged(OffsetDateTime at, UUID by) {
+    this.updatedAt = at;
+    this.updatedBy = by;
+  }
+
   /** US-07-45: a member confirms that the snapshot's units match the broker. */
   public void confirmUnits(OffsetDateTime at, UUID by) {
     this.unitsConfirmedAt = at;

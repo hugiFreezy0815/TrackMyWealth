@@ -50,6 +50,7 @@ const position: components['schemas']['AccountPositionResponse'] = {
   displayName: security.displayName,
   isin: security.isin,
   quantity: '10',
+  quantityCorrected: false,
   price: '115',
   priceCurrency: 'CHF',
   value: '1150',

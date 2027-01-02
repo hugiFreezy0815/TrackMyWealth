@@ -9153,6 +9153,425 @@ paths:
       - UNPROCESSABLE
       - APP_UPDATE_REQUIRED
       - INTERNAL
+  /api/v1/accounts/{accountId}/snapshots/{snapshotId}/holdings/{securityId}/correction:
+    put:
+      tags:
+      - Account values
+      summary: Correct the units or cost basis of an imported position
+      operationId: correctAccountSnapshotHolding
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: securityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        description: "Strong ETag of the resource version last read, for example \"\
+          7\". Missing values return 428 VERSION_REQUIRED; stale values return 412\
+          \ VERSION_CONFLICT."
+        required: true
+        schema:
+          type: string
+      - name: X-Correlation-Id
+        in: header
+        description: "Optional caller correlation id. Must match [A-Za-z0-9._-]{8,64};\
+          \ otherwise the server generates a UUID."
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 8
+          pattern: "[A-Za-z0-9._-]{8,64}"
+      - $ref: "#/components/parameters/Traceparent"
+      - $ref: "#/components/parameters/AppVersion"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorrectSnapshotHoldingRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSnapshotResponse"
+        "400":
+          description: |-
+            Problem codes:
+            - `VALIDATION_FAILED`: The request body or parameters are malformed or fail validation; errors lists each rejected field. Also any other 4xx without a code of its own (e.g. 405, 415).
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "401":
+          description: |-
+            Problem codes:
+            - `UNAUTHENTICATED`: No valid access token, or a sign-in was refused.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "404":
+          description: |-
+            Problem codes:
+            - `NOT_FOUND`: Not found, or not visible to the caller; the two are never told apart.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "409":
+          description: |-
+            Problem codes:
+            - `CONFLICT`: The request conflicts with the current state; detail says how.
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "412":
+          description: |-
+            Problem codes:
+            - `VERSION_CONFLICT`: The record changed since it was read: 412 with If-Match, 409 for a lost race without it.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "422":
+          description: |-
+            Problem codes:
+            - `UNPROCESSABLE`: Well-formed, but breaks a business rule; detail names the rule.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "426":
+          description: |-
+            Problem codes:
+            - `APP_UPDATE_REQUIRED`: The X-App-Version sent is older than the oldest app version this server serves (#576).
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "428":
+          description: |-
+            Problem codes:
+            - `VERSION_REQUIRED`: A state-changing request omitted the If-Match version it must protect.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "500":
+          description: |-
+            Problem codes:
+            - `INTERNAL`: Unexpected; quote the correlationId when reporting it. Also any other 5xx without a code of its own.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        default:
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+          $ref: "#/components/responses/ApiProblemResponse"
+      x-problem-codes:
+      - VALIDATION_FAILED
+      - UNAUTHENTICATED
+      - NOT_FOUND
+      - CONFLICT
+      - VERSION_REQUIRED
+      - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
+      - UNPROCESSABLE
+      - APP_UPDATE_REQUIRED
+      - INTERNAL
+    delete:
+      tags:
+      - Account values
+      summary: Take back the correction of an imported position
+      operationId: removeAccountSnapshotHoldingCorrection
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: securityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: If-Match
+        in: header
+        description: "Strong ETag of the resource version last read, for example \"\
+          7\". Missing values return 428 VERSION_REQUIRED; stale values return 412\
+          \ VERSION_CONFLICT."
+        required: true
+        schema:
+          type: string
+      - name: X-Correlation-Id
+        in: header
+        description: "Optional caller correlation id. Must match [A-Za-z0-9._-]{8,64};\
+          \ otherwise the server generates a UUID."
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 8
+          pattern: "[A-Za-z0-9._-]{8,64}"
+      - $ref: "#/components/parameters/Traceparent"
+      - $ref: "#/components/parameters/AppVersion"
+      responses:
+        "200":
+          description: OK
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSnapshotResponse"
+        "400":
+          description: |-
+            Problem codes:
+            - `VALIDATION_FAILED`: The request body or parameters are malformed or fail validation; errors lists each rejected field. Also any other 4xx without a code of its own (e.g. 405, 415).
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "401":
+          description: |-
+            Problem codes:
+            - `UNAUTHENTICATED`: No valid access token, or a sign-in was refused.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "404":
+          description: |-
+            Problem codes:
+            - `NOT_FOUND`: Not found, or not visible to the caller; the two are never told apart.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "409":
+          description: |-
+            Problem codes:
+            - `CONFLICT`: The request conflicts with the current state; detail says how.
+            - `ACCOUNT_ARCHIVED`: The account is archived; restore it first.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "412":
+          description: |-
+            Problem codes:
+            - `VERSION_CONFLICT`: The record changed since it was read: 412 with If-Match, 409 for a lost race without it.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "426":
+          description: |-
+            Problem codes:
+            - `APP_UPDATE_REQUIRED`: The X-App-Version sent is older than the oldest app version this server serves (#576).
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "428":
+          description: |-
+            Problem codes:
+            - `VERSION_REQUIRED`: A state-changing request omitted the If-Match version it must protect.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        "500":
+          description: |-
+            Problem codes:
+            - `INTERNAL`: Unexpected; quote the correlationId when reporting it. Also any other 5xx without a code of its own.
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+            traceparent:
+              $ref: "#/components/headers/Traceparent"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ApiProblem"
+        default:
+          headers:
+            X-Correlation-Id:
+              description: Correlation id assigned to this request.
+              schema:
+                type: string
+          $ref: "#/components/responses/ApiProblemResponse"
+      x-problem-codes:
+      - VALIDATION_FAILED
+      - UNAUTHENTICATED
+      - NOT_FOUND
+      - CONFLICT
+      - VERSION_REQUIRED
+      - VERSION_CONFLICT
+      - ACCOUNT_ARCHIVED
+      - APP_UPDATE_REQUIRED
+      - INTERNAL
   /api/v1/accounts/{accountId}/snapshots/{snapshotId}/units-confirmation:
     put:
       tags:
@@ -24954,6 +25373,11 @@ components:
           format: decimal
           description: Exact decimal encoded as a plain JSON string. Strings are canonical
             on requests; JSON numbers remain accepted for compatibility.
+        quantityCorrected:
+          type: boolean
+          description: "Whether a member corrected the units of the imported position\
+            \ (#689): quantity is then the member's and value the statement's in proportion\
+            \ to it. The snapshot's correction has the statement's own figures."
         price:
           type:
           - string
@@ -25074,6 +25498,7 @@ components:
       - price
       - priceCurrency
       - quantity
+      - quantityCorrected
       - securityId
       - unrealisedGain
       - unrealisedGainCurrency
@@ -26200,6 +26625,35 @@ components:
       - fallbackSectors
       - gicsStructureVersion
       - sourceCodeMappings
+    CorrectSnapshotHoldingRequest:
+      type: object
+      description: "The whole correction of the position: a figure left out is the\
+        \ statement's again. Send quantity, costBasis or both, and costBasis with\
+        \ costBasisCurrency; other combinations return HTTP 422."
+      properties:
+        quantity:
+          type: string
+          format: decimal
+          description: "The units the broker shows. The value becomes the statement's\
+            \ in proportion to the units. A cost basis the statement prints is for\
+            \ its own units, so it does not count with other units; send costBasis\
+            \ to give one."
+        costBasis:
+          type: string
+          format: decimal
+          description: "The total cost of the units, in costBasisCurrency."
+        costBasisCurrency:
+          type: string
+        costBasisInAccountCurrency:
+          type: string
+          format: decimal
+          description: "For a cost basis in another currency: its cost in the account\
+            \ currency at the purchase-date rate(s). Omit for a cost basis in the\
+            \ account currency."
+        costBasisIsEstimated:
+          type: boolean
+          description: Whether the member worked the cost basis out. Defaults to false;
+            true needs costBasis.
     CorrectTransactionRequest:
       type: object
       properties:
@@ -30744,6 +31198,43 @@ components:
       required:
       - amount
       - currency
+    SnapshotHoldingCorrectionResponse:
+      type: object
+      properties:
+        correctedAt:
+          type: string
+          format: date-time
+          description: When the position was last corrected.
+        costBasisEntered:
+          type: boolean
+          description: Whether a member entered the holding's reportedCostBasis.
+        statementQuantity:
+          type: string
+          format: decimal
+          description: The units the statement lists.
+        statementValue:
+          type:
+          - string
+          - "null"
+          format: decimal
+          description: "The value the statement prints, in reportedCurrency."
+        statementCostBasis:
+          type:
+          - string
+          - "null"
+          format: decimal
+          description: The cost basis the statement prints; null when it prints none.
+        statementCostBasisCurrency:
+          type:
+          - string
+          - "null"
+      required:
+      - correctedAt
+      - costBasisEntered
+      - statementCostBasis
+      - statementCostBasisCurrency
+      - statementQuantity
+      - statementValue
     SnapshotHoldingRequest:
       type: object
       description: "Omit reportedValue, reportedCurrency and reportedPrice together,\
@@ -30855,7 +31346,14 @@ components:
           type:
           - string
           - "null"
+        correction:
+          anyOf:
+          - $ref: "#/components/schemas/SnapshotHoldingCorrectionResponse"
+          - type: "null"
+          description: What the statement said about a position a member corrected;
+            null for one that stands as recorded.
       required:
+      - correction
       - costBasisInAccountCurrency
       - costBasisIsEstimated
       - id
