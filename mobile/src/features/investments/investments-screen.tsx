@@ -34,9 +34,10 @@ import {
 } from '@/features/portfolio-view/model';
 
 import { InvestmentActivity } from './activity';
+import { AllocationCard, showsAllocation } from './allocation-card';
 import { DEFAULT_POSITION_SORT, visiblePositionSort, type Depot } from './model';
 import { PerformanceBreakdown, PerformanceCard } from './performance';
-import { DepotPositions, SortControl } from './positions';
+import { InvestmentPositions, SortControl } from './positions';
 import { useInvestments } from './use-investments';
 
 const ALL_DEPOTS = 'all-depots';
@@ -58,7 +59,8 @@ export function InvestmentsScreen({
   onScope: (accountId?: string) => void;
   onAddDepot: (portfolioId?: string) => void;
   onAccount: (accountId: string, tab: 'activity' | 'positions') => void;
-  positionHref?: (securityId: string, accountId: string) => Href;
+  /** Without an account for a row of "All depots", which can stand for several. */
+  positionHref?: (securityId: string, accountId?: string) => Href;
   /** The global Import (S7 v2, #702): the phone "+" menu, the web header button. */
   onImport?: () => void;
   /** Opens S15 from the web header (W16). */
@@ -95,7 +97,8 @@ export function InvestmentsScreen({
   const results = [
     ...data.directoryQueries,
     ...data.valueQueries,
-    ...data.positions,
+    ...(data.list ? [data.list.query] : []),
+    ...(data.allocation ? [data.allocation] : []),
     ...data.accountQueries,
     ...(data.activity ? [data.activity] : []),
   ];
@@ -110,10 +113,6 @@ export function InvestmentsScreen({
   const { value, performance } = data.figures;
   // The chips' label, so namesake depots stay told apart in the card titles too.
   const depotName = data.depot ? depotLabel(intl, data.depot, data.depots) : '';
-  const groupLabel = (accountId: string) => {
-    const depot = data.depots.find(({ account }) => account.accountId === accountId);
-    return depot ? depotLabel(intl, depot, data.depots) : undefined;
-  };
   const marketValueTitle = data.showAll
     ? msg(intl, 'investments.depotSubtotal')
     : msg(intl, 'investments.marketValueOf', { depot: depotName });
@@ -132,8 +131,19 @@ export function InvestmentsScreen({
         onOpen={() => setPerformanceAccount(selectedId)}
       />
     ) : null;
-  // W16: Performance in a right column that starts below the chips, beside the value card.
-  const rail = desktop ? (
+  // Before any depot is known, the screen shows its own loading or empty state.
+  const { allocation, list } = data.depots.length > 0 ? data : {};
+  // Another scope starts afresh, with the explanation closed. The two are siblings on the phone,
+  // so their keys must differ.
+  const allocationKey = `allocation-${scope}`;
+  const positionsKey = `positions-${scope}`;
+  const allocationCard =
+    allocation && showsAllocation(allocation) ? (
+      <AllocationCard key={allocationKey} query={allocation} allDepots={data.showAll} />
+    ) : null;
+  // W16: Performance and Allocation in a right column that starts below the chips, beside the
+  // value card.
+  const performanceRail = desktop ? (
     breakdown ? (
       <SectionCard title={performanceTitle}>
         <ActionButton
@@ -147,9 +157,13 @@ export function InvestmentsScreen({
       performanceCard
     )
   ) : null;
-  // M28's menu sits on the first list that shows rows: an empty, loading or failed first
-  // depot must not take it away from the depots below.
-  const sortGroup = data.groups.findIndex(({ query }) => (query.data?.positions.length ?? 0) > 0);
+  const rail =
+    desktop && (performanceRail || allocationCard) ? (
+      <>
+        {performanceRail}
+        {allocationCard}
+      </>
+    ) : null;
   const noDepots = data.directoryComplete && data.depots.length === 0;
   // The subtotal leaves out Pillar 3a: say so only when such an account is in the list below.
   const listsPillar3a = data.depots.some(({ section }) => section === 'PILLAR_3A');
@@ -349,26 +363,18 @@ export function InvestmentsScreen({
           </InfoText>
         ) : null}
         {!desktop ? performanceCard : null}
-        {data.groups.map((group, index) => (
-          <DepotPositions
-            key={group.account.accountId}
-            group={group}
-            showDepotName={data.showAll}
-            depotName={groupLabel(group.account.accountId)}
+        {list ? (
+          <InvestmentPositions
+            key={positionsKey}
+            list={list}
             sort={sort}
             onSort={selectSort}
-            // The web table sorts by its headers; the list has the M28 menu, once for all depots.
-            sortControl={
-              !webTable && index === sortGroup ? (
-                <SortControl sort={sort} onSort={setSort} />
-              ) : undefined
-            }
-            onAccount={() => onAccount(group.account.accountId, 'positions')}
-            positionHref={
-              positionHref && ((securityId) => positionHref(securityId, group.account.accountId))
-            }
+            sortControl={!webTable ? <SortControl sort={sort} onSort={setSort} /> : undefined}
+            onAccount={selectedId ? () => onAccount(selectedId, 'positions') : undefined}
+            positionHref={positionHref && ((securityId) => positionHref(securityId, selectedId))}
           />
-        ))}
+        ) : null}
+        {!desktop ? allocationCard : null}
         {selectedId && data.activity ? (
           <InvestmentActivity
             activity={data.activity}

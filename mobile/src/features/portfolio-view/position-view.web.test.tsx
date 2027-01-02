@@ -181,7 +181,7 @@ it('shows the Investments cost-basis column and uses the snapshot date for a sta
       positions={[{ ...positions[0], valueStatus: 'STALE' }]}
       currency="EUR"
       accountName="DKB Depot"
-      investments={{ asOf: '2026-11-21', showDepotName: true }}
+      investments={{ asOf: '2026-11-21' }}
     />,
   );
   expect(host('th').map(textOf)).toEqual([
@@ -204,7 +204,6 @@ it('makes each Investments column sortable and announces the active sort directi
       accountName="DKB Depot"
       investments={{
         asOf: '2026-11-21',
-        showDepotName: false,
         sort: { key: 'value', direction: 'descending' },
         onSort,
       }}
@@ -234,7 +233,7 @@ it('shows "–" in an Investments gain cell that has neither a gain nor a note',
       positions={[{ ...positions[1], costBasisCurrency: 'USD', valueStatus: 'UNKNOWN' }]}
       currency="EUR"
       accountName="DKB Depot"
-      investments={{ asOf: '2026-11-21', showDepotName: false }}
+      investments={{ asOf: '2026-11-21' }}
     />,
   );
   const gainCell = host('td')[4];
@@ -328,7 +327,7 @@ it('scrolls a framed table sideways inside its card instead of cutting off colum
       positions={positions}
       currency="EUR"
       accountName="DKB Depot"
-      investments={{ asOf: '2026-11-21', showDepotName: true }}
+      investments={{ asOf: '2026-11-21' }}
     />,
   );
   const [scroller] = host('div').filter(
@@ -343,7 +342,7 @@ describe('the Investments gain (#754)', () => {
     positions: [positions[0]],
     currency: 'EUR',
     accountName: 'DKB Depot',
-    investments: { asOf: '2026-11-21', showDepotName: true },
+    investments: { asOf: '2026-11-21' },
   };
   afterEach(() => {
     mockWindow.width = 1280;
@@ -431,5 +430,53 @@ describe('an outdated position outside Investments (#872)', () => {
     );
     expect(screen.getByLabelText(/^iShares Core MSCI World/)).toBeTruthy();
     expect(screen.queryByLabelText(/Price from|Price outdated/)).toBeNull();
+  });
+});
+
+describe('Weight column of the depot page (#873, W03)', () => {
+  const page = (weights?: ReadonlyMap<string, string | null>) => (
+    <PositionView
+      positions={positions}
+      currency="EUR"
+      accountName="Yuh Depot"
+      depotPage={{ asOf: null, cash: [{ currency: 'EUR', amount: '10.00' }], weights }}
+    />
+  );
+
+  const layout = (width: number) =>
+    fireEvent(screen.getByTestId('depot-positions'), 'layout', {
+      nativeEvent: { layout: { width, height: 400, x: 0, y: 0 } },
+    });
+  const headers = () => host('th').map(textOf);
+
+  it.each([
+    [1112, ['Price', 'Weight']],
+    [952, ['Weight']],
+    [728, []],
+  ])('fits the table into %i px: weights give way before the table does', async (width, shown) => {
+    await renderWithIntl(page(new Map([['s-1', '96.64']])));
+    await layout(width);
+    expect(headers().filter((name) => name === 'Price' || name === 'Weight')).toEqual(shown);
+    expect(headers()).toContain('Cost basis');
+  });
+
+  it('shows the server share, also while amounts are hidden, and a dash without one', async () => {
+    jest.mocked(useAmountsHidden).mockReturnValue(true);
+    await renderWithIntl(page(new Map([['s-1', '96.64']])));
+    await layout(1112);
+    expect(textOf(host('th').at(-1)!)).toBe('Weight');
+    const [first, second, cash] = host('tr').slice(1);
+    const last = (row: JsonNode) => textOf(row.children!.at(-1) as JsonNode);
+    expect(last(first)).toBe('96.6%');
+    expect(last(second)).toBe('–');
+    expect(last(cash)).toBe('');
+    // Every row fills every column.
+    expect(new Set(host('tr').map((row) => row.children!.length)).size).toBe(1);
+  });
+
+  it('has no column before the shares arrive', async () => {
+    await renderWithIntl(page());
+    await layout(1112);
+    expect(headers()).not.toContain('Weight');
   });
 });

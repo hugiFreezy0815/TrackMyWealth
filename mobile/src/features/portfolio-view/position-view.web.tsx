@@ -3,7 +3,14 @@ import { useState, type CSSProperties } from 'react';
 import { useIntl } from 'react-intl';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
-import { Amount, Figure, Icon, InstitutionLogo, ValueStatusBadge } from '@/components/shared';
+import {
+  Amount,
+  Figure,
+  Icon,
+  InstitutionLogo,
+  ValueStatusBadge,
+  figureTexts,
+} from '@/components/shared';
 import { isValueKnown } from '@/components/shared/value-status';
 import { Radii, Spacing, TypeScale } from '@/constants/theme';
 import { msg } from '@/features/overview/overview-text';
@@ -14,13 +21,21 @@ import {
   CostBasisNote,
   GainLine,
   NoGainNote,
+  heldInText,
+  noGainReason,
   showsGainPercent,
   statementDate,
   usePositionLabel,
   type PositionViewProps,
 } from './position-list';
-import { POSITION_TABLE_MIN_WIDTH, type Position, type PositionSort } from './model';
+import {
+  POSITION_TABLE_MIN_WIDTH,
+  type ListedPosition,
+  type Position,
+  type PositionSort,
+} from './model';
 import { shownGain } from './position-gain';
+import { ShareBar } from './share-bar';
 
 const SR_ONLY: CSSProperties = {
   position: 'absolute',
@@ -38,24 +53,25 @@ const SR_ONLY: CSSProperties = {
  */
 const PRICE_COLUMN_MIN_WIDTH = 950;
 const DEPOT_TABLE_MIN_WIDTH = 680;
+/** The Weight column: its bar, the percentage and the cell's padding. */
+const WEIGHT_COLUMN_WIDTH = 130;
+const WEIGHT_BAR_WIDTH = 48;
 
 function PositionCell({
   position,
   currency,
   onOpen,
   href,
-  depotName,
   asOf,
   investments,
   showGainAmount,
   logo,
   price,
 }: {
-  position: Position;
+  position: ListedPosition;
   currency: string;
   onOpen?: () => void;
   href?: Href;
-  depotName?: string;
   asOf: string | null;
   investments: boolean;
   showGainAmount: boolean;
@@ -66,15 +82,8 @@ function PositionCell({
   const intl = useIntl();
   // The Portfolio View's table links to the account and has no price (W02).
   const summary = onOpen != null;
-  const label = usePositionLabel(
-    position,
-    currency,
-    asOf,
-    depotName,
-    !summary,
-    investments,
-    showGainAmount,
-  );
+  const label = usePositionLabel(position, currency, asOf, !summary, investments, showGainAmount);
+  const heldIn = heldInText(intl, position);
   const content = (
     <>
       <Text style={{ ...TypeScale.labelMedium, color: theme.textPrimary }}>
@@ -88,8 +97,12 @@ function PositionCell({
           {position.isin ? (
             <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
               {position.isin}
-              {price && position.price != null && position.priceCurrency ? ' ·' : ''}
+              {heldIn || (price && position.price != null && position.priceCurrency) ? ' ·' : ''}
             </Text>
+          ) : null}
+          {/* Its own text, so that a narrow cell moves it to the next line whole. */}
+          {heldIn ? (
+            <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{heldIn}</Text>
           ) : null}
           {price && position.price != null && position.priceCurrency ? (
             <>
@@ -106,9 +119,6 @@ function PositionCell({
         </View>
       ) : position.isin ? (
         <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{position.isin}</Text>
-      ) : null}
-      {depotName && !investments ? (
-        <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{depotName}</Text>
       ) : null}
       {/* Shown on Investments too, unlike the phone row: W16 puts "price {price}" in this cell
           because the table has no Price column (PO 2026-11-22). */}
@@ -183,12 +193,20 @@ function PositionCell({
 export function PositionView(props: PositionViewProps) {
   const [width, setWidth] = useState<number>();
   if (!props.depotPage) return <PositionTable {...props} />;
+  // The weights give way first: without room for them, the table stays as it is.
+  const weighted =
+    props.depotPage.weights != null && (width ?? 0) >= DEPOT_TABLE_MIN_WIDTH + WEIGHT_COLUMN_WIDTH;
+  const room = (width ?? 0) - (weighted ? WEIGHT_COLUMN_WIDTH : 0);
   return (
     <View testID="depot-positions" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width !== undefined && width < DEPOT_TABLE_MIN_WIDTH ? (
         <PositionList {...props} />
       ) : (
-        <PositionTable {...props} priceColumn={(width ?? 0) >= PRICE_COLUMN_MIN_WIDTH} />
+        <PositionTable
+          {...props}
+          priceColumn={room >= PRICE_COLUMN_MIN_WIDTH}
+          weightColumn={weighted}
+        />
       )}
     </View>
   );
@@ -196,8 +214,9 @@ export function PositionView(props: PositionViewProps) {
 
 function PositionTable({
   priceColumn = false,
+  weightColumn = false,
   ...props
-}: PositionViewProps & { priceColumn?: boolean }) {
+}: PositionViewProps & { priceColumn?: boolean; weightColumn?: boolean }) {
   const { positions, currency, accountName, onOpen, positionHref, investments, depotPage } = props;
   const asOf = statementDate(props);
   const theme = useTheme();
@@ -220,7 +239,7 @@ function PositionTable({
     ? ({ ...TypeScale.overline, color: theme.textSecondary, textTransform: 'uppercase' } as const)
     : ({ ...TypeScale.caption, fontWeight: '600', color: theme.textSecondary } as const);
   const numeric: CSSProperties = { textAlign: 'end' };
-  function column(key: PositionSort['key'] | 'price', labelId: string) {
+  function column(key: PositionSort['key'] | 'price' | 'weight', labelId: string) {
     const label = msg(intl, labelId);
     const onSort = investments?.onSort;
     const direction = investments?.sort?.key === key ? investments.sort.direction : undefined;
@@ -247,7 +266,7 @@ function PositionTable({
         {onSort ? (
           <button
             type="button"
-            onClick={() => key !== 'price' && onSort(key)}
+            onClick={() => key !== 'price' && key !== 'weight' && onSort(key)}
             style={{
               ...headerText,
               // A plain DOM element: a unitless line height would multiply the font size.
@@ -278,12 +297,13 @@ function PositionTable({
       </th>
     );
   }
-  const costCell = (position: Position) => (
+  const weights = weightColumn ? depotPage?.weights : undefined;
+  const costCell = (position: ListedPosition) => (
     <td style={{ ...cell, ...numeric }}>
       {investments && position.costBasis == null ? (
         // W16 says it here; the gain cell then shows "–".
         <Text style={{ ...TypeScale.bodyMedium, color: theme.textSecondary }}>
-          {msg(intl, 'investments.noBasis')}
+          {msg(intl, noGainReason(position, currency, true)?.id ?? 'investments.noBasis')}
         </Text>
       ) : (
         <Amount
@@ -315,6 +335,7 @@ function PositionTable({
           {column('value', 'portfolio.positions.column.value')}
           {depotPage ? column('costBasis', 'investments.costBasis') : null}
           {column('gain', 'portfolio.positions.column.gain')}
+          {weights ? column('weight', 'portfolio.positions.column.weight') : null}
         </tr>
       </thead>
       <tbody>
@@ -328,8 +349,7 @@ function PositionTable({
                 currency={currency}
                 onOpen={onOpen}
                 href={positionHref?.(position.securityId)}
-                depotName={investments?.showDepotName ? accountName : undefined}
-                asOf={asOf}
+                asOf={position.merged?.asOf ?? asOf}
                 investments={investments != null}
                 showGainAmount={investments != null || depotPage != null}
                 logo={framed && !investments}
@@ -357,7 +377,10 @@ function PositionTable({
                   valueKnown={isValueKnown(position.valueStatus)}
                   style={depotPage || investments ? TypeScale.labelMedium : undefined}
                 />
-                <ValueStatusBadge status={position.valueStatus} valueSourceDate={asOf} />
+                <ValueStatusBadge
+                  status={position.valueStatus}
+                  valueSourceDate={position.merged?.asOf ?? asOf}
+                />
               </View>
             </td>
             {depotPage ? costCell(position) : null}
@@ -397,6 +420,11 @@ function PositionTable({
                 <CostBasisNote position={position} />
               </View>
             </td>
+            {weights ? (
+              <td style={{ ...cell, ...numeric }}>
+                <WeightFigure share={weights.get(position.securityId) ?? null} />
+              </td>
+            ) : null}
           </tr>
         ))}
         {depotPage?.cash.map((cash) => (
@@ -439,6 +467,7 @@ function PositionTable({
             </td>
             <td style={cell} />
             <td style={cell} />
+            {weights ? <td style={cell} /> : null}
           </tr>
         ))}
       </tbody>
@@ -462,6 +491,39 @@ function PositionTable({
     </View>
   ) : (
     table
+  );
+}
+
+/** W03: a small bar and the server's share, which "Hide amounts" leaves visible; "–" without one. */
+function WeightFigure({ share }: { share: string | null }) {
+  const intl = useIntl();
+  const theme = useTheme();
+  const { display, label } = figureTexts(intl, { value: share, kind: 'percent' });
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: Spacing.two,
+      }}
+    >
+      {share != null ? (
+        <View style={{ width: WEIGHT_BAR_WIDTH }}>
+          <ShareBar share={share} />
+        </View>
+      ) : null}
+      <Text
+        accessibilityLabel={label}
+        style={{
+          ...TypeScale.bodyMedium,
+          color: theme.textSecondary,
+          fontVariant: ['tabular-nums'],
+        }}
+      >
+        {display}
+      </Text>
+    </View>
   );
 }
 

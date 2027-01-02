@@ -2,9 +2,9 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-import { NetworkError, REQUEST_TIMEOUT_MS } from '@/api/client';
+import { ApiError, NetworkError, REQUEST_TIMEOUT_MS } from '@/api/client';
 import { collectionPage } from '@/api/collection-page.fixture';
-import { queryKeys } from '@/api/queries/keys';
+import { queryKeys, queryRoots } from '@/api/queries/keys';
 import { shouldRetry } from '@/api/queries/retry';
 import {
   POSITION_SLOT_TIMEOUT_MS,
@@ -25,11 +25,20 @@ import { setAmountsHidden } from '@/features/privacy/amount-visibility';
 import { withIntl } from '@/i18n/test-utils';
 
 import { InvestmentsScreen } from './investments-screen';
-import { investmentDepots, investmentFigures, orderPositions, visiblePositionSort } from './model';
+import {
+  investmentDepots,
+  investmentFigures,
+  mergedPositions,
+  orderPositions,
+  visiblePositionSort,
+} from './model';
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('@/api/typed-api', () => ({ typedApi: { get: jest.fn() } }));
-jest.mock('expo-router', () => ({ useRouter: jest.fn() }));
+jest.mock('expo-router', () => ({
+  useRouter: jest.fn(),
+  Link: ({ children }: { children: unknown }) => children,
+}));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 
@@ -194,6 +203,52 @@ const ownBalance: components['schemas']['AccountValuation'] = {
   warnings: [],
 };
 
+type Schemas = components['schemas'];
+const mergedPosition: Schemas['SecurityPositionResponse'] = {
+  securityId: 'security-1',
+  displayName: 'Example Fund',
+  isin: 'IE00B3RBWM25',
+  accountIds: ['depot-1', 'depot-2'],
+  asOf,
+  quantity: '2.48',
+  value: '257.40',
+  share: '60.00',
+  costBasis: '180.00',
+  costBasisCurrency: 'CHF',
+  costBasisEstimated: false,
+  costBasisFromOrders: false,
+  missingCostBasisCount: 0,
+  unrealisedGain: '77.40',
+  unrealisedGainPercent: '43.00',
+  missingGainReason: null,
+  valueStatus: 'CURRENT',
+};
+const merged: Schemas['SecurityPositionsResponse'] = {
+  currency: 'CHF',
+  asOf,
+  totalValue: '257.40',
+  complete: true,
+  valueStatus: 'CURRENT',
+  positions: [mergedPosition],
+};
+const group = (key: string, share: string, estimated = false) => ({
+  key,
+  value: '1.00',
+  share,
+  estimated,
+});
+const allocation: Schemas['AllocationResponse'] = {
+  currency: 'CHF',
+  asOf,
+  totalValue: '257.40',
+  complete: true,
+  valueStatus: 'CURRENT',
+  pensionIncluded: false,
+  byAssetClass: [group('EQUITY', '91.66', true), group('UNKNOWN', '8.34')],
+  byCurrency: [group('USD', '70.00'), group('CHF', '30.00')],
+  byRegion: [group('UNKNOWN', '100.00')],
+};
+
 describe('Investments view model', () => {
   it.each(['UNKNOWN', 'STALE'] as const)(
     'uses depot-currency metadata with a %s portfolio valuation and keeps a usable fallback',
@@ -282,7 +337,7 @@ describe('Investments screen', () => {
     ['web', 1280],
     ['web', 1440],
   ] as const)(
-    'groups All depots and opens a scoped performance breakdown on %s at %i px',
+    'merges All depots and opens a scoped performance breakdown on %s at %i px',
     async (platform, width) => {
       Platform.OS = platform;
       mockWindow.width = width;
@@ -339,6 +394,18 @@ describe('Investments screen', () => {
                     currency: 'CHF',
                     positions: [{ ...position, displayName: 'Swiss Fund' }],
                   };
+            break;
+          case '/api/v1/positions':
+            data = {
+              ...merged,
+              positions: [
+                mergedPosition,
+                { ...mergedPosition, securityId: 's', displayName: 'Swiss Fund' },
+              ],
+            };
+            break;
+          case '/api/v1/positions/allocation':
+            data = { ...allocation, byAssetClass: [] };
             break;
           default:
             throw new Error('Unexpected query in Investments test');
@@ -433,6 +500,8 @@ type FixtureOptions = {
   views: PortfolioView[];
   netWorth?: NetWorth;
   snapshot?: PositionsResponse;
+  merged?: Schemas['SecurityPositionsResponse'];
+  allocation?: Schemas['AllocationResponse'];
   /** Account summaries: only `holdsPositions` matters to Investments. */
   accounts?: { id: string; holdsPositions: boolean }[];
 };
@@ -473,6 +542,10 @@ function mockInvestments(options: FixtureOptions, holdSecondPortfolio = false) {
           ...(options.snapshot ?? snapshot),
           accountId: params && 'accountId' in params ? params.accountId : undefined,
         } as never;
+      case '/api/v1/positions':
+        return (options.merged ?? merged) as never;
+      case '/api/v1/positions/allocation':
+        return (options.allocation ?? allocation) as never;
       default:
         throw new Error('Unexpected Investments request ' + path);
     }
@@ -561,7 +634,7 @@ it('dates the offline banner by the oldest figure shown, not the newest refetch'
       </QueryClientProvider>,
     );
     await screen.findByText('Depot section subtotal');
-    await waitFor(() => expect(screen.getAllByText('Example Fund')).toHaveLength(2));
+    await waitFor(() => expect(screen.getByText('Example Fund')).toBeOnTheScreen());
     clock.mockReturnValue(now);
     await act(() => client.refetchQueries({ queryKey: queryKeys.workspace }));
     await act(() => onlineManager.setOnline(false));
@@ -909,8 +982,8 @@ it('leaves balance-only depots out and keeps a depot that holds positions but ha
   expect(await screen.findByRole('radio', { name: fresh.name })).toBeOnTheScreen();
   expect(screen.getByRole('radio', { name: depot.name })).toBeOnTheScreen();
   expect(screen.queryByRole('radio', { name: mandate.name })).toBeNull();
-  await waitFor(() => expect(positionsRequested(get)).toContain(fresh.accountId));
-  expect(positionsRequested(get)).not.toContain(mandate.accountId);
+  // "All depots" is one merged request, not one per depot.
+  expect(positionsRequested(get)).toEqual([]);
 });
 
 it('names the portfolio on scope chips of depots that share a name', async () => {
@@ -939,7 +1012,7 @@ it('reads the Depot subtotal in the Overview scope currency it was opened with',
   const { route } = setupScreen('EUR');
   await render(route());
   expect(await screen.findByText("EUR 1'999.17")).toBeOnTheScreen();
-  await fireEvent.press(screen.getByRole('button', { name: /^Explain / }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Explain Depot section/ }));
   expect(screen.getByText('The subtotal of the depot section, in EUR.')).toBeOnTheScreen();
   const currencies = get.mock.calls
     .filter(([path]) => path === '/api/v1/net-worth')
@@ -1021,30 +1094,7 @@ it('shows one error banner for a selected depot whose summary the directory alre
   await waitFor(() => expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1));
 });
 
-it('keeps the phone sort menu when the first depot of All depots lists no positions', async () => {
-  const { get } = mockInvestments({ views: [view] });
-  const listed = get.getMockImplementation();
-  get.mockImplementation(async (path, request) => {
-    const params = request?.params;
-    if (
-      path === '/api/v1/accounts/{accountId}/positions' &&
-      params &&
-      'accountId' in params &&
-      params.accountId === depot.accountId
-    ) {
-      return { ...snapshot, accountId: depot.accountId, positions: [] } as never;
-    }
-    return listed!(path, request);
-  });
-  const { route } = setupScreen();
-  await render(route());
-  expect(await screen.findByText(`${depot.name} · 0`)).toBeOnTheScreen();
-  expect(
-    await screen.findByRole('button', { name: 'Sort positions: Value, highest first' }),
-  ).toBeOnTheScreen();
-});
-
-it('names the portfolio of a namesake depot in its card titles and list heading', async () => {
+it('names the portfolio of a namesake depot in its card titles', async () => {
   const named = (portfolioId: string, name: string, accountId: string): PortfolioView => ({
     ...view,
     portfolioId,
@@ -1065,8 +1115,6 @@ it('names the portfolio of a namesake depot in its card titles and list heading'
   const { route } = setupScreen();
   await render(route('depot-ubs'));
   expect(await screen.findByText('Market value · Depot (UBS)')).toBeOnTheScreen();
-  await render(route());
-  expect(await screen.findByText(/^Depot \(Swissquote\) · \d+$/)).toBeOnTheScreen();
 });
 
 it('leaves the web refresh out while offline', async () => {
@@ -1099,4 +1147,186 @@ it('shows the whole position name when large text stacks the row', async () => {
   } finally {
     mockWindow.fontScale = 1;
   }
+});
+
+describe('All depots as one list (#873)', () => {
+  const noGain = { unrealisedGain: null, unrealisedGainPercent: null };
+  const noCost = { ...noGain, costBasis: null, costBasisCurrency: null };
+
+  it('shows the server totals of a security once and links without an account', async () => {
+    await act(() => setAmountsHidden(false));
+    const { get } = mockInvestments({ views: [view] });
+    const { client } = setupScreen('EUR');
+    const positionHref = jest.fn(() => '/x' as const);
+    await render(
+      <QueryClientProvider client={client}>
+        {withIntl(
+          <InvestmentsScreen
+            currency="EUR"
+            onScope={jest.fn()}
+            onAccount={jest.fn()}
+            onAddDepot={jest.fn()}
+            positionHref={positionHref}
+          />,
+        )}
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Positions · 1')).toBeOnTheScreen();
+    expect(screen.getByText('CHF 257.40')).toBeOnTheScreen();
+    expect(screen.getByText('+CHF 77.40')).toBeOnTheScreen();
+    expect(screen.getByText('2.48 units · IE00B3RBWM25 · in 2 depots')).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Example Fund, .*in\s2\sdepots/)).toBeOnTheScreen();
+    expect(positionHref).toHaveBeenCalledWith('security-1', undefined);
+    expect(get).toHaveBeenCalledWith(
+      '/api/v1/positions',
+      expect.objectContaining({ query: { currency: 'EUR' } }),
+    );
+  });
+
+  it.each([
+    ['COST_BASIS_MISSING', { ...noCost, missingCostBasisCount: 2 }, 'No cost basis'],
+    ['COST_BASIS_MISSING', { ...noCost, missingCostBasisCount: 1 }, 'Cost basis incomplete'],
+    ['COST_CURRENCY', noCost, 'Costs in different currencies'],
+    ['COST_CURRENCY', { ...noCost, accountIds: ['depot-1'] }, 'Cost basis currency unknown'],
+    ['COST_CURRENCY', noGain, 'Gain not available for a cost basis in CHF'],
+    ['VALUE_UNKNOWN', { ...noGain, value: null, share: null }, 'No gain without a value'],
+    ['FROM_A_NEWER_SERVER', noGain, 'Gain not available'],
+  ])('gives the reason for a missing gain: %s (%#)', async (reason, other, text) => {
+    mockInvestments({
+      views: [view],
+      merged: {
+        ...merged,
+        positions: [{ ...mergedPosition, ...other, missingGainReason: reason as never }],
+      },
+    });
+    await render(setupScreen().route());
+    expect(await screen.findByText(text)).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Example Fund, /).props.accessibilityLabel).toContain(text);
+  });
+
+  it('says "accounts" when a holder is not one of the listed depots', () => {
+    const listing = mergedPositions(merged, new Set(['depot-1']));
+    expect(listing.positions[0].merged).toMatchObject({ accountCount: 2, depotsOnly: false });
+  });
+
+  it('explains an empty list without offering one depot account', async () => {
+    mockInvestments({
+      views: [view],
+      merged: { ...merged, asOf: null, positions: [] },
+      allocation: { ...allocation, byAssetClass: [], byCurrency: [], byRegion: [] },
+    });
+    await render(setupScreen().route());
+    expect(
+      await screen.findByText('No positions have been recorded for your depots.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Open depot account' })).toBeNull();
+    expect(screen.queryByTestId('allocation-card')).toBeNull();
+  });
+
+  it.each([
+    [500, true],
+    [403, false],
+    [404, false],
+  ])('after a refresh fails with %i, earlier figures stay: %s', async (status, kept) => {
+    await act(() => setAmountsHidden(false));
+    const { get } = mockInvestments({ views: [view] });
+    const base = get.getMockImplementation()!;
+    const { route, client } = setupScreen();
+    await render(route());
+    await screen.findByText('Example Fund');
+    await screen.findByText('Equity');
+    get.mockImplementation(async (path, request) => {
+      if (path.startsWith('/api/v1/positions')) throw new ApiError('refused', status);
+      return base(path, request);
+    });
+    await act(() => client.refetchQueries({ queryKey: [queryRoots.positions] }));
+    // A notice each for the list and the card.
+    const notice = kept
+      ? /Saved holdings may be out of date/
+      : /not possible right now|no longer exists/;
+    await waitFor(() => expect(screen.getAllByText(notice)).toHaveLength(2));
+    expect(screen.queryByText('Example Fund') !== null).toBe(kept);
+    expect(screen.queryByText('Equity') !== null).toBe(kept);
+  });
+});
+
+describe('Allocation card (#873)', () => {
+  const card = async () => within(await screen.findByTestId('allocation-card'));
+  const choose = async (option: string) => {
+    await fireEvent.press(screen.getByRole('button', { name: /^Allocation: / }));
+    await fireEvent.press(
+      within(screen.getByTestId('shared-dialog-modal')).getByRole('radio', { name: option }),
+    );
+  };
+
+  it('lists the groups in the server order, visible while amounts are hidden', async () => {
+    await act(() => setAmountsHidden(true));
+    mockInvestments({ views: [view] });
+    await render(setupScreen().route());
+    const rows = await card();
+    expect(
+      rows.getAllByLabelText(/percent/).map(({ props }) => String(props.accessibilityLabel)),
+    ).toEqual(['Equity, 91.7 percent, Estimated', 'Unknown, 8.3 percent']);
+    expect(rows.getByText('91.7%')).toBeOnTheScreen();
+    await act(() => setAmountsHidden(false));
+  });
+
+  it('switches to currency and region, with an explanation one tap away', async () => {
+    mockInvestments({ views: [view] });
+    await render(setupScreen().route());
+    await card();
+    await choose('By currency');
+    expect((await card()).getByText('USD')).toBeOnTheScreen();
+    await choose('By region');
+    expect(screen.getByRole('button', { name: 'Allocation: By region' })).toBeOnTheScreen();
+    expect((await card()).getByLabelText('Unknown, 100.0 percent')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Explain Allocation' }));
+    expect(screen.getByText(/Funds and ETFs are unknown/)).toBeOnTheScreen();
+  });
+
+  it('gives a group of a newer server a neutral name', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockInvestments({
+      views: [view],
+      allocation: { ...allocation, byAssetClass: [group('TOKENISED_ART', '100.00')] },
+    });
+    await render(setupScreen().route());
+    expect((await card()).getByText('Other')).toBeOnTheScreen();
+    warn.mockRestore();
+  });
+
+  it.each([
+    [true, 'Cash is not included. Pension accounts are included.'],
+    [false, 'Cash and pension accounts are not included.'],
+  ])('says for all depots whether pensions count (%s)', async (pensionIncluded, note) => {
+    mockInvestments({ views: [view], allocation: { ...allocation, pensionIncluded } });
+    await render(setupScreen().route());
+    expect((await card()).getByText(note)).toBeOnTheScreen();
+  });
+
+  it('shows one depot in its currency, with its status and the positions left out', async () => {
+    const { get } = mockInvestments({
+      views: [view],
+      allocation: { ...allocation, complete: false, valueStatus: 'STALE' },
+    });
+    await render(setupScreen().route(depot.accountId));
+    const shown = await card();
+    expect(shown.getByText('Cash is not included.')).toBeOnTheScreen();
+    expect(shown.getByText('Positions without a value are left out.')).toBeOnTheScreen();
+    expect(shown.getByRole('button', { name: /older than usual/ })).toBeOnTheScreen();
+    expect(get).toHaveBeenCalledWith(
+      '/api/v1/positions/allocation',
+      expect.objectContaining({ query: { accountId: depot.accountId, currency: 'EUR' } }),
+    );
+    expect(get.mock.calls.map(([path]) => path)).not.toContain('/api/v1/positions');
+  });
+
+  it('sits in the right column of a wide web window', async () => {
+    Platform.OS = 'web';
+    mockWindow.width = 1440;
+    mockInvestments({ views: [view] });
+    await render(setupScreen().route());
+    const rail = within(await screen.findByTestId('investments-rail'));
+    expect(await rail.findByText('Equity')).toBeOnTheScreen();
+  });
 });

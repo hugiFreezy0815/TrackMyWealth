@@ -12,6 +12,7 @@ export const queryRoots = {
   categories: 'categories',
   cashFlow: 'cash-flow',
   dataChecks: 'data-checks',
+  positions: 'positions',
 } as const;
 
 export const queryKeys = {
@@ -35,6 +36,11 @@ export const queryKeys = {
   uncategorizedCount: (accountId: string) =>
     [queryRoots.accounts, accountId, 'transactions', 'uncategorized-count'] as const,
   accountPositions: (accountId: string) => [queryRoots.accounts, accountId, 'positions'] as const,
+  /** Positions per security, of one account or of every account that holds some (#696). */
+  securityPositions: (filters: { accountId?: string; currency?: string }) =>
+    [queryRoots.positions, 'securities', filters] as const,
+  allocation: (filters: { accountId?: string; currency?: string }) =>
+    [queryRoots.positions, 'allocation', filters] as const,
   holdingsSnapshot: (accountId: string, date: string) =>
     [queryRoots.accounts, accountId, 'snapshots', 'holdings', date] as const,
   snapshot: (accountId: string, snapshotId: string) =>

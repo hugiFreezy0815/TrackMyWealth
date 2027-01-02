@@ -58,11 +58,15 @@ list as in S2's `PositionRow`) and **Activity** (the transaction list of this sp
 - Header: links to the Overview and the portfolio instead of the back arrow, "Import statement", ⋯ and the eye.
 - Value card: market value, unrealised gain, cash in the depot, and the reconciliation as one banner.
 - Tabs **Positions** and **Activity**. "Filter positions" searches name and ISIN.
-- Table: Position | Units | Price | Value | Cost basis | Unrealised gain, then one row per cash
-  currency. Where six columns do not fit, the price moves into the Position cell; beside an open
+- Table: Position | Units | Price | Value | Cost basis | Unrealised gain | Weight, then one row per
+  cash currency. Weight is the `share` of `GET /api/v1/positions` with this `accountId`, "–" when
+  null. Cash has none, because the shares count securities only. Where the columns do not fit, Weight
+  is left out first. Where the rest does not fit, the price moves into the Position cell; beside an open
   transaction the positions are a list if the table does not fit.
 - "Recent activity": the three newest bookings, with "Voided" and "Reversal" as on the Activity tab.
   "All activity" opens that tab and moves the focus to it.
+- "Allocation" beside it: the card of [S11](investments.md#merged-positions-and-the-allocation-card-873)
+  for this depot. An archived depot has neither weights nor the card: the API covers active accounts.
 
 The cash comes from the statement the positions come from: `GET /accounts/{accountId}/snapshots`, the
 last created snapshot with holdings whose `snapshotDate` is the positions' `asOf`. Its `balance` is
@@ -214,7 +218,8 @@ Errors on these actions:
 | M06 "Invested", "Dividends YTD", "Cash in depot" | Hidden | No source; EPIC 15/16. The desktop web shows the cash (W03) |
 | W03 "Invested", TWR, MWR, "Securities total", Performance tab | Hidden | Need #695 |
 | W03 "Dividends YTD" | Hidden | Needs #697 |
-| W03 "Weight" column, allocation card | Hidden | API ready (#696: `share` and the allocation, with `accountId`), not built yet |
+| W03 weight of the cash row | Empty | The server's shares count securities only (#696) |
+| W03 "Allocation of this account" as a donut with cash | The bars of M28 and W16, without cash | One component for all screens (#873); shares as above |
 | W03 Snapshots tab, "View snapshot" | Hidden | Figma draws no content for them |
 | W03 "Add transaction" | Hidden until #769 ships | The form is planned in #769 |
 | W03 scope menu, Search, bell, "Group: none" | Hidden | No stories yet |

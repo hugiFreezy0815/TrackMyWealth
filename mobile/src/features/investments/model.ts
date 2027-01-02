@@ -6,16 +6,19 @@ import {
 } from '@/features/overview/overview-model';
 import {
   isInvestmentDepot,
+  type ListedPosition,
+  type NoGainReason,
   type PortfolioAccount,
   type PortfolioSection,
   type PortfolioView,
-  type Position,
   type PositionSort,
   type PositionsResponse,
 } from '@/features/portfolio-view/model';
 import { shownGain } from '@/features/portfolio-view/position-gain';
 
 type AccountBalance = components['schemas']['AccountValuation'];
+type SecurityPositions = components['schemas']['SecurityPositionsResponse'];
+type SecurityPosition = SecurityPositions['positions'][number];
 type ValueStatus = PortfolioAccount['valueStatus'];
 
 export type Depot = {
@@ -145,6 +148,88 @@ export function investmentFigures(
   };
 }
 
+/** The listed positions and the currency of their values: one depot's, or all depots' merged. */
+export type PositionListing = {
+  positions: readonly ListedPosition[];
+  currency: string;
+  asOf: string | null;
+  complete: boolean;
+};
+
+/** Why a merged position has no gain, from the server's reason. */
+function mergedNoGain(position: SecurityPosition): NoGainReason | null {
+  const { missingGainReason: reason, costBasisCurrency, accountIds } = position;
+  switch (reason) {
+    case null:
+      return null;
+    case 'COST_BASIS_MISSING':
+      return {
+        id:
+          position.missingCostBasisCount < accountIds.length
+            ? 'investments.partialBasis'
+            : 'investments.noBasis',
+      };
+    case 'COST_CURRENCY':
+      if (costBasisCurrency) {
+        return {
+          id: 'portfolio.position.noGainInBasisCurrency',
+          values: { currency: costBasisCurrency },
+        };
+      }
+      return {
+        id:
+          accountIds.length > 1
+            ? 'investments.mixedBasisCurrencies'
+            : 'portfolio.position.unknownBasisCurrency',
+      };
+    case 'VALUE_UNKNOWN':
+      return { id: 'investments.noGainWithoutValue' };
+    default:
+      // A reason only a newer server knows.
+      return { id: 'investments.noGain' };
+  }
+}
+
+/** One row per security (#873): the server's totals in the shape the position lists show. */
+export function mergedPositions(
+  response: SecurityPositions,
+  depotIds: ReadonlySet<string>,
+): PositionListing {
+  return {
+    currency: response.currency,
+    asOf: response.asOf,
+    complete: response.complete,
+    positions: response.positions.map((position) => ({
+      securityId: position.securityId,
+      displayName: position.displayName,
+      isin: position.isin,
+      quantity: position.quantity,
+      // Each depot's statement has its own price.
+      price: null,
+      priceCurrency: null,
+      value: position.value,
+      valueInAccountCurrency: position.value,
+      costBasis: position.costBasis,
+      costBasisCurrency: position.costBasisCurrency,
+      costBasisInAccountCurrency: null,
+      costBasisEstimated: position.costBasisEstimated,
+      costBasisSource: position.costBasisFromOrders ? 'ORDERS' : null,
+      unrealisedGain: position.unrealisedGain,
+      unrealisedGainPercent: position.unrealisedGainPercent,
+      unrealisedGainCurrency: position.costBasisCurrency,
+      unrealisedGainInAccountCurrency: null,
+      unrealisedGainInAccountCurrencyPercent: null,
+      valueStatus: position.valueStatus,
+      merged: {
+        accountCount: position.accountIds.length,
+        depotsOnly: position.accountIds.every((id) => depotIds.has(id)),
+        asOf: position.asOf,
+        noGain: mergedNoGain(position),
+      },
+    })),
+  };
+}
+
 function compareDecimal(left: string, right: string) {
   const leftNegative = isNegativeAmount(left);
   const rightNegative = isNegativeAmount(right);
@@ -152,7 +237,7 @@ function compareDecimal(left: string, right: string) {
   return leftNegative ? compareMagnitude(right, left) : compareMagnitude(left, right);
 }
 
-function sortValue(position: Position, order: PositionSort['key'], currency: string) {
+function sortValue(position: ListedPosition, order: PositionSort['key'], currency: string) {
   if (order === 'units') return { amount: position.quantity };
   if (order === 'value') return { amount: position.valueInAccountCurrency };
   if (order === 'gain') return { amount: shownGain(position, currency)?.percent };
@@ -163,7 +248,11 @@ function sortValue(position: Position, order: PositionSort['key'], currency: str
 }
 
 /** Sort reported figures without converting amounts or calculating gains. */
-export function orderPositions(response: PositionsResponse, sort: PositionSort, locale: string) {
+export function orderPositions(
+  response: Pick<PositionListing, 'positions' | 'currency'>,
+  sort: PositionSort,
+  locale: string,
+) {
   const { key, direction } = sort;
   if (key === 'value' && direction === 'descending') return response.positions;
   const sign = direction === 'ascending' ? 1 : -1;

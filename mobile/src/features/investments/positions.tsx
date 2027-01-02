@@ -1,15 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
-import {
-  ActionButton,
-  Dialog,
-  ErrorBanner,
-  Icon,
-  LoadingSkeleton,
-  SectionCard,
-} from '@/components/shared';
+import { ActionButton, ErrorBanner, LoadingSkeleton, SectionCard } from '@/components/shared';
 import { Spacing, TypeScale } from '@/constants/theme';
 import { InfoText, msg } from '@/features/overview/overview-text';
 import type { PositionSort } from '@/features/portfolio-view/model';
@@ -17,6 +10,7 @@ import type { PositionViewProps } from '@/features/portfolio-view/position-list'
 import { PositionView } from '@/features/portfolio-view/position-view';
 import { useTheme } from '@/hooks/use-theme';
 
+import { ChoiceMenu } from './choice-menu';
 import { CHIP_SORT_KEYS, orderPositions } from './model';
 import type { useInvestments } from './use-investments';
 
@@ -52,44 +46,47 @@ function ListHeading({ text, action }: { text: string; action?: ReactNode }) {
   );
 }
 
-export function DepotPositions({
-  group,
-  showDepotName,
-  depotName,
+/** The positions of one depot, or of all depots with one row per security. */
+export function InvestmentPositions({
+  list,
   sort,
   onSort,
   sortControl,
   onAccount,
   positionHref,
 }: {
-  group: ReturnType<typeof useInvestments>['groups'][number];
-  showDepotName: boolean;
-  /** The scope chips' label, which tells namesake depots apart; else the account name. */
-  depotName?: string;
+  list: NonNullable<ReturnType<typeof useInvestments>['list']>;
   sort: PositionSort;
   onSort: (key: PositionSort['key']) => void;
-  /** The phone's sort menu: on the heading of the first list that shows rows only. */
+  /** The phone's sort menu; the web table sorts by its headers. */
   sortControl?: ReactNode;
-  onAccount: () => void;
+  /** One depot only: opens its account when it lists no positions. */
+  onAccount?: () => void;
   positionHref?: PositionViewProps['positionHref'];
 }) {
   const intl = useIntl();
   const [expanded, setExpanded] = useState(false);
-  const { account, query } = group;
-  const data = query.data;
+  const { account, query, data } = list;
   const sorted = data ? orderPositions(data, sort, intl.locale) : [];
   const collapsed = Platform.OS !== 'web' && !expanded && sorted.length > COLLAPSED_ROWS;
-  const name = showDepotName ? (depotName ?? account.name) : msg(intl, 'investments.positions');
-  const heading = data ? `${name} · ${data.positions.length}` : name;
+  const title = msg(intl, 'investments.positions');
 
   return (
     <View style={{ gap: Spacing.two }}>
-      <ListHeading text={heading} action={sorted.length > 0 ? sortControl : undefined} />
+      <ListHeading
+        text={data ? `${title} · ${data.positions.length}` : title}
+        action={sorted.length > 0 ? sortControl : undefined}
+      />
       {query.isPending ? <LoadingSkeleton count={3} /> : null}
       {query.isError ? (
-        <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />
+        <ErrorBanner
+          error={query.error}
+          message={data ? msg(intl, 'positionDetail.refreshFailed') : undefined}
+          onRetry={() => void query.refetch()}
+        />
       ) : null}
-      {showDepotName && data?.complete === false ? (
+      {/* One depot's value card says it already. */}
+      {!account && data?.complete === false ? (
         <InfoText warning>{msg(intl, 'total.incomplete')}</InfoText>
       ) : null}
       {data && sorted.length > 0 ? (
@@ -97,9 +94,9 @@ export function DepotPositions({
           <PositionView
             positions={collapsed ? sorted.slice(0, COLLAPSED_ROWS) : sorted}
             currency={data.currency}
-            accountName={account.name}
+            accountName={account?.name ?? msg(intl, 'investments.all')}
             positionHref={positionHref}
-            investments={{ asOf: data.asOf, showDepotName, sort, onSort }}
+            investments={{ asOf: data.asOf, sort, onSort }}
           />
           {collapsed ? (
             <ActionButton
@@ -112,18 +109,24 @@ export function DepotPositions({
       ) : null}
       {data && sorted.length === 0 ? (
         <SectionCard>
-          <InfoText>{msg(intl, 'investments.noPositions')}</InfoText>
+          <InfoText>
+            {msg(intl, account ? 'investments.noPositions' : 'investments.noPositionsAll')}
+          </InfoText>
           <InfoText>{msg(intl, 'investments.holdingsUnavailable')}</InfoText>
-          <ActionButton
-            variant="secondary"
-            label={msg(intl, 'investments.openAccount')}
-            onPress={onAccount}
-          />
+          {onAccount ? (
+            <ActionButton
+              variant="secondary"
+              label={msg(intl, 'investments.openAccount')}
+              onPress={onAccount}
+            />
+          ) : null}
         </SectionCard>
       ) : null}
     </View>
   );
 }
+
+type SortOption = `${PositionSort['key']}.${PositionSort['direction']}`;
 
 const SORT_OPTIONS: readonly PositionSort[] = CHIP_SORT_KEYS.flatMap((key): PositionSort[] => {
   // Name starts A–Z; the figures start with the highest.
@@ -135,8 +138,7 @@ const SORT_OPTIONS: readonly PositionSort[] = CHIP_SORT_KEYS.flatMap((key): Posi
   ];
 });
 
-const sortOptionId = ({ key, direction }: PositionSort) =>
-  `investments.sortOption.${key}.${direction}`;
+const sortOption = ({ key, direction }: PositionSort): SortOption => `${key}.${direction}`;
 
 /** M28 "Value ⌄": opens a dialog with the orders, as the account's transaction sort does (#753). */
 export function SortControl({
@@ -147,54 +149,22 @@ export function SortControl({
   onSort: (sort: PositionSort) => void;
 }) {
   const intl = useIntl();
-  const theme = useTheme();
-  const [open, setOpen] = useState(false);
-  const current = msg(intl, sortOptionId(sort));
+  const label = (option: SortOption) => msg(intl, `investments.sortOption.${option}`);
   return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={msg(intl, 'investments.sortCurrent', { order: current })}
-        onPress={() => setOpen(true)}
-        style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}
-      >
-        <Text style={{ ...TypeScale.labelSmall, color: theme.brandLink }}>
-          {msg(intl, 'investments.sort.' + sort.key)}
-        </Text>
-        <Icon
-          name={sort.direction === 'ascending' ? 'chevron-up' : 'chevron-down'}
-          size={16}
-          color={theme.brandLink}
-        />
-      </Pressable>
-      <Dialog visible={open} title={msg(intl, 'investments.sort')} onClose={() => setOpen(false)}>
-        {SORT_OPTIONS.map((option) => {
-          const checked = option.key === sort.key && option.direction === sort.direction;
-          return (
-            <Pressable
-              key={sortOptionId(option)}
-              accessibilityRole="radio"
-              aria-checked={checked}
-              onPress={() => {
-                onSort(option);
-                setOpen(false);
-              }}
-              style={{
-                minHeight: 44,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: Spacing.two,
-              }}
-            >
-              <Text style={{ color: theme.textPrimary, flexShrink: 1 }}>
-                {msg(intl, sortOptionId(option))}
-              </Text>
-              {checked ? <Icon name="check" color={theme.brandLink} /> : null}
-            </Pressable>
-          );
-        })}
-      </Dialog>
-    </>
+    <ChoiceMenu
+      title={msg(intl, 'investments.sort')}
+      text={msg(intl, 'investments.sort.' + sort.key)}
+      accessibilityLabel={msg(intl, 'investments.sortCurrent', { order: label(sortOption(sort)) })}
+      icon={sort.direction === 'ascending' ? 'chevron-up' : 'chevron-down'}
+      options={SORT_OPTIONS.map((option) => ({
+        value: sortOption(option),
+        label: label(sortOption(option)),
+      }))}
+      selected={sortOption(sort)}
+      onSelect={(value) => {
+        const chosen = SORT_OPTIONS.find((option) => sortOption(option) === value);
+        if (chosen) onSort(chosen);
+      }}
+    />
   );
 }

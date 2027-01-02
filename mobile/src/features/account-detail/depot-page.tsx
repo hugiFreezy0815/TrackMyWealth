@@ -247,12 +247,15 @@ export function DepotPositionsTable({
   accountName,
   cash,
   filter,
+  weights,
   positionHref,
 }: {
   data: PositionsResponse;
   accountName: string;
   filter: string;
   cash: readonly DepotCash[];
+  /** The server's share of each security; the Weight column waits for it. */
+  weights?: ReadonlyMap<string, string | null>;
   positionHref?: PositionViewProps['positionHref'];
 }) {
   const intl = useIntl();
@@ -268,7 +271,7 @@ export function DepotPositionsTable({
           currency={data.currency}
           accountName={accountName}
           positionHref={positionHref}
-          depotPage={{ asOf: data.asOf, cash: text ? [] : cash }}
+          depotPage={{ asOf: data.asOf, cash: text ? [] : cash, weights }}
         />
       ) : (
         <View role="status">

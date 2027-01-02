@@ -10,6 +10,22 @@ export type PortfolioAccount = PortfolioSection['accounts'][number];
 export type Position = components['schemas']['AccountPositionResponse'];
 export type PositionsResponse = components['schemas']['AccountPositionsResponse'];
 
+/** A message id and its values. */
+export type NoGainReason = { id: string; values?: Record<string, string> };
+
+/** A position as the lists show it: of one account, or one security merged across accounts. */
+export type ListedPosition = Position & {
+  merged?: {
+    accountCount: number;
+    /** Every holder is one of the listed depots; else the row says "accounts". */
+    depotsOnly: boolean;
+    /** The oldest statement among the holders. */
+    asOf: string;
+    /** Why the server sends no gain; null when it sends one. */
+    noGain: NoGainReason | null;
+  };
+};
+
 /** Positions shown inline per depot or crypto account (spec S2, "up to 5 positions"). */
 export const INLINE_POSITIONS = 5;
 
