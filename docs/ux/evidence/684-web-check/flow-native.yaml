@@ -1,0 +1,36 @@
+# Signed in, on the Overview: tile → section → sort → explanation → See all → booking → back.
+appId: ${APP}
+---
+- extendedWaitUntil:
+    visible: "Cash & savings.*"
+    timeout: 30000
+- tapOn: "Cash & savings.*"
+- extendedWaitUntil:
+    visible: "Total · 4 accounts"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 01-section
+- tapOn: "Cash & savings, .*"
+- extendedWaitUntil:
+    visible: "Accounts in this total"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 02-explanation
+- tapOn: "Close"
+- scrollUntilVisible:
+    element: ".*Transfer to Tagesgeld.*"
+- waitForAnimationToEnd
+- takeScreenshot: 03-activity
+- scrollUntilVisible:
+    element: "See all activity.*"
+    direction: UP
+- tapOn: "See all activity.*"
+- extendedWaitUntil:
+    visible: "Showing 3 of 3"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 04-see-all
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Recent activity"
+    timeout: 10000

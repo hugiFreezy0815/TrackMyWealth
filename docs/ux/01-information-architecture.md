@@ -88,6 +88,7 @@ no placeholders.
 App
 ├─ Overview /overview [S1]
 │  ├─ Section tile → /overview/sections/{section} [S9]
+│  │  ├─ "See all" → /overview/sections/{section}/activity
 │  │  └─ account row → S3 / S10 (loan, card) / S11 (depot)
 │  └─ Portfolio tabs [S2] (unchanged)
 ├─ Investments /investments [S11]            ← new bottom tab + sidebar entry when S11 ships
@@ -105,7 +106,7 @@ App
 |---|---|---|
 | Primary navigation once S11 ships | Bottom tabs **Overview · Investments · More** | Sidebar **Overview · Investments · Settings** |
 | Cash flow | still hidden (no screen planned in this round) | still hidden |
-| Breadcrumbs | none: the back button shows the parent name | `{overview name} › {section}` on S9, `Investments › {security}` on S12 |
+| Breadcrumbs | none: the back button shows the parent name | `{overview name} / {section}` on S9, `Investments › {security}` on S12 |
 | Global actions | "+" menu: Import statement, Add account | header: Import, Data checks, hide amounts |
 
 ## 3. Responsive navigation and layout

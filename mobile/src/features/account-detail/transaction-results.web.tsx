@@ -19,7 +19,7 @@ export type TransactionResultsProps = {
   context: RowContext;
   byDate: boolean;
   onOpen?: (id: string) => void;
-  onCategory: (transaction: Transaction) => void;
+  onCategory?: (transaction: Transaction) => void;
   onActions?: (transaction: Transaction) => void;
   selectedTransactionId?: string | null;
   listHeader?: ReactNode;
@@ -30,6 +30,8 @@ export type TransactionResultsProps = {
 
 /** Below this width the four columns of W06 no longer fit: category names would break in a word. */
 const TABLE_MIN_WIDTH = 560;
+/** The same with the account column of W15. */
+const ACCOUNT_TABLE_MIN_WIDTH = 640;
 
 /**
  * ADR 0007 Option B: a real semantic table on web (W06), not a div-based imitation. Where its
@@ -38,8 +40,8 @@ const TABLE_MIN_WIDTH = 560;
 export function TransactionResults(props: TransactionResultsProps) {
   const { width: windowWidth } = useWindowDimensions();
   const [width, setWidth] = useState<number>();
-  const list =
-    layoutFor(windowWidth) === 'phone' || (width !== undefined && width < TABLE_MIN_WIDTH);
+  const minWidth = props.context.accountCurrencies ? ACCOUNT_TABLE_MIN_WIDTH : TABLE_MIN_WIDTH;
+  const list = layoutFor(windowWidth) === 'phone' || (width !== undefined && width < minWidth);
   const focusedRow = useRef<string | null>(null);
   // The list and the table have different elements for a row: keep the focus on the same row.
   useLayoutEffect(() => {
@@ -83,6 +85,8 @@ function TransactionTable({
   const intl = useIntl();
   const theme = useTheme();
   const today = useLocalDay();
+  // W15: an account column, and a header row in small capitals like its account table.
+  const accounts = context.accountCurrencies !== undefined;
   const header = (id: string, style?: CSSProperties) => (
     <th
       scope="col"
@@ -94,6 +98,12 @@ function TransactionTable({
         fontSize: 12,
         lineHeight: '16px',
         fontWeight: 500,
+        ...(accounts && {
+          background: 'transparent',
+          ...TypeScale.overline,
+          lineHeight: `${TypeScale.overline.lineHeight}px`,
+          textTransform: 'uppercase' as const,
+        }),
         ...style,
       }}
     >
@@ -101,14 +111,14 @@ function TransactionTable({
     </th>
   );
   // W06: the web category cell shows "{parent} › {name}".
-  const webContext = { ...context, includeParent: true };
+  const webContext = { ...context, includeParent: !accounts };
   // Stable handlers, so appending a page re-renders only the new rows (memoised TableRow).
   const handlers = useRef({ onOpen, onCategory, onActions });
   useLayoutEffect(() => {
     handlers.current = { onOpen, onCategory, onActions };
   });
   const [openRow] = useState(() => (id: string) => handlers.current.onOpen?.(id));
-  const [categoryRow] = useState(() => (row: Transaction) => handlers.current.onCategory(row));
+  const [categoryRow] = useState(() => (row: Transaction) => handlers.current.onCategory?.(row));
   const [actionRow] = useState(() => (row: Transaction) => handlers.current.onActions?.(row));
   return (
     <div
@@ -136,8 +146,12 @@ function TransactionTable({
           <tr>
             {header('account.date', { paddingLeft: 20 })}
             {header('account.description')}
+            {accounts ? header('section.column.account') : null}
             {header('account.category')}
-            {header('account.amount', { textAlign: 'right' })}
+            {header('account.amount', {
+              textAlign: 'right',
+              ...(accounts && { paddingRight: 20 }),
+            })}
             {onActions ? (
               <th scope="col" style={{ width: 44, background: theme.bgSubtle }}>
                 <span style={visuallyHidden}>
@@ -175,7 +189,7 @@ type TableRowProps = {
   /** Local day (YYYY-MM-DD); a new year adds the year to older dates. */
   today: string;
   onOpen?: (id: string) => void;
-  onCategory: (transaction: Transaction) => void;
+  onCategory?: (transaction: Transaction) => void;
   onActions?: (transaction: Transaction) => void;
 };
 
@@ -196,6 +210,7 @@ export function sameRow(prev: TableRowProps, next: TableRowProps): boolean {
     prev.onCategory === next.onCategory &&
     a.categories === b.categories &&
     a.accountCurrency === b.accountCurrency &&
+    a.accountCurrencies === b.accountCurrencies &&
     a.archived === b.archived &&
     a.includeParent === b.includeParent &&
     reversalOf(next.transaction, a.reversalDates) === reversalOf(next.transaction, b.reversalDates)
@@ -264,7 +279,9 @@ const TableRow = memo(function TableRow({
           }
         >
           <span style={{ ...oneLine, fontWeight: 500 }}>{view.title}</span>
-          <span style={{ ...oneLine, ...small }}>{view.subtitle}</span>
+          {context.accountCurrencies ? null : (
+            <span style={{ ...oneLine, ...small }}>{view.subtitle}</span>
+          )}
         </button>
         {view.voided ? (
           <div style={{ ...small, color: theme.statusWarning }}>
@@ -285,6 +302,11 @@ const TableRow = memo(function TableRow({
           </div>
         ))}
       </td>
+      {context.accountCurrencies ? (
+        <td style={{ ...cell, color: theme.textSecondary }}>
+          <div style={{ ...oneLine, maxWidth: '22cqw' }}>{transaction.accountName}</div>
+        </td>
+      ) : null}
       <td style={cell}>
         {/* On one line where there is room: the share of the table's width a name may take. */}
         <div style={{ width: 'max-content', maxWidth: '28cqw' }}>
@@ -302,7 +324,7 @@ const TableRow = memo(function TableRow({
                 cursor: 'pointer',
                 background: 'transparent',
               }}
-              onClick={() => onCategory(transaction)}
+              onClick={() => onCategory?.(transaction)}
               aria-label={intl.formatMessage(
                 { id: 'account.changeCategoryOf' },
                 { category: view.categoryLabel },
@@ -318,7 +340,14 @@ const TableRow = memo(function TableRow({
           ) : null}
         </div>
       </td>
-      <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
+      <td
+        style={{
+          ...cell,
+          textAlign: 'right',
+          whiteSpace: 'nowrap',
+          ...(context.accountCurrencies && { paddingRight: 20 }),
+        }}
+      >
         <Amount
           value={transaction.amount}
           currency={transaction.currency}

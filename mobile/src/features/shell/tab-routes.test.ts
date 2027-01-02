@@ -34,6 +34,12 @@ describe('native tab links (ADR 0010)', () => {
     );
     expect(tabPath('/checks', null)).toBe('/(tabs)/(overview)/checks');
     expect(tabPath('/overview/p1', null)).toBe('/(tabs)/(overview)/overview/p1');
+    expect(tabPath('/overview/sections/cards?currency=EUR', 'overview')).toBe(
+      '/(tabs)/(overview)/overview/sections/cards?currency=EUR',
+    );
+    expect(tabPath('/overview/sections/[section]/activity', null)).toBe(
+      '/(tabs)/(overview)/overview/sections/[section]/activity',
+    );
     expect(tabPath('/accounts/a1', 'more')).toBe('/(tabs)/(overview)/accounts/a1');
   });
 

@@ -3,6 +3,7 @@ import { Redirect, useLocalSearchParams, type Href } from 'expo-router';
 import { isAdministrator } from '@/features/auth/session';
 import { useIdentity } from '@/features/auth/use-identity';
 import { OverviewScreen } from '@/features/overview/overview-screen';
+import { sectionHref } from '@/features/section-view/model';
 import { homeFor } from '@/features/shell/navigation';
 import { ShellScreen } from '@/features/shell/screen';
 import { GlobalImportAction } from '@/features/statement-import/import-action';
@@ -30,6 +31,7 @@ export default function OverviewRoute() {
         onInvestments={(currency) =>
           router.push({ pathname: '/investments', params: { currency } })
         }
+        onSection={(section, currency) => router.push(sectionHref(section, currency))}
         onReviewChecks={() => router.push('/checks')}
       />
     </ShellScreen>

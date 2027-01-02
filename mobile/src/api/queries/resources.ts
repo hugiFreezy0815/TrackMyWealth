@@ -109,6 +109,48 @@ export const useAccounts = (portfolioId?: string, { enabled = true }: QueryGate 
       ),
     enabled,
   });
+export type NetWorthSection = components['schemas']['NetWorthSectionResponse']['section'];
+
+/** S9: a section's active accounts in every portfolio, exactly those its subtotal counts. */
+export const useSectionAccounts = (
+  section: NetWorthSection,
+  currency: string | undefined,
+  { enabled = true }: QueryGate = {},
+) =>
+  useQuery({
+    queryKey: queryKeys.sectionAccounts(section, currency),
+    queryFn: ({ signal }) =>
+      readAllPages((page) =>
+        typedApi.get('/api/v1/accounts', {
+          query: { section, currency, page, size: 200 },
+          signal,
+        }),
+      ),
+    enabled,
+  });
+
+/** S9: the newest bookings of a section's accounts. */
+export const useSectionActivity = (section: NetWorthSection) =>
+  useQuery({
+    queryKey: queryKeys.sectionTransactions(section, { recent: true }),
+    queryFn: ({ signal }) =>
+      typedApi.get('/api/v1/transactions', { query: { section, size: 10 }, signal }),
+  });
+
+/** S9 "See all": every booking of the section, newest first. */
+export const useSectionTransactions = (section: NetWorthSection) =>
+  useInfiniteQuery({
+    queryKey: queryKeys.sectionTransactions(section),
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) =>
+      typedApi.get('/api/v1/transactions', {
+        query: { section, page: pageParam, size: 50 },
+        signal,
+      }),
+    getNextPageParam: (last) =>
+      last.page.number + 1 < last.page.totalPages ? last.page.number + 1 : undefined,
+  });
+
 export const accountQuery = (accountId: string) =>
   queryOptions({
     queryKey: queryKeys.account(accountId),

@@ -264,9 +264,13 @@ export function reversalOf(
 /** "≈ {amount}" in the account currency, only for a booking in another currency (#479). */
 export function convertedAmount(
   transaction: Transaction,
-  accountCurrency: string,
+  accountCurrency: string | null,
 ): { value: string; currency: string; estimated: boolean } | null {
-  if (transaction.currency === accountCurrency || transaction.amountInAccountCurrency === null) {
+  if (
+    accountCurrency === null ||
+    transaction.currency === accountCurrency ||
+    transaction.amountInAccountCurrency === null
+  ) {
     return null;
   }
   return {
@@ -284,13 +288,18 @@ export type RowContext = {
   archived: boolean;
   /** Web shows "{parent} › {name}". */
   includeParent: boolean;
+  /**
+   * Rows of several accounts (S9): each account's currency by its ID. Every row then names its
+   * account, and its category is changed on the transaction itself.
+   */
+  accountCurrencies?: ReadonlyMap<string, string>;
 };
 
 export type RowPresentation = {
   title: string;
   typeLabel: string;
   purpose: string | null;
-  /** The one line below the title: the bank's purpose text, else the type. */
+  /** The one line below the title: the bank's purpose text, else the type; S9: the account. */
   subtitle: string;
   icon: IconName;
   tone: BadgeTone;
@@ -347,19 +356,26 @@ export function presentTransaction(
       : null,
     row.correctsTransactionId ? intl.formatMessage({ id: 'account.corrected' }) : null,
   ].filter((note): note is string => note !== null);
+  const { accountCurrencies } = context;
+  const accountCurrency = accountCurrencies
+    ? (accountCurrencies.get(row.accountId) ?? null)
+    : context.accountCurrency;
   const shownPurpose =
     !row.reconciliationAdjustment && counterparty && purpose?.trim() !== title ? purpose : null;
   return {
     title,
     typeLabel,
     purpose: shownPurpose,
-    subtitle: shownPurpose?.replace(/\s+/g, ' ').trim() ?? typeLabel,
+    subtitle: accountCurrencies
+      ? row.accountName
+      : (shownPurpose?.replace(/\s+/g, ' ').trim() ?? typeLabel),
     ...rowIcon(row, uncategorized),
     categoryTone: categoryTone(row, uncategorized),
     excluded: row.internalTransfer,
     categoryLabel,
     uncategorized,
     canCategorize:
+      !accountCurrencies &&
       !context.archived &&
       !row.voidedAt &&
       !row.deletedAt &&
@@ -369,6 +385,6 @@ export function presentTransaction(
     voided: !!row.voidedAt,
     lifecycle,
     warnings: transactionWarningTexts(row.warnings, intl),
-    converted: convertedAmount(row, context.accountCurrency),
+    converted: convertedAmount(row, accountCurrency),
   };
 }

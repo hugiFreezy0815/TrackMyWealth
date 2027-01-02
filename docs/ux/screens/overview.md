@@ -359,7 +359,7 @@ Until then the behaviour above stays.
 
 | # | Change | Detail | Depends on |
 |---|---|---|---|
-| U1 | Section tiles become links | Tile (field 16) → [S9 Section view](section-view.md) for that section; Depot → [S11](investments.md) once built. Accessible hint "Opens {section}"; no chevron, as in M03 | S9 story |
+| U1 | Section tiles become links | Tile (field 16) → [S9 Section view](section-view.md) for that section; Depot → [S11](investments.md) once built. Accessible hint "Opens {section}"; no chevron, as in M03 | built (#684) |
 | U2 | "By portfolio · By type" switch | Dropped (PO 2026-12-04): M03 and W01 don't draw it | – |
 | U3 | Data status banner counts all checks | Field 5 counts the open [S15](data-checks.md) checks that affect a total (`severity = AFFECTS_TOTAL`: unreconciled, unknown value), not only `UNRECONCILED` accounts. Text `overview.dataStatus.checks` "{n, plural, one {# check affects} other {# checks affect}} your net worth · Review" → S15 | built (#689) |
 | U4 | Global header (web) | **Import** (→ [S7 v2](import-statement.md#version-2-design-round-2026-11-22)) is built (#702). The **Data checks** button (built, #689) is only on the screens that draw it (W15–W17). The eye stays. No search, no bell until their stories exist | S7 v2, S15 |
