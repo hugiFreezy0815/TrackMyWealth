@@ -4,6 +4,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -29,7 +30,9 @@ import {
   useChangeTransactionCategory,
   useHoldingsSnapshot,
   usePortfolioView,
+  usePositionAllocation,
   useRecentAccountActivity,
+  useSecurityPositions,
   useUncategorizedCount,
   useUpdateAccountOpeningDate,
 } from '@/api/queries/resources';
@@ -58,6 +61,7 @@ import { LiabilityDetail } from '@/features/liability-detail/liability-detail';
 import type { OpenRepaymentTransaction } from '@/features/liability-detail/repayments';
 import { InfoText } from '@/features/overview/overview-text';
 import type { PositionViewProps } from '@/features/portfolio-view/position-list';
+import { AllocationCard, showsAllocation } from '@/features/investments/allocation-card';
 import { PositionView } from '@/features/portfolio-view/position-view';
 import { useSavingsPocketLink } from '@/features/savings-pocket/link-pocket';
 import { showToast } from '@/features/shell/toast';
@@ -240,6 +244,20 @@ export function AccountDetail({
   const recentActivity = useRecentAccountActivity(
     accountId,
     depotPage && hasLedger && showingPositions,
+  );
+  // The server merges and weighs the positions of active accounts only (#696).
+  const weighed = depotPage && showingPositions && !archived;
+  const weightScope = { accountId, currency: summary?.nativeCurrency };
+  const weighedPositions = useSecurityPositions(weightScope, { enabled: weighed });
+  const allocation = usePositionAllocation(weightScope, { enabled: weighed });
+  const weights = useMemo(
+    () =>
+      weighed && weighedPositions.data && !isAccessFailure(weighedPositions.error)
+        ? new Map(
+            weighedPositions.data.positions.map(({ securityId, share }) => [securityId, share]),
+          )
+        : undefined,
+    [weighed, weighedPositions.data, weighedPositions.error],
   );
   const categoryWrite = useChangeTransactionCategory(accountId);
   const archiveWrite = useAccountArchiveAction(accountId);
@@ -526,6 +544,8 @@ export function AccountDetail({
     // Elsewhere the view only adds the masked identifier.
     ...(depotPage ? [portfolioView] : []),
     holdingsSnapshot,
+    weighedPositions,
+    allocation,
     recentActivity,
     count,
     categories,
@@ -746,13 +766,25 @@ export function AccountDetail({
         ) : inlineError(positions.error) ? (
           <ErrorBanner error={positions.error} onRetry={() => void positions.refetch()} />
         ) : positions.data?.positions.length && depotPage ? (
-          <DepotPositionsTable
-            data={positions.data}
-            accountName={summary.name}
-            cash={cash}
-            filter={positionFilter}
-            positionHref={archived ? undefined : positionHref}
-          />
+          <>
+            {weighed && inlineError(weighedPositions.error) ? (
+              <ErrorBanner
+                error={weighedPositions.error}
+                message={intl.formatMessage({
+                  id: weights ? 'positionDetail.refreshFailed' : 'depot.weightFailed',
+                })}
+                onRetry={() => void weighedPositions.refetch()}
+              />
+            ) : null}
+            <DepotPositionsTable
+              data={positions.data}
+              accountName={summary.name}
+              cash={cash}
+              weights={weights}
+              filter={positionFilter}
+              positionHref={archived ? undefined : positionHref}
+            />
+          </>
         ) : positions.data?.positions.length ? (
           <PositionView
             positions={positions.data.positions}
@@ -880,16 +912,35 @@ export function AccountDetail({
           ) : null}
         </>
       )}
-      {depotPage && showingPositions && hasLedger ? (
-        <DepotRecentActivity
-          activity={recentActivity}
-          error={inlineError(recentActivity.error)}
-          onAll={() => {
-            setTab('activity');
-            // The pressed button goes away with the positions.
-            moveAccessibilityFocus(activityTab.current);
+      {depotPage && showingPositions ? (
+        // W03: side by side, and below each other beside an open transaction.
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+            gap: 20,
           }}
-        />
+        >
+          {hasLedger ? (
+            <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 420, minWidth: 0 }}>
+              <DepotRecentActivity
+                activity={recentActivity}
+                error={inlineError(recentActivity.error)}
+                onAll={() => {
+                  setTab('activity');
+                  // The pressed button goes away with the positions.
+                  moveAccessibilityFocus(activityTab.current);
+                }}
+              />
+            </View>
+          ) : null}
+          {weighed && showsAllocation(allocation, inlineError(allocation.error)) ? (
+            <View style={{ flexGrow: 2, flexShrink: 1, flexBasis: 320, minWidth: 0 }}>
+              <AllocationCard query={allocation} error={inlineError(allocation.error)} />
+            </View>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );

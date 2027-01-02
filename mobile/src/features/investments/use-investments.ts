@@ -1,15 +1,16 @@
-import { useQueries } from '@tanstack/react-query';
-
 import {
-  accountPositionsQuery,
   useAccount,
   useAccountBalance,
+  useAccountPositions,
   useNetWorth,
+  usePositionAllocation,
   useRecentAccountActivity,
+  useSecurityPositions,
   useWorkspace,
 } from '@/api/queries/resources';
+import { isAccessFailure } from '@/features/account-detail/access';
 
-import { investmentFigures } from './model';
+import { investmentFigures, mergedPositions } from './model';
 import { useInvestmentDepots } from './use-investment-depots';
 
 /** `scopeCurrency`: the currency of the Overview Depot tile that opened the screen, if any. */
@@ -42,10 +43,24 @@ export function useInvestments(accountId?: string, scopeCurrency?: string) {
   const account = useAccount(selectedId);
   const hasActivity = account.data?.hasTransactions === true;
   const activity = useRecentAccountActivity(selectedId, hasActivity);
-  const scopes = depot ? [depot] : showAll ? depots : [];
-  const positions = useQueries({
-    queries: scopes.map(({ account }) => accountPositionsQuery(account.accountId)),
-  });
+  const readsAll = showAll && currency != null;
+  const depotPositions = useAccountPositions(selectedId);
+  // One row per security: the server merges the depots (#873).
+  const allPositions = useSecurityPositions({ currency }, { enabled: readsAll });
+  const allocation = usePositionAllocation(
+    depot ? { accountId: selectedId, currency: depot.account.currency } : { currency },
+    { enabled: depot != null || readsAll },
+  );
+  const positions = depot ? depotPositions : readsAll ? allPositions : undefined;
+  // A denied read must not leave earlier figures on the screen.
+  const denied = isAccessFailure(positions?.error);
+  const listed = depot
+    ? depotPositions.data
+    : allPositions.data &&
+      mergedPositions(
+        allPositions.data,
+        new Set(depots.map(({ account: { accountId } }) => accountId)),
+      );
 
   return {
     depots,
@@ -71,7 +86,7 @@ export function useInvestments(accountId?: string, scopeCurrency?: string) {
     figures: investmentFigures(
       depot,
       showAll ? netWorth.data : undefined,
-      depot ? positions[0]?.data : undefined,
+      depot ? depotPositions.data : undefined,
       balance.data,
       balance.isError && balance.data == null,
     ),
@@ -82,9 +97,14 @@ export function useInvestments(accountId?: string, scopeCurrency?: string) {
           ? [netWorth]
           : []
         : [...(depotView ? [depotView] : []), ...(needsBalance ? [balance] : [])]),
-      ...positions,
+      ...(positions ? [positions, allocation] : []),
     ],
-    groups: scopes.map(({ account }, index) => ({ account, query: positions[index] })),
-    positions,
+    list: positions && {
+      /** The one depot listed; none when the list merges all depots. */
+      account: depot?.account,
+      query: positions,
+      data: denied ? undefined : listed,
+    },
+    allocation: positions && allocation,
   };
 }

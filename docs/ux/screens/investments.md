@@ -77,8 +77,8 @@ Activity                                       See all   ← trades, dividends, 
 - Main column: the value card with the chart, the check card, the positions table: Security |
   Units | Cost basis | Value | Unrealised gain (amount · %, one line, no arrow). The header row
   is compact (small capitals, as high as its text). The Security cell shows the name and, under
-  it, "{ISIN} · price {price}". With "All depots" each depot's table sits under its own
-  "{DEPOT} · {n}" heading, and a value status shows as a badge in the Value cell (PO
+  it, "{ISIN} · price {price}". "All depots" is one table with a row per security: "{ISIN} · in 2
+  depots", without a price, because each statement has its own. A value status shows as a badge in the Value cell (PO
   2026-11-22: no separate Price, Depot or Status columns, so the table fits beside the 360 px
   rail). Column headers sort. A row opens [S12](position-detail.md) in the right panel.
 - Right rail (360 px), starting level with the value card: Performance card (opens S13 in the
@@ -92,10 +92,11 @@ Activity                                       See all   ← trades, dividends, 
 | # | Request | Used for |
 |---|---|---|
 | 1 | The depot `AccountRow`s: `GET /api/v1/portfolios/{id}/view` per portfolio (cached from S2), the rows of section `DEPOT` that hold positions (and `PILLAR_3A` rows with `positionsCount ≠ null`). A `DEPOT` row with `positionsCount ≠ null` holds positions; for one with `positionsCount = null` the row cannot tell, so `GET /api/v1/accounts/{accountId}` decides (`holdsPositions`). A balance-only depot (e.g. a managed mandate) is left out: its positions request answers 422 `POSITIONS_NOT_APPLICABLE`. The same rule decides the S2 "View investments" link. A chip shows the depot name, and "{depot} ({portfolio})" when another listed depot has the same name | scope chips, per-depot `totalReturn`, `totalReturnPercent`, `missingCostBasisCount`, `foreignCurrencyCostBasisCount`, `positionsAsOf` |
-| 2 | `GET /api/v1/accounts/{accountId}/positions` per depot (max 4 in parallel) | positions list (`AccountPositionResponse`) |
+| 2 | One depot: `GET /api/v1/accounts/{accountId}/positions`. All depots: `GET /api/v1/positions?currency=Cur` | positions list (`AccountPositionResponse`, `SecurityPositionResponse`) |
 | 3 | `GET /api/v1/net-worth?currency=Cur` → `sections[]` with `section = DEPOT` | the Depot section subtotal and its status |
 | 4 | `GET /api/v1/accounts/{accountId}/balance?currency={accountCurrency}` for a depot whose currency differs from its portfolio currency | the amount and valuation metadata in the depot currency |
 | 5 | `GET /api/v1/accounts/{accountId}/transactions?sort=bookingDate,desc&size=10` per depot | Activity. For "All depots": `GET /api/v1/transactions` with one `accountId` per listed depot (at most 50, served since #692), because `section=DEPOT` leaves out Pillar 3a accounts with positions. The app does not show the block there yet |
+| 6 | `GET /api/v1/positions/allocation?currency=Cur`, for one depot with `accountId` and the depot's currency | Allocation card |
 
 ### What "All depots" can and cannot show today
 
@@ -104,15 +105,15 @@ Activity                                       See all   ← trades, dividends, 
 | Market value | Labelled **Depot section subtotal**. Uses `/net-worth` DEPOT section `subtotal` (3) and excludes Pillar 3a, even when those accounts have positions in the list; the note under it names Pillar 3a only when such an account is listed. | `AccountRow.balance` when the depot and portfolio currencies match. Otherwise use (4), or show the account-currency balance with valuation status and date unavailable. |
 | Change chip and chart | **hidden** (G11-1) | **hidden** (G11-1). A portfolio can contain other accounts earlier in the period, and the series is in portfolio currency. |
 | Total return | **hidden** (G11-2: the sum of per-depot returns is a computation) | `AccountRow.totalReturn`, `totalReturnPercent` |
-| Positions | the depots' lists one after the other, each under a depot header; **no merging** of the same security across depots (G11-3) | one list |
-| Allocation | **hidden** (G11-4) | **hidden** (G11-4) |
+| Positions | one row per security with the server's totals (#873) | one list |
+| Allocation | the card (#873) | the card (#873) |
 | Dividends & interest | **hidden** (G11-5) | **hidden** (G11-5) |
 
 This table is the honest MVP: S11 can ship on the existing API for one depot and as a list for
 all depots. The rest appears when the server sends it.
 
 **PO decision 2026-11-22: ship this partial version in sprint 8** (#686). The Investments tab goes
-live with the one-depot detail and the All-depots list grouped by depot. The hidden API-backed
+live with the one-depot detail and the All-depots list grouped by depot (merged since #873). The hidden API-backed
 sections depend on #694–#697.
 
 The Sprint 8 screen includes recent Activity when the selected depot supports transactions.
@@ -127,7 +128,7 @@ are tracked in #687 and #689 respectively.
 |---|---|---|---|
 | 1 | Logo | security logo (G11-6) | initials of `displayName` until logos exist |
 | 2 | Name | `displayName` | up to two lines (M28), then ellipsis; full name in the accessible label. Value and gain stay on the right; with large text (less than 340 px of room at the font scale) they take their own line |
-| 3 | Sub line | `quantity` "{n} units" / "{n} Anteile", ISIN | units with up to 6 decimals as sent, no rounding beyond the format rules. The depot is named by the list heading ("SWISSQUOTE DEPOT · 4"), not in every row |
+| 3 | Sub line | `quantity` "{n} units" / "{n} Anteile", ISIN | units with up to 6 decimals as sent, no rounding beyond the format rules. "All depots" adds "in 2 depots" when several hold it, or "in 2 accounts" when one of them is not a listed depot |
 | 4 | Value | `valueInAccountCurrency` (account currency); `value` + `priceCurrency` `[advanced]` | `valueStatus ≠ CURRENT` ⇒ badge; null ⇒ "–" |
 | 5 | Unrealised gain | `unrealisedGain`, `unrealisedGainPercent` | `PLChip`: arrow + sign + amount, percent one decimal (#440). Null with `costBasis = null` ⇒ text `position.noCostBasis` "No cost basis" (with a link to fix: S15 item). Shown in its own currency (#527): `unrealisedGainInAccountCurrency` when known, else `unrealisedGain` in `unrealisedGainCurrency`; with a cost basis but neither ⇒ "Cost basis currency unknown" when `costBasisCurrency` is null, else "Gain not available for a cost basis in {currency}" |
 | 6 | Estimated cost basis / cost basis from orders | `costBasisEstimated`, `costBasisSource` | `Estimated` badge next to 5; `costBasisSource = ORDERS` (US-15-15, #714) ⇒ tag `portfolio.position.fromOrders` "Cost basis from orders" instead, as on S2 (a cost basis from orders is never estimated) |
@@ -233,8 +234,6 @@ A full screen from the card (phone push, web main column).
 |---|---|---|
 | G11-1 value history of the depot section and of one depot account | chart and chip for "All depots" / one depot in a mixed portfolio | #694 |
 | G11-2 performance breakdown per depot and for all depots (invested, unrealised, realised, income, fees, taxes, money-weighted return, plausibility flags) | S13, totals on S11 | #695 |
-| G11-3 positions aggregated per security across depots | merged positions | API ready (#696): `GET /api/v1/positions`; the app still lists by depot |
-| G11-4 allocation shares by asset class, currency and region | Allocation card | API ready (#696): `GET /api/v1/positions/allocation`, see below; the card is not built yet |
 | G11-5 income per month and per security | S14 | #697 |
 | G11-6 security logo URL | row logos | later, low priority |
 | cost basis from statements / currency | fewer "No cost basis" rows | #589, #527 (open) |
@@ -257,6 +256,28 @@ The card must say whether pensions are included (`pensionIncluded`, US-17-03), m
 `estimated = true`, and show `valueStatus` when it is not `CURRENT`, for example shares at an
 outdated exchange rate (PR-011).
 
+### Merged positions and the Allocation card (#873)
+
+**PO decision 2027-01-02:** "All depots" lists one row per security, and the web has the same
+grouping menu as the phone.
+
+- A merged row opens [S12](position-detail.md) without a preselected depot.
+- Without a gain, the row gives the server's `missingGainReason`. On the web table, a reason for a
+  missing cost stands in the Cost basis column and the gain is "–".
+
+  | `missingGainReason` | Text |
+  |---|---|
+  | `COST_BASIS_MISSING` | "No cost basis"; "Cost basis incomplete" when only some of the accounts lack it |
+  | `COST_CURRENCY` | "Costs in different currencies"; for a cost in one known currency, "Gain not available for a cost basis in {currency}"; for one account without a cost currency, "Cost basis currency unknown" |
+  | `VALUE_UNKNOWN` | "No gain without a value" |
+  | any other | "Gain not available" |
+
+- The card stands below the positions, and in the right rail from a 1340 px window. It is hidden
+  without positions. The menu offers asset class (default), currency and region.
+- The ⓘ explains the chosen grouping: when a group is estimated, and why funds have no region.
+- Shares stay visible with "Hide amounts", as on the Overview. An unknown `key` reads "Other".
+- A 401, 403 or 404 hides figures loaded earlier. Any other failure keeps them with a notice.
+
 ## Differences from Figma
 
 Sprint 9 alignment (#754). Hidden parts reappear with their stories; nothing shows before the API
@@ -270,7 +291,9 @@ sends it.
 | M28 value card change chip, chart, period chips | Hidden | G11-1, #694 |
 | M28 "As of … · prices from the statement" | "As of …" | The response says when, not where the prices come from |
 | M28/W16 "Check your units" card | Hidden | S15, second part of #689 |
-| M28/W16 Allocation card | Hidden | G11-4: API ready (#696), card not built yet |
+| W16 "Allocation · by asset class" as a fixed title | The menu of M28 | Currency and region can be reached on the web too (PO 2027-01-02) |
+| M28/W16 Allocation card has shares only | ⓘ, notes on cash, pensions and missing values, "Estimated" and status badges | NFR-UX-003/004; #873 asks for them |
+| No frame for "All depots" | One row per security, "in 2 depots" in the sub line | PO 2027-01-02 |
 | M28 Dividends & interest card | Hidden | G11-5, #697 |
 | M28 no explanation on the value card | ⓘ beside the title opens the explanation | NFR-UX-003; a link would add a line Figma does not have |
 | W16 header without refresh | Refresh icon button beside Import | As the Overview (#745); the web has no pull to refresh |
@@ -287,8 +310,9 @@ sends it.
 - Given one depot with 3 positions, one without cost basis, the list shows 2 gains and
   "No cost basis" for the third, and the Performance card says "Cost basis missing for 1
   position".
-- Given "All depots", positions are grouped by depot, and no total return, chart or allocation
-  renders while G11-1/2/4 are not delivered.
+- Given "All depots" and a security in two depots, its row shows the server's total once, and no
+  total return or chart renders while G11-1/2 are not delivered.
+- Given "By region" and only ETFs, the card shows "Unknown 100.0%" and the ⓘ says why.
 - Given a position with `valueStatus = STALE`, the row shows "Price from {date}".
 - No figure on the screen is the result of client arithmetic (code review check plus a unit test
   on the view model).

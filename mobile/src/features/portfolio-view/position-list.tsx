@@ -1,5 +1,5 @@
 import { Link, type Href } from 'expo-router';
-import { useIntl } from 'react-intl';
+import { useIntl, type IntlShape } from 'react-intl';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 
 import {
@@ -17,7 +17,7 @@ import { msg } from '@/features/overview/overview-text';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { useTheme } from '@/hooks/use-theme';
 
-import type { Position, PositionSort } from './model';
+import type { ListedPosition, NoGainReason, Position, PositionSort } from './model';
 import { shownGain } from './position-gain';
 import { useRowLayout } from '@/hooks/use-row-layout';
 
@@ -25,7 +25,7 @@ import { useRowLayout } from '@/hooks/use-row-layout';
 const ISIN_MIN_WIDTH = 104;
 
 export type PositionViewProps = {
-  positions: readonly Position[];
+  positions: readonly ListedPosition[];
   /** The depot's own currency: `valueInAccountCurrency` is in it. */
   currency: string;
   accountName: string;
@@ -36,10 +36,14 @@ export type PositionViewProps = {
   /** Full positions lists link to the security without adopting the summary layout. */
   positionHref?: (securityId: string) => Href;
   /** The depot page's table on the desktop web (W03): price, cost and the cash held. */
-  depotPage?: { asOf: string | null; cash: readonly { currency: string; amount: string }[] };
+  depotPage?: {
+    asOf: string | null;
+    cash: readonly { currency: string; amount: string }[];
+    /** The server's share of each security in the depot; without it there is no Weight column. */
+    weights?: ReadonlyMap<string, string | null>;
+  };
   investments?: {
     asOf: string | null;
-    showDepotName: boolean;
     sort?: PositionSort;
     onSort?: (key: PositionSort['key']) => void;
   };
@@ -50,8 +54,13 @@ export function statementDate({ asOf, depotPage, investments }: PositionViewProp
   return investments?.asOf ?? depotPage?.asOf ?? asOf ?? null;
 }
 
-/** A message id and its values. */
-export type NoGainReason = { id: string; values?: Record<string, string> };
+/** "in 2 depots" on a security merged across accounts; null when one account holds it. */
+export function heldInText(intl: IntlShape, { merged }: ListedPosition): string | null {
+  if (!merged || merged.accountCount < 2) return null;
+  return msg(intl, merged.depotsOnly ? 'investments.inDepots' : 'investments.inAccounts', {
+    count: merged.accountCount,
+  });
+}
 
 /**
  * Why a position shows "–" as its gain (spec S2, M24), or null when it has a gain or its value is
@@ -60,11 +69,13 @@ export type NoGainReason = { id: string; values?: Record<string, string> };
  * without its cost in the depot currency (FR-PERF-018, #527).
  */
 export function noGainReason(
-  position: Position,
+  position: ListedPosition,
   currency: string,
   investments = false,
 ): NoGainReason | null {
   if (shownGain(position, currency)) return null;
+  // The server says why a merged position has no gain.
+  if (position.merged) return position.merged.noGain;
   if (position.costBasis == null) {
     return { id: investments ? 'investments.noBasis' : 'portfolio.position.noBasis' };
   }
@@ -192,10 +203,9 @@ export function CostBasisNote({ position }: { position: Position }) {
 
 /** The row's spoken summary: name, value, its status, units and gain, masked like the visible text. */
 export function usePositionLabel(
-  position: Position,
+  position: ListedPosition,
   currency: string,
   asOf: string | null,
-  depotName?: string,
   showPrice = true,
   /** Investments words a missing gain differently (noGainReason). */
   investments = false,
@@ -238,13 +248,13 @@ export function usePositionLabel(
       : null;
   return [
     position.displayName,
-    depotName,
     value,
     // An unknown value already says so in place of its amount.
     isValueKnown(position.valueStatus)
       ? valueStatusTexts(position.valueStatus, asOf, intl)?.label
       : null,
     msg(intl, 'portfolio.positions.units', { units: units.label }),
+    heldInText(intl, position),
     ...(price ? [msg(intl, 'portfolio.positions.price') + ': ' + price] : []),
     gain,
     gainAmount,
@@ -259,16 +269,14 @@ function PositionRow({
   onOpen,
   positionHref,
   investments,
-  accountName,
   asOf,
   first,
 }: {
-  position: Position;
+  position: ListedPosition;
   currency: string;
   onOpen?: () => void;
   positionHref?: PositionViewProps['positionHref'];
   investments?: PositionViewProps['investments'];
-  accountName: string;
   asOf: string | null;
   first: boolean;
 }) {
@@ -276,7 +284,6 @@ function PositionRow({
   const intl = useIntl();
   const hidden = useAmountsHidden();
   const units = figureTexts(intl, { value: position.quantity, kind: 'quantity', masked: hidden });
-  const depotName = investments?.showDepotName ? accountName : undefined;
   const summary = onOpen != null;
   // The whole name, then the figures on their own line, instead of a cut-off name.
   const rowLayout = useRowLayout();
@@ -293,7 +300,6 @@ function PositionRow({
     position,
     currency,
     asOf,
-    depotName,
     !investments && !summary,
     investments != null,
   );
@@ -334,19 +340,20 @@ function PositionRow({
             {position.displayName}
           </Text>
           <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>
-            {msg(
-              intl,
-              position.isin ? 'portfolio.positions.unitsIsin' : 'portfolio.positions.units',
-              {
-                units: units.display,
-                isin: position.isin ?? '',
-              },
-            )}
+            {[
+              msg(
+                intl,
+                position.isin ? 'portfolio.positions.unitsIsin' : 'portfolio.positions.units',
+                {
+                  units: units.display,
+                  isin: position.isin ?? '',
+                },
+              ),
+              heldInText(intl, position),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
-          {/* Investments names the depot above its list (M28), not in every row. */}
-          {depotName && !investments ? (
-            <Text style={{ ...TypeScale.caption, color: theme.textSecondary }}>{depotName}</Text>
-          ) : null}
           {!investments && !summary && position.price != null && position.priceCurrency ? (
             <View
               style={{
@@ -454,7 +461,7 @@ function PositionRow({
 
 /** Native (and narrow web) `PositionRow` list, M06; the web table is in position-view.web.tsx. */
 export function PositionList(props: PositionViewProps) {
-  const { positions, currency, onOpen, positionHref, investments, accountName } = props;
+  const { positions, currency, onOpen, positionHref, investments } = props;
   const theme = useTheme();
   return (
     <View
@@ -479,8 +486,7 @@ export function PositionList(props: PositionViewProps) {
           onOpen={onOpen}
           positionHref={positionHref}
           investments={investments}
-          accountName={accountName}
-          asOf={statementDate(props)}
+          asOf={position.merged?.asOf ?? statementDate(props)}
           first={index === 0}
         />
       ))}

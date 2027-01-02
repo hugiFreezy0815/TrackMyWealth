@@ -178,6 +178,8 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     holdings?: PositionsResponse;
     portfolioView?: unknown;
     snapshots?: unknown[];
+    weighed?: components['schemas']['SecurityPositionsResponse'];
+    allocation?: components['schemas']['AllocationResponse'];
     schedulePages?: ScheduleEntry[][];
     repayments?: Repayment[];
     yearlyTotals?: components['schemas']['LoanRepaymentYearlyTotalsResponse'];
@@ -207,6 +209,9 @@ function fakeServer(account: AccountSummary, rows: Transaction[], holdings?: Pos
     '/api/v1/accounts/{cardAccountId}/statement': () => state.statement,
     '/api/v1/accounts/{cardAccountId}/statement-config': () => state.statementConfig,
     '/api/v1/accounts/{accountId}/positions': () => state.holdings,
+    '/api/v1/positions': () => state.weighed ?? { positions: [] },
+    '/api/v1/positions/allocation': () =>
+      state.allocation ?? { byAssetClass: [], byCurrency: [], byRegion: [] },
     '/api/v1/accounts/{accountId}/snapshots': ({ query }) => paginate(state.snapshots ?? [], query),
     '/api/v1/portfolios/{portfolioId}/view': () => state.portfolioView ?? { sections: [] },
     '/api/v1/accounts/{accountId}/transactions/{transactionId}': ({ params }) =>
@@ -577,6 +582,61 @@ describe('depot page on the desktop web (#752, W03)', () => {
     expect(screen.queryByText('Fund 2')).toBeNull();
     await fireEvent.changeText(filter, 'nothing');
     expect(screen.getByText('No position matches.')).toBeTruthy();
+  });
+
+  const allocation: components['schemas']['AllocationResponse'] = {
+    currency: 'EUR',
+    asOf: '2026-10-20',
+    totalValue: '200.00',
+    complete: true,
+    valueStatus: 'CURRENT',
+    pensionIncluded: false,
+    byAssetClass: [{ key: 'EQUITY', value: '200.00', share: '100.00', estimated: false }],
+    byCurrency: [{ key: 'EUR', value: '200.00', share: '100.00', estimated: false }],
+    byRegion: [{ key: 'UNKNOWN', value: '200.00', share: '100.00', estimated: false }],
+  };
+  const requested = (path: string) =>
+    api.get.mock.calls.filter(([called]) => called === path).map(([, options]) => options);
+
+  it('reads the weights and the allocation of this depot in its currency (#873)', async () => {
+    const state = depot(txn(0));
+    state.allocation = allocation;
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    const card = within(await screen.findByTestId('allocation-card'));
+    expect(card.getByText('Equity')).toBeTruthy();
+    expect(card.getByText('Cash is not included.')).toBeTruthy();
+    const query = { accountId: 'acc', currency: 'EUR' };
+    for (const path of ['/api/v1/positions', '/api/v1/positions/allocation']) {
+      expect(requested(path)).toEqual([expect.objectContaining({ query })]);
+    }
+  });
+
+  it('keeps the positions when the weights cannot be read, and reads them again', async () => {
+    const state = depot(txn(0));
+    let failing = true;
+    state.beforeRead = (path) => {
+      if (failing && path === '/api/v1/positions') throw new ApiError('down', 500);
+    };
+    await renderDetail({ initialTab: 'positions', desktop: true });
+    expect(await screen.findByText('The weights could not be loaded.')).toBeTruthy();
+    expect(screen.getByText('Fund 1')).toBeTruthy();
+    failing = false;
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText('The weights could not be loaded.')).toBeNull());
+  });
+
+  it.each([
+    ['on the phone', false, 'ACTIVE'],
+    ['for an archived depot', true, 'ARCHIVED'],
+  ] as const)('asks for no weights or allocation %s', async (_, desktop, status) => {
+    const state = depot(txn(0));
+    state.account = { ...state.account, status };
+    state.allocation = allocation;
+    await renderDetail({ initialTab: 'positions', desktop });
+    await screen.findByText('Fund 1');
+    expect(screen.queryByTestId('allocation-card')).toBeNull();
+    expect(requested('/api/v1/positions')).toEqual([]);
+    expect(requested('/api/v1/positions/allocation')).toEqual([]);
   });
 
   it('shows the three newest bookings and opens them all', async () => {

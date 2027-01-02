@@ -302,6 +302,25 @@ export const accountPositionsQuery = (accountId: string, enabled = true) =>
 export const useAccountPositions = (accountId: string, enabled = true) =>
   useQuery(accountPositionsQuery(accountId, enabled));
 
+/** One account, or without `accountId` every active account that holds positions. */
+export type PositionScope = { accountId?: string; currency?: string };
+
+/** Positions per security across accounts, with their server-calculated shares (#696). */
+export const useSecurityPositions = (scope: PositionScope, { enabled = true }: QueryGate = {}) =>
+  useQuery({
+    queryKey: queryKeys.securityPositions(scope),
+    queryFn: ({ signal }) => typedApi.get('/api/v1/positions', { query: scope, signal }),
+    enabled,
+  });
+
+/** The positions' shares by asset class, currency and region (#696). */
+export const usePositionAllocation = (scope: PositionScope, { enabled = true }: QueryGate = {}) =>
+  useQuery({
+    queryKey: queryKeys.allocation(scope),
+    queryFn: ({ signal }) => typedApi.get('/api/v1/positions/allocation', { query: scope, signal }),
+    enabled,
+  });
+
 type AccountSnapshot = components['schemas']['AccountSnapshotResponse'];
 
 /**
