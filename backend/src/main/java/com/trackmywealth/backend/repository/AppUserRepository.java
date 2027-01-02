@@ -3,6 +3,7 @@ package com.trackmywealth.backend.repository;
 import com.trackmywealth.backend.entity.AppUser;
 import com.trackmywealth.backend.security.AppUserAuthSnapshot;
 import com.trackmywealth.backend.security.AppUserAuthSnapshotRow;
+import com.trackmywealth.backend.security.CurrentUserProfileRow;
 import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -25,6 +26,13 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
   // US-03-05: resolve member-to-user links without exposing emails or credentials.
   @Query("SELECT u FROM AppUser u WHERE u.workspaceMember.id IN :memberIds")
   List<AppUser> findUsersLinkedToMembers(@Param("memberIds") List<UUID> memberIds);
+
+  // US-01-26: the caller's own e-mail and member name. A LEFT JOIN, so an administrator, whose
+  // member row is absent or hidden by RLS, still gets their e-mail.
+  @Query(
+      "SELECT u.email AS email, m.displayName AS displayName"
+          + " FROM AppUser u LEFT JOIN u.workspaceMember m WHERE u.id = :userId")
+  Optional<CurrentUserProfileRow> findCurrentUserProfile(@Param(USER_ID) UUID userId);
 
   // A derived `email = ?` query is NOT case-insensitive here despite the column being citext:
   // JDBC binds the parameter as `text`, and Postgres's operator resolution then picks the exact

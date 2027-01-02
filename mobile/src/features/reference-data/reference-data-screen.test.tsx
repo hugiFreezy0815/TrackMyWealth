@@ -14,12 +14,16 @@ const ADMIN: Identity = {
   role: 'SYSTEM_ADMINISTRATOR',
   language: 'EN',
   sessionId: 's1',
+  email: 'admin@example.ch',
+  displayName: null,
 };
 const MEMBER: Identity = {
   userId: 'member',
   role: 'STANDARD_USER',
   language: 'EN',
   sessionId: 's2',
+  email: 'anna@example.ch',
+  displayName: 'Anna Meier',
 };
 
 const RESPONSE = {

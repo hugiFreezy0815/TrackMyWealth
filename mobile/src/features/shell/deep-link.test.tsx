@@ -82,7 +82,14 @@ jest.mock('@/features/auth/session', () => ({
 const accountPath = '/accounts/acc-1';
 const accountText = 'This screen is not available yet';
 const workspace = { id: 'w-1', name: null, currency: 'CHF', version: 1 };
-const MEMBER: Identity = { userId: 'm', role: 'STANDARD_USER', language: 'EN', sessionId: 's1' };
+const MEMBER: Identity = {
+  userId: 'm',
+  role: 'STANDARD_USER',
+  language: 'EN',
+  sessionId: 's1',
+  email: 'anna@example.ch',
+  displayName: 'Anna Meier',
+};
 
 async function serverSays(next: Partial<Session>) {
   await act(async () => {

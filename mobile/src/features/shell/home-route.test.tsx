@@ -24,12 +24,21 @@ jest.mock('@/features/auth/session', () => ({
   subscribeSession: () => () => {},
 }));
 
-const MEMBER: Identity = { userId: 'm', role: 'STANDARD_USER', language: 'EN', sessionId: 's1' };
+const MEMBER: Identity = {
+  userId: 'm',
+  role: 'STANDARD_USER',
+  language: 'EN',
+  sessionId: 's1',
+  email: 'anna@example.ch',
+  displayName: 'Anna Meier',
+};
 const ADMIN: Identity = {
   userId: 'a',
   role: 'SYSTEM_ADMINISTRATOR',
   language: 'EN',
   sessionId: 's2',
+  email: 'admin@example.ch',
+  displayName: null,
 };
 
 const routes = {

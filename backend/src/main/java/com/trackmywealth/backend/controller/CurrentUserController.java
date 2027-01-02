@@ -2,6 +2,7 @@ package com.trackmywealth.backend.controller;
 
 import com.trackmywealth.backend.dto.CurrentUserResponse;
 import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
+import com.trackmywealth.backend.service.CurrentUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
@@ -19,12 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Current user")
 public class CurrentUserController {
 
+  private final CurrentUserService currentUserService;
+
+  public CurrentUserController(CurrentUserService currentUserService) {
+    this.currentUserService = currentUserService;
+  }
+
   @Operation(operationId = "getCurrentUser", summary = "Read the signed-in user")
   @GetMapping("/api/v1/users/me")
   public ResponseEntity<CurrentUserResponse> currentUser(
       @AuthenticationPrincipal AuthenticatedUserPrincipal principal) {
-    return ResponseEntity.ok(
-        new CurrentUserResponse(
-            principal.userId(), principal.role(), principal.language(), principal.sessionId()));
+    return ResponseEntity.ok(currentUserService.describe(principal));
   }
 }

@@ -2818,6 +2818,9 @@ export interface components {
       language: string;
       /** Format: uuid */
       sessionId: string;
+      email: string;
+      /** @description US-01-26: the name of the user's workspace member; null for an administrator, who is not a member. */
+      displayName: string | null;
     };
     CustomAssetValuationResponse: {
       /** Format: uuid */

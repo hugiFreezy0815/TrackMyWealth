@@ -317,13 +317,14 @@ unless a path is given.
 | `DataNotice` (`features/value-history/`) | M05 `62:2128` | Status badge and at most one warning line per total; the reasons are in the explanation sheet |
 | `ScreenHeader` (`features/shell/`) | M26 header `190:174`, W16 `198:1484` | Back, title and actions on one row |
 | Sidebar and tab bar (`features/shell/app-shell.tsx`) | Sidebar `15:96`, Nav item `15:95`, logo `75:188` | Settings sits at the bottom of the sidebar. Portfolio, account and transaction pages highlight Overview |
+| `SignedInUser` (`features/shell/`) | Sidebar `15:96`, M13 `25:1388` | Initials, name and e-mail from `GET /users/me`, below Settings in the sidebar and as the top card in More. One line each, shortened with "…". Without a name only the e-mail, with its first letter as the initial; nothing without an e-mail. Not tappable until a profile screen exists |
 
 **Differences from Figma**
 
 | Figma | App | Why | PO |
 | --- | --- | --- | --- |
 | Detail headers show only ⋯ | The "Hide amounts" eye is there too | Amounts must be hideable on every screen ([UX-01](01-information-architecture.md)) | Accepted 2026-12-03 |
-| The sidebar shows the member's name and e-mail | Not shown | `GET /users/me` does not send them | Until #760 |
+| White initials in the signed-in user's avatar | `brand/navy` on `chart/5` | White reaches only about 3:1; navy passes AA in both themes | Open, #760 |
 | Lighter strokes on buttons and chips | `border/interactive` | 3:1 contrast, see the accessibility overrides above | Accepted |
 
 ### Planned components for S9–S15 (design round 2026-11-22)

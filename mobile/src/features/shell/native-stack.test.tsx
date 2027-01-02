@@ -34,7 +34,14 @@ jest.mock('@/features/auth/session', () => ({
   signOut: jest.fn(async () => {}),
 }));
 
-const MEMBER: Identity = { userId: 'm', role: 'STANDARD_USER', language: 'EN', sessionId: 's1' };
+const MEMBER: Identity = {
+  userId: 'm',
+  role: 'STANDARD_USER',
+  language: 'EN',
+  sessionId: 's1',
+  email: 'anna@example.ch',
+  displayName: 'Anna Meier',
+};
 
 function Settings() {
   const signOut = useSignOut();

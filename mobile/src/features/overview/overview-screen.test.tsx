@@ -17,6 +17,8 @@ import {
 import { typedApi } from '@/api/typed-api';
 import type { components } from '@/api/schema';
 import { Colors } from '@/constants/theme';
+import type { Identity } from '@/features/auth/session';
+import { ShellIdentityContext } from '@/features/shell/shell-identity';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import en from '@/i18n/en.json';
 import { selectHistoryPeriod } from '@/features/value-history/period';
@@ -961,5 +963,18 @@ describe('Overview S1 (#489)', () => {
     await renderOverview();
     expect(screen.getAllByRole('header', { name: 'Overview' })).toHaveLength(1);
     expect(screen.getByText(/^Good (morning|afternoon|evening)$/)).toBeTruthy();
+  });
+
+  it('greets the member by name once the server sends it (#760)', async () => {
+    await render(
+      <ShellIdentityContext.Provider value={{ displayName: 'Anna Meier' } as Identity}>
+        <QueryClientProvider client={new QueryClient()}>
+          <IntlProvider locale="de" messages={de}>
+            <OverviewScreen onAddPortfolio={jest.fn()} onReviewChecks={jest.fn()} />
+          </IntlProvider>
+        </QueryClientProvider>
+      </ShellIdentityContext.Provider>,
+    );
+    expect(screen.getByText(/^Guten (Morgen|Tag|Abend), Anna Meier$/)).toBeTruthy();
   });
 });

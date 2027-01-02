@@ -8,6 +8,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { appLocales, messagesFor, type AppLocale } from '@/i18n';
 import { ICON_PATHS, type IconName } from '@/components/shared/icon-paths';
 import { ScreenHeader } from '@/features/shell/screen-header';
+import { ShellIdentityContext } from '@/features/shell/shell-identity';
+import { SignedInUser } from '@/features/shell/signed-in-user';
 import {
   AccountRow,
   ActionButton,
@@ -38,6 +40,15 @@ import {
   TransactionRow,
   ValueStatusBadge,
 } from '@/components/shared';
+
+const SAMPLE_USER = {
+  userId: 'sample',
+  role: 'STANDARD_USER',
+  language: 'EN',
+  sessionId: 'sample',
+  email: 'anna@example.ch',
+  displayName: 'Anna Meier',
+};
 
 /**
  * Synthetic and development-only component review. This screen has no API calls,
@@ -193,6 +204,9 @@ export default function ComponentGallery() {
             onSelect={setChip}
           />
         </SectionCard>
+        <ShellIdentityContext.Provider value={SAMPLE_USER}>
+          <SignedInUser placement="card" />
+        </ShellIdentityContext.Provider>
         <SectionCard title="Rows and totals">
           <View style={{ flexDirection: 'row', gap: Spacing.two }}>
             <InstitutionLogo name="Example Bank" />

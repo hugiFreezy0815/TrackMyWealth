@@ -30,12 +30,21 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: jest.fn(),
 }));
 
-const MEMBER: Identity = { userId: 'm', role: 'STANDARD_USER', language: 'EN', sessionId: 's1' };
+const MEMBER: Identity = {
+  userId: 'm',
+  role: 'STANDARD_USER',
+  language: 'EN',
+  sessionId: 's1',
+  email: 'anna@example.ch',
+  displayName: 'Anna Meier',
+};
 const ADMIN: Identity = {
   userId: 'a',
   role: 'SYSTEM_ADMINISTRATOR',
   language: 'EN',
   sessionId: 's2',
+  email: 'admin@example.ch',
+  displayName: null,
 };
 const ORIGINAL_OS = Platform.OS;
 
@@ -158,6 +167,26 @@ describe('AppShell navigation per device (US-01-13)', () => {
       expect(link.props['aria-selected']).toBeUndefined();
       expect(link).not.toBeSelected();
     }
+  });
+
+  it('shows who is signed in below Settings, outside the navigation (#760)', async () => {
+    viewport(1280, 'web');
+    await renderShell();
+
+    const sidebar = screen.getByTestId('shell-sidebar');
+    expect(within(sidebar).getByText('Anna Meier')).toBeTruthy();
+    expect(within(sidebar).getByText('anna@example.ch')).toBeTruthy();
+    const nav = within(sidebar).getByLabelText('Main navigation');
+    expect(within(nav).queryByText('Anna Meier')).toBeNull();
+    const text = JSON.stringify(screen.toJSON());
+    expect(text.indexOf('Anna Meier')).toBeGreaterThan(text.lastIndexOf('Settings'));
+  });
+
+  it('keeps the name out of the phone navigation', async () => {
+    viewport(390, 'web');
+    await renderShell();
+
+    expect(screen.queryByTestId('signed-in-user')).toBeNull();
   });
 
   it('gives the administrator Reference data and no financial Overview', async () => {

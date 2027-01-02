@@ -3,6 +3,7 @@ package com.trackmywealth.backend.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trackmywealth.backend.dto.AuthTokensResponse;
+import com.trackmywealth.backend.dto.CurrentUserResponse;
 import com.trackmywealth.backend.dto.LoginRequest;
 import com.trackmywealth.backend.dto.LoginResponse;
 import com.trackmywealth.backend.dto.MfaConfirmRequest;
@@ -137,6 +138,19 @@ abstract class HardenedRuntimeAuthenticationScenario {
             .returnResult()
             .getResponseBody();
     assertThat(workspace.name()).isEqualTo("My Workspace");
+    // US-01-26: the member row is under RLS too, so their name needs that same context.
+    CurrentUserResponse me =
+        authorized(setup.accessToken())
+            .get()
+            .uri("/api/v1/users/me")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(CurrentUserResponse.class)
+            .returnResult()
+            .getResponseBody();
+    assertThat(me.email()).isEqualTo(EMAIL);
+    assertThat(me.displayName()).isEqualTo("hardened");
     // ... and only that workspace: another workspace's account is the generic 404.
     UUID foreignAccount = insertAccountInAnotherWorkspace();
     authorized(setup.accessToken())

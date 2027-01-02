@@ -122,7 +122,7 @@ workspace currency (`GET /api/v1/workspace` → `currency`).
 
 | # | Element | Label key (EN / DE) | Format | Source: endpoint → field |
 |---|---|---|---|---|
-| 1 | Greeting | `overview.greeting.{morning,afternoon,evening}` "Good evening" / "Guten Abend" | by device time | none: the user's name is not in `/users/me` (only `userId, role, language`), so **no name** until #760 ships |
+| 1 | Greeting | `overview.greeting.{morning,afternoon,evening}` "Good evening" / "Guten Abend" | by device time | `displayName` from `/users/me`, as sent: "Good evening, Anna" / "Guten Abend, Anna" (`….named`). **No name** when it is null or missing. Also on the portfolio tabs (PO 2027-01-02) |
 | 2 | Title | `nav.overview` "Overview" / "Übersicht" | | |
 | 3 | Scope bar | `overview.scope` "All accounts · {currency}" | | *Cur*; account scoping is not offered by `/net-worth`, so the menu offers **only the currency** (workspace currency first, then CHF, EUR, USD, GBP) |
 | 4 | As-of chip | `overview.asOf` "As of {date}" / "Stand {date}" | short date | `GET /api/v1/net-worth?currency=Cur` → `asOf` |
@@ -237,7 +237,8 @@ in Settings. The step scrolls inside a keyboard-adjusting view.
 
 Figma: M13 25:1388 (DE 66:3277, dark 206:20119 / 206:21845) · W09 65:2889 (DE 66:8580).
 On a phone, **More shows the settings directly** (#756); `/settings` shows the same screen.
-Only rows whose function exists are shown:
+At the top, a card shows the signed-in user's initials, name and e-mail (`SignedInUser`, #760). On
+the desktop web they are in the sidebar instead. Below it, only rows whose function exists are shown:
 
 | Group | Row | Action |
 |---|---|---|
@@ -267,7 +268,7 @@ saved; "Clear name" sends `{ "name": null }`.
 | M02 without the tab bar | Web at phone widths: the bottom menu stays below the step. iOS and Android: no tab bar | The native setup gate replaces the whole tab stack (#809); the web menu is drawn outside the gate. PO 2026-12-08: accepted, follow-up #813 |
 | Three currencies (CHF, EUR, USD) | The app's currency list (CHF, EUR, USD, GBP) | Same list as before #756 |
 | M02 info "… rate always shown" | "Totals are converted with the daily exchange rate." | The app shows no rate on the overview |
-| M13 profile card (name, e-mail) | Hidden | `/users/me` has neither; #760 |
+| M13 chevron on the profile card | None | No profile screen yet (#760) |
 | M13 / W09 rows for members, notifications, app lock, language, currency, import templates and history, passkeys | Hidden | No function yet (#756 out of scope) |
 | W09 tabs | None | One page of settings is all that exists |
 | W09 Preferences and Security cards | Privacy card (Hide amounts), Sign out and version | Only settings whose function exists (#756) |
@@ -279,7 +280,6 @@ saved; "Clear name" sends `{ "name": null }`.
 | Figma | Spec | Why |
 |---|---|---|
 | Liabilities "−CHF 601'202.36", "Mortgage (−CHF 600'000.00)" | "CHF 601'202.36" in the loss colour, "Mortgage (CHF 600'000.00)" | `/net-worth` sends liabilities as magnitudes; the app shows amounts as sent and never adds a sign (FR-API-010). PO 2026-11-09 |
-| "Good evening, Anna" | "Good evening" | `/users/me` has no display name |
 | "Prices 20 Oct, 17:35" | "As of 20 Oct" | `/net-worth` sends `asOf` as a date |
 | Scope "All accounts · CHF" with an account filter | Currency only | `/net-worth` has no account scope |
 | Bell, Search and Add (W01) | Hidden | No stories yet (PO 2026-12-02) |

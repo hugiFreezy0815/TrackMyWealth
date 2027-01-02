@@ -13,6 +13,7 @@ import com.trackmywealth.backend.dto.SetupAdministratorRequest;
 import com.trackmywealth.backend.dto.UserSummaryResponse;
 import com.trackmywealth.backend.testsupport.LedgerCleanup;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
@@ -85,6 +86,30 @@ class CurrentUserControllerTest {
   }
 
   @Test
+  void anAdministratorGetsTheirEmailAndNoDisplayName() {
+    CurrentUserResponse me = currentUser(bootstrapAdministrator());
+
+    assertThat(me.email()).isEqualTo("admin@example.com");
+    assertThat(me.displayName()).isNull();
+  }
+
+  @Test
+  void eachMemberGetsTheirOwnEmailAndMemberName() throws Exception {
+    String adminToken = bootstrapAdministrator();
+    createStandardUser(adminToken, "anna@example.com");
+    createStandardUser(adminToken, "ben@example.com");
+    renameMember("anna@example.com", "Anna Meier");
+
+    CurrentUserResponse anna = currentUser(login("anna@example.com").accessToken());
+    CurrentUserResponse ben = currentUser(login("ben@example.com").accessToken());
+
+    assertThat(anna.email()).isEqualTo("anna@example.com");
+    assertThat(anna.displayName()).isEqualTo("Anna Meier");
+    assertThat(ben.email()).isEqualTo("ben@example.com");
+    assertThat(ben.displayName()).isEqualTo("ben");
+  }
+
+  @Test
   void aStandardUserSeesTheirOwnIdentityNotTheAdministrators() {
     String adminToken = bootstrapAdministrator();
     CurrentUserResponse admin = currentUser(adminToken);
@@ -139,6 +164,18 @@ class CurrentUserControllerTest {
         .exchange()
         .expectStatus()
         .isEqualTo(HttpStatus.UNAUTHORIZED);
+  }
+
+  private void renameMember(String email, String displayName) throws Exception {
+    try (Connection connection = dataSource.getConnection();
+        PreparedStatement statement =
+            connection.prepareStatement(
+                "UPDATE workspace_member SET display_name = ? WHERE id ="
+                    + " (SELECT workspace_member_id FROM app_user WHERE email = ?::citext)")) {
+      statement.setString(1, displayName);
+      statement.setString(2, email);
+      assertThat(statement.executeUpdate()).isEqualTo(1);
+    }
   }
 
   private CurrentUserResponse currentUser(String accessToken) {

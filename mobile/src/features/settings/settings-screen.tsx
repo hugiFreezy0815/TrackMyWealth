@@ -9,6 +9,7 @@ import { OverviewNameCard, OverviewNameRow } from '@/features/overview-name/sett
 import { setAmountsHidden, useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { layoutFor } from '@/features/shell/navigation';
 import { ShellScreen } from '@/features/shell/screen';
+import { SignedInUser } from '@/features/shell/signed-in-user';
 import { useAppRouter } from '@/features/shell/tab-routes';
 import { useSignOut } from '@/features/shell/use-sign-out';
 import { useOnline } from '@/hooks/use-online';
@@ -36,6 +37,7 @@ function PhoneSettings() {
   const t = (id: string) => intl.formatMessage({ id });
   return (
     <View style={{ gap: Spacing.three }}>
+      <SignedInUser placement="card" />
       <SettingsGroup title={t('settings.group.data')}>
         <SettingsRow
           icon="upload"
