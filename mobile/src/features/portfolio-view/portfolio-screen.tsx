@@ -24,6 +24,7 @@ import { greeting, msg } from '@/features/overview/overview-text';
 import { TabStrip } from '@/features/overview/tab-strip';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { ScreenHeader } from '@/features/shell/screen-header';
+import { useShellIdentity } from '@/features/shell/shell-identity';
 import { GlobalImportAction } from '@/features/statement-import/import-action';
 import { HistoryPanel, historyForDisplay } from '@/features/value-history/history-panel';
 import { useHistoryPeriod } from '@/features/value-history/period';
@@ -70,6 +71,7 @@ export function PortfolioScreen({
   onMissing,
 }: Props) {
   const intl = useIntl();
+  const identity = useShellIdentity();
   const theme = useTheme();
   const online = useOnline();
   const { width, fontScale } = useWindowDimensions();
@@ -171,7 +173,7 @@ export function PortfolioScreen({
     >
       <ScreenHeader
         title={msg(intl, 'nav.overview')}
-        context={greeting(intl)}
+        context={greeting(intl, identity?.displayName)}
         actions={
           <>
             {Platform.OS === 'web' ? (

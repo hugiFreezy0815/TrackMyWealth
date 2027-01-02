@@ -12,6 +12,8 @@ import {
 import { typedApi } from '@/api/typed-api';
 import type { components } from '@/api/schema';
 import { selectHistoryPeriod } from '@/features/value-history/period';
+import type { Identity } from '@/features/auth/session';
+import { ShellIdentityContext } from '@/features/shell/shell-identity';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import type { AppLocale } from '@/i18n';
 import { renderWithIntl } from '@/i18n/test-utils';
@@ -247,13 +249,15 @@ async function mount(locale: AppLocale = 'en', client = new QueryClient(), focus
   };
   const result = await renderWithIntl(
     <QueryClientProvider client={client}>
-      <PortfolioScreen
-        portfolioId="p-1"
-        focused={focused}
-        overviewName="All portfolios"
-        onAddPortfolio={jest.fn()}
-        {...handlers}
-      />
+      <ShellIdentityContext.Provider value={{ displayName: 'Anna Meier' } as Identity}>
+        <PortfolioScreen
+          portfolioId="p-1"
+          focused={focused}
+          overviewName="All portfolios"
+          onAddPortfolio={jest.fn()}
+          {...handlers}
+        />
+      </ShellIdentityContext.Provider>
     </QueryClientProvider>,
     locale,
   );
@@ -929,6 +933,12 @@ describe('S2 depot positions (#478)', () => {
 });
 
 describe('S2 header, explanation and data source', () => {
+  it('greets the member by name, as the Overview tab does (#760)', async () => {
+    setData(view([]));
+    await mount('de');
+    expect(screen.getByText(/^Guten (Morgen|Tag|Abend), Anna Meier$/)).toBeTruthy();
+  });
+
   it('shows the FX rate with its date, marked when carried forward or stale', async () => {
     setData(
       view([], {

@@ -54,9 +54,18 @@ const GREETINGS = {
   evening: 'overview.greeting.evening',
 } as const;
 
-/** "Good evening" above the Overview title, also on its portfolio tabs (M03, M05). */
-export function greeting(intl: IntlShape): string {
+const NAMED_GREETINGS = {
+  morning: 'overview.greeting.morning.named',
+  afternoon: 'overview.greeting.afternoon.named',
+  evening: 'overview.greeting.evening.named',
+} as const;
+
+/**
+ * "Good evening, Anna" above the Overview title, also on its portfolio tabs (M03, M05). Without a
+ * name when the server sends none (#760).
+ */
+export function greeting(intl: IntlShape, name?: string | null): string {
   const hour = new Date().getHours();
-  if (hour < 12) return msg(intl, GREETINGS.morning);
-  return msg(intl, hour < 18 ? GREETINGS.afternoon : GREETINGS.evening);
+  const time = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+  return name ? msg(intl, NAMED_GREETINGS[time], { name }) : msg(intl, GREETINGS[time]);
 }

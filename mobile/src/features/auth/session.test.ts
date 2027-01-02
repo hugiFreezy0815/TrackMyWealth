@@ -79,6 +79,8 @@ const MEMBER = {
   role: 'STANDARD_USER',
   language: 'EN',
   sessionId: 'this-session',
+  email: 'anna@example.ch',
+  displayName: 'Anna Meier',
 } as const;
 
 /** Signs in without MFA; the access token then expires on the server. */

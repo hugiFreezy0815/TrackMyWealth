@@ -34,7 +34,14 @@ jest.mock('@/features/auth/session', () => ({
   subscribeSession: () => () => {},
 }));
 
-const MEMBER: Identity = { userId: 'm', role: 'STANDARD_USER', language: 'EN', sessionId: 's1' };
+const MEMBER: Identity = {
+  userId: 'm',
+  role: 'STANDARD_USER',
+  language: 'EN',
+  sessionId: 's1',
+  email: 'anna@example.ch',
+  displayName: 'Anna Meier',
+};
 
 // One real screen per run: the native tabs keep every tab's first screen mounted.
 const SCREENS = { overview: OverviewRoute, investments: InvestmentsRoute };

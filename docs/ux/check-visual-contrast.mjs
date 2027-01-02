@@ -59,6 +59,7 @@ const UI = 3; // WCAG 1.4.11, control boundaries, focus indicators and chart mar
 // [foreground, background, minimum, where it is used]
 // Figma's decorative borders are intentionally NOT treated as a sole control cue.
 const PAIRS = [
+  ['brand-navy', 'chart-5', TEXT, 'initials of the signed-in user'],
   ['text-primary', 'bg-canvas', TEXT, 'page text'],
   ['text-secondary', 'bg-canvas', TEXT, 'page intro, footer'],
   ['text-tertiary', 'bg-canvas', TEXT, 'metadata'],

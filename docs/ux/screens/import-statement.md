@@ -374,7 +374,6 @@ function named in the right column.
 | M34, W17 | "Trades" table | not shown, cash bookings only | #274 |
 | W17b | Info box "PDF files cannot be mapped here. Report an unknown PDF format…" | not shown | FR-NAV-11 (format report) |
 | M33, W17b | Bank logo in "Save as format for" | name only | logos in the institution catalogue |
-| W17, W17b | Member name and e-mail at the foot of the sidebar | not shown | #760 |
 
 The accepted differences in the table [Differences from Figma](#differences-from-figma) above
 (filter chips, × on every width, screen title above the review, "Back to files" on a phone) still

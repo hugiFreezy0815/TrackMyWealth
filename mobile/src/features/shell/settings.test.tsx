@@ -10,6 +10,7 @@ import { replaceDocument } from '@/features/auth/web-document';
 import { amountsHidden, setAmountsHidden } from '@/features/privacy/amount-visibility';
 import { withIntl } from '@/i18n/test-utils';
 import { inTabs } from '@/features/shell/route-test-utils';
+import { ShellIdentityContext } from '@/features/shell/shell-identity';
 
 jest.mock('@/global.css', () => ({}));
 jest.mock('@/features/overview-name/settings-row', () => ({
@@ -83,5 +84,36 @@ describe('Settings', () => {
     await fireEvent.press(row);
 
     expect(view.getPathname()).toBe('/settings');
+  });
+
+  it('shows who is signed in at the top of More, without an action (#760)', async () => {
+    const identity = {
+      userId: 'm',
+      role: 'STANDARD_USER',
+      language: 'EN',
+      sessionId: 's1',
+      email: 'anna@example.ch',
+      displayName: 'Anna Meier',
+    };
+    await renderRouter(
+      {
+        ...routes,
+        _layout: () =>
+          withIntl(
+            <ShellIdentityContext.Provider value={identity}>
+              <SettingsRoute />
+            </ShellIdentityContext.Provider>,
+          ),
+      },
+      { initialUrl: '/settings' },
+    );
+
+    expect(screen.getByText('anna@example.ch')).toBeTruthy();
+    const text = JSON.stringify(screen.toJSON());
+    expect(text.indexOf('Anna Meier')).toBeLessThan(text.indexOf('Import statement'));
+    // No profile screen exists yet, so the card opens nothing.
+    for (const role of ['button', 'link'] as const) {
+      expect(screen.queryByRole(role, { name: /Anna Meier/ })).toBeNull();
+    }
   });
 });

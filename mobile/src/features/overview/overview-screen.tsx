@@ -34,6 +34,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { affectingTotal } from '@/features/data-checks/model';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { ScreenHeader } from '@/features/shell/screen-header';
+import { useShellIdentity } from '@/features/shell/shell-identity';
 import {
   HistoryChange,
   HistoryPanel,
@@ -102,6 +103,7 @@ export function OverviewScreen({
   actions,
 }: OverviewScreenProps) {
   const intl = useIntl();
+  const identity = useShellIdentity();
   const theme = useTheme();
   const { width, fontScale } = useWindowDimensions();
   // Large text needs the room of the narrower layout, as browser zoom does.
@@ -317,7 +319,7 @@ export function OverviewScreen({
     >
       <ScreenHeader
         title={msg(intl, 'nav.overview')}
-        context={greeting(intl)}
+        context={greeting(intl, identity?.displayName)}
         // The eye is in the net-worth card (M03); the header keeps it while that card is missing.
         privacyToggle={!netWorth.data}
         actions={

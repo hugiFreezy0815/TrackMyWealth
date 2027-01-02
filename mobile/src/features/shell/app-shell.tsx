@@ -18,6 +18,7 @@ import { OfflineBanner } from './offline-banner';
 import { ToastHost } from './toast';
 import { isCurrentRoute, isFormRoute, isImportRoute, layoutFor, navigationFor } from './navigation';
 import { ShellIdentityContext } from './shell-identity';
+import { SignedInUser } from './signed-in-user';
 import { SYSTEM_TAB_BAR_HEIGHT, isTabRoute } from './tab-routes';
 
 /** W01: the 248 px desktop sidebar. */
@@ -128,6 +129,7 @@ export function AppShell({
                 <BrandLogo />
               </View>
               {menu}
+              <SignedInUser placement="sidebar" />
             </View>
           )}
           <View style={styles.main}>
