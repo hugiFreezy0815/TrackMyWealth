@@ -10,6 +10,7 @@ import {
   POSITION_SLOT_TIMEOUT_MS,
   accountPositionsQuery,
   resetPositionRequests,
+  type AccountSnapshot,
 } from '@/api/queries/resources';
 import type { components } from '@/api/schema';
 import { typedApi } from '@/api/typed-api';
@@ -22,6 +23,7 @@ import type {
 } from '@/features/portfolio-view/model';
 import { shownGain } from '@/features/portfolio-view/position-gain';
 import { setAmountsHidden } from '@/features/privacy/amount-visibility';
+import { snapshot as statementOf } from '@/features/units-check/test-fixtures';
 import { withIntl } from '@/i18n/test-utils';
 
 import { InvestmentsScreen } from './investments-screen';
@@ -357,6 +359,8 @@ describe('Investments screen', () => {
             <InvestmentsScreen
               accountId={accountId}
               onScope={onScope}
+              onImportStatement={jest.fn()}
+              onAddCostBasis={jest.fn()}
               onAddDepot={jest.fn()}
               onAccount={onAccount}
             />,
@@ -414,6 +418,7 @@ function setupScreen(currency?: string) {
   });
   const onAccount = jest.fn();
   const onAddDepot = jest.fn();
+  const onAddCostBasis = jest.fn();
   const route = (accountId?: string) => (
     <QueryClientProvider client={client}>
       {withIntl(
@@ -422,18 +427,22 @@ function setupScreen(currency?: string) {
           currency={currency}
           onScope={jest.fn()}
           onAccount={onAccount}
+          onImportStatement={jest.fn()}
+          onAddCostBasis={onAddCostBasis}
           onAddDepot={onAddDepot}
         />,
       )}
     </QueryClientProvider>
   );
-  return { route, onAccount, onAddDepot, client };
+  return { route, onAccount, onAddDepot, onAddCostBasis, client };
 }
 
 type FixtureOptions = {
   views: PortfolioView[];
   netWorth?: NetWorth;
   snapshot?: PositionsResponse;
+  /** The imported statement behind the positions, for the units check. */
+  statement?: AccountSnapshot;
   /** Account summaries: only `holdsPositions` matters to Investments. */
   accounts?: { id: string; holdsPositions: boolean }[];
 };
@@ -474,6 +483,8 @@ function mockInvestments(options: FixtureOptions, holdSecondPortfolio = false) {
           ...(options.snapshot ?? snapshot),
           accountId: params && 'accountId' in params ? params.accountId : undefined,
         } as never;
+      case '/api/v1/accounts/{accountId}/snapshots':
+        return collectionPage(options.statement ? [options.statement] : []) as never;
       default:
         throw new Error('Unexpected Investments request ' + path);
     }
@@ -557,7 +568,13 @@ it('dates the offline banner by the oldest figure shown, not the newest refetch'
     await render(
       <QueryClientProvider client={client}>
         {withIntl(
-          <InvestmentsScreen onScope={jest.fn()} onAccount={jest.fn()} onAddDepot={jest.fn()} />,
+          <InvestmentsScreen
+            onScope={jest.fn()}
+            onAccount={jest.fn()}
+            onAddDepot={jest.fn()}
+            onImportStatement={jest.fn()}
+            onAddCostBasis={jest.fn()}
+          />,
         )}
       </QueryClientProvider>,
     );
@@ -635,6 +652,8 @@ it('shows the global Import entry when the route hands onImport (#702)', async (
         <InvestmentsScreen
           onScope={jest.fn()}
           onAccount={jest.fn()}
+          onImportStatement={jest.fn()}
+          onAddCostBasis={jest.fn()}
           onAddDepot={jest.fn()}
           onImport={onImport}
         />,
@@ -1100,4 +1119,16 @@ it('shows the whole position name when large text stacks the row', async () => {
   } finally {
     mockWindow.fontScale = 1;
   }
+});
+
+it('asks to check the units of an imported statement, and leads to a missing cost basis', async () => {
+  mockInvestments({ views: [view], statement: statementOf({ snapshotDate: asOf }) });
+  const { route, onAddCostBasis } = setupScreen();
+  await render(route(depot.accountId));
+  const card = await screen.findByTestId('units-check-card');
+  expect(within(card).getByText('Check your units')).toBeOnTheScreen();
+
+  await fireEvent.press(await screen.findByRole('button', { name: /^Performance/ }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add cost basis' }));
+  expect(onAddCostBasis).toHaveBeenCalledWith(depot.accountId);
 });

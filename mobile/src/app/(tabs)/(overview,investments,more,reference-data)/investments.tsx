@@ -47,6 +47,15 @@ export default function InvestmentsRoute() {
       }
       onImport={() => router.push('/imports/new' as Href)}
       onDataChecks={() => router.push('/checks')}
+      onImportStatement={(accountId) =>
+        router.push({ pathname: '/accounts/[accountId]/imports/new', params: { accountId } })
+      }
+      onAddCostBasis={(accountId) =>
+        router.push({
+          pathname: '/checks',
+          params: { account: accountId, kind: 'COST_BASIS_MISSING' },
+        })
+      }
       onAccount={(accountId, tab) =>
         router.push({ pathname: '/accounts/[accountId]', params: { accountId, tab } })
       }

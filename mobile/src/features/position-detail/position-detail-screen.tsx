@@ -34,6 +34,8 @@ type Props = {
   onBack: () => void;
   onInvestments: () => void;
   onImport: () => void;
+  /** Opens the missing cost bases of a depot on S15. */
+  onAddCostBasis: (accountId: string) => void;
 };
 
 const INSTRUMENT_TYPES = new Set([
@@ -115,6 +117,7 @@ function SecurityPage({
   onBack,
   onInvestments,
   onImport,
+  onAddCostBasis,
 }: Props & { data: Security; warning: ReactNode }) {
   const intl = useIntl();
   const theme = useTheme();
@@ -177,7 +180,10 @@ function SecurityPage({
         holdings.length > 1 ? (
           <HeldIn holdings={holdings} accountId={accountId} />
         ) : holdings[0] ? (
-          <HoldingCard holding={holdings[0]} />
+          <HoldingCard
+            holding={holdings[0]}
+            onAddCostBasis={() => onAddCostBasis(holdings[0].account.accountId)}
+          />
         ) : (
           <EmptyState title={msg(intl, 'positionDetail.notHeld')} />
         )

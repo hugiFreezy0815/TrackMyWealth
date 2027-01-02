@@ -46,7 +46,8 @@ export type CheckFix =
   | { type: 'reconcile'; accountId: string; reconciliationId: string }
   | { type: 'import'; accountId: string }
   | { type: 'uncategorised'; accountId: string }
-  | { type: 'transaction'; accountId: string; transactionId: string };
+  | { type: 'transaction'; accountId: string; transactionId: string }
+  | { type: 'costBasis'; accountId: string; accountName: string };
 
 export function fixFor(check: DataCheck): CheckFix | null {
   const { accountId } = check;
@@ -67,6 +68,8 @@ export function fixFor(check: DataCheck): CheckFix | null {
       return importStatement;
     case 'UNCATEGORISED':
       return { type: 'uncategorised', accountId };
+    case 'COST_BASIS_MISSING':
+      return { type: 'costBasis', accountId, accountName: check.accountName ?? '–' };
     case 'NEGATIVE_UNITS':
     case 'SELL_WITHOUT_BUY':
     case 'DUPLICATE_SUSPECTED': {
@@ -77,6 +80,9 @@ export function fixFor(check: DataCheck): CheckFix | null {
       return null;
   }
 }
+
+/** The fixes that lead to another screen; a cost basis is entered in a sheet over the list. */
+export type CheckLink = Exclude<CheckFix, { type: 'costBasis' }>;
 
 /** A stable list key: a security has one check per kind and account, an import one per batch. */
 export function checkKey(check: DataCheck): string {

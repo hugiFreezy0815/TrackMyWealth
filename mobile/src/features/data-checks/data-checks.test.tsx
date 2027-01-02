@@ -6,8 +6,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { NetworkError } from '@/api/client';
 import { typedApi } from '@/api/typed-api';
 import ChecksRoute from '@/app/(tabs)/(overview,investments,more,reference-data)/checks';
+import { collectionPage } from '@/api/collection-page.fixture';
 import { setAmountsHidden } from '@/features/privacy/amount-visibility';
 import { inTabs } from '@/features/shell/route-test-utils';
+import { holding, snapshot } from '@/features/units-check/test-fixtures';
 import { withIntl } from '@/i18n/test-utils';
 
 import { DataChecksButton } from './data-checks-button';
@@ -235,9 +237,68 @@ describe('data checks (S15)', () => {
     expect(JSON.parse(String(text.props.children).slice(7))).toEqual(params);
   });
 
+  /** One workspace with one depot, whose statement nobody has compared yet. */
+  function serveDepot(open: DataCheck[]) {
+    get.mockImplementation((async (path: string) => {
+      switch (path) {
+        case '/api/v1/data-checks':
+          return { open, resolved: [] };
+        case '/api/v1/portfolios':
+          return collectionPage([{ id: 'bank', name: 'Example Bank' }]);
+        case '/api/v1/portfolios/{portfolioId}/view':
+          return {
+            portfolioId: 'bank',
+            name: 'Example Bank',
+            sections: [
+              {
+                section: 'DEPOT',
+                accounts: [
+                  {
+                    accountId: 'depot',
+                    name: 'Example depot',
+                    positionsCount: 1,
+                    positionsAsOf: '2026-10-31',
+                  },
+                ],
+              },
+            ],
+          };
+        case '/api/v1/accounts/{accountId}/positions':
+          return { asOf: '2026-10-31', positions: [{ securityId: 'btc', costBasis: null }] };
+        case '/api/v1/accounts/{accountId}/snapshots':
+          return collectionPage([snapshot({ holdings: [holding('btc', '52')] })]);
+        default:
+          return { id: 'w', name: 'My finances', currency: 'CHF', version: 1 };
+      }
+    }) as never);
+  }
+
+  it('enters a missing cost basis in a sheet over the list', async () => {
+    serveDepot([costBasis]);
+    await open();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add cost basis' }));
+    expect(await screen.findByLabelText('Total cost, Fund btc')).toBeTruthy();
+    expect(screen.queryByText(/^params /)).toBeNull();
+  });
+
+  it('shows the units check beside the list on the desktop web only (W18)', async () => {
+    Platform.OS = 'web';
+    mockWindow.width = 1440;
+    serveDepot([costBasis]);
+    await open();
+    expect(await screen.findByTestId('units-check-panel')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Matches, Fund btc' })).toBeTruthy();
+  });
+
+  it('asks for no depots on the phone', async () => {
+    serveDepot([costBasis]);
+    await open();
+    await screen.findByText('2 positions have no cost basis');
+    expect(get.mock.calls.some(([path]) => path === '/api/v1/portfolios')).toBe(false);
+  });
+
   it('offers no button where the app has no fix', () => {
     for (const kind of [
-      'COST_BASIS_MISSING',
       'COST_BASIS_FOREIGN',
       'SECURITY_UNRESOLVED',
       'SECURITY_INCOMPLETE',

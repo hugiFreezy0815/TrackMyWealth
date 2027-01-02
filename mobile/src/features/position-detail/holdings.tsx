@@ -4,6 +4,7 @@ import { useIntl } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
 
 import {
+  ActionButton,
   Amount,
   BottomSheet,
   Figure,
@@ -31,7 +32,13 @@ const INLINE = {
   columnGap: Spacing.two,
 } as const;
 
-export function HoldingCard({ holding }: { holding: Holding }) {
+export function HoldingCard({
+  holding,
+  onAddCostBasis,
+}: {
+  holding: Holding;
+  onAddCostBasis: () => void;
+}) {
   const { account, position, currency, asOf } = holding;
   const intl = useIntl();
   const [explaining, setExplaining] = useState(false);
@@ -97,7 +104,14 @@ export function HoldingCard({ holding }: { holding: Holding }) {
         </Pressable>
       ) : null}
       {position.costBasis == null ? (
-        <InfoText>{msg(intl, 'positionDetail.noCostBasis')}</InfoText>
+        <View style={INLINE}>
+          <InfoText>{msg(intl, 'positionDetail.noCostBasis')}</InfoText>
+          <ActionButton
+            variant="text"
+            label={msg(intl, 'costBasis.title')}
+            onPress={onAddCostBasis}
+          />
+        </View>
       ) : (
         <>
           <View style={INLINE}>

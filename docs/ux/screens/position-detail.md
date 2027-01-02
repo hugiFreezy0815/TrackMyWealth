@@ -135,8 +135,7 @@ The PO asked for more detail on this page, with getquin's stock and ETF pages as
 
 - The first increment renders the security header, holding, per-depot holdings and Details.
   The blocks in the API gaps table, the symbol row, the Data checks link and the Add
-  transaction action require their source data or destination. Add cost basis depends on S15
-  (#689). The app shows the snapshot date and the currencies involved in a conversion when
+  transaction action require their source data or destination. The app shows the snapshot date and the currencies involved in a conversion when
   available. The explanation identifies the valuation as a holdings snapshot and marks a missing
   unit price as unreported. Cost-basis provenance comes from its own API field. The positions API
   has no per-position conversion rate, ticker or snapshot-entry method.

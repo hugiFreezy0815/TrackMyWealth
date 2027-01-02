@@ -33,6 +33,12 @@ export default function PositionDetailRoute() {
       onBack={() => leaveScreen(router, backTarget)}
       onInvestments={() => router.replace('/investments')}
       onImport={() => router.push('/imports/new')}
+      onAddCostBasis={(depotId) =>
+        router.push({
+          pathname: '/checks',
+          params: { account: depotId, kind: 'COST_BASIS_MISSING' },
+        })
+      }
     />
   );
 }

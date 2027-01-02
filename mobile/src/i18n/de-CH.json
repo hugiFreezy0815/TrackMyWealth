@@ -13,5 +13,6 @@
   "history.warning.pendingMovements": "Einige Transaktionen müssen noch geprüft werden, bevor sie in die Aufschlüsselung einfliessen können.",
   "savingsPocket.futureOnly": "Die Verknüpfung gilt für jeden Import, den du ab jetzt abschliesst. Bereits importierte Umbuchungen bleiben zur Prüfung offen.",
   "checks.body.STATEMENT_GAP": "{portfolio} · Die Auszüge vom {from} und {date} schliessen nicht aneinander an. Differenz: {amount}.",
-  "reconcile.notStored.detail": "Der Auszug stammt aus der Zeit, bevor sich Differenzen klären liessen. Importiere einen neueren Auszug oder erfasse eine fehlende Buchung und prüfe dann erneut."
+  "reconcile.notStored.detail": "Der Auszug stammt aus der Zeit, bevor sich Differenzen klären liessen. Importiere einen neueren Auszug oder erfasse eine fehlende Buchung und prüfe dann erneut.",
+  "costBasis.detail": "Gib ein, was du insgesamt für deine Anteile bezahlt hast. Lass eine Position leer, wenn du es nicht weisst."
 }

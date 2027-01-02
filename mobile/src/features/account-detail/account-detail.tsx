@@ -61,6 +61,7 @@ import type { PositionViewProps } from '@/features/portfolio-view/position-list'
 import { PositionView } from '@/features/portfolio-view/position-view';
 import { useSavingsPocketLink } from '@/features/savings-pocket/link-pocket';
 import { showToast } from '@/features/shell/toast';
+import { UnitsCheckCard } from '@/features/units-check/units-check-card';
 import { useOnline } from '@/hooks/use-online';
 import { ScreenHeader } from '@/features/shell/screen-header';
 import { useTheme } from '@/hooks/use-theme';
@@ -738,6 +739,12 @@ export function AccountDetail({
           ]}
           selected={[tab]}
           onSelect={(next) => setTab(next === 'positions' ? 'positions' : 'activity')}
+        />
+      ) : null}
+      {showingPositions && positions.data?.asOf && !archived ? (
+        <UnitsCheckCard
+          depots={[{ accountId, name: summary.name, asOf: positions.data.asOf }]}
+          onImport={onImport}
         />
       ) : null}
       {showingPositions ? (
