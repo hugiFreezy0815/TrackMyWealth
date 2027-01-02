@@ -14,6 +14,12 @@ public record AccountPositionResponse(
     String displayName,
     @Nullable String isin,
     BigDecimal quantity,
+    @Schema(
+            description =
+                "Whether a member corrected the units of the imported position (#689): quantity is"
+                    + " then the member's and value the statement's in proportion to it. The"
+                    + " snapshot's correction has the statement's own figures.")
+        boolean quantityCorrected,
     @Nullable BigDecimal price,
     @Schema(description = "Currency of price and value, as the statement printed them.")
         @Nullable String priceCurrency,

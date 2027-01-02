@@ -74,7 +74,8 @@ class ImportStatementBalanceServiceTest {
           mock(SecurityRepository.class),
           batches,
           reconciliation,
-          businessDates);
+          businessDates,
+          Clock.fixed(Instant.parse("2031-02-01T08:00:00Z"), ZoneOffset.UTC));
   private final ImportStatementBalanceService service =
       new ImportStatementBalanceService(
           snapshots,

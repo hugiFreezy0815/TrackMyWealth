@@ -23,6 +23,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -306,6 +307,8 @@ public class ImportStatementBalanceService {
       // US-15-08: the batch only filled the cost basis of other batches' holdings. Its fills go;
       // the snapshot, its balance and so its reconciliation stay as they are.
       clearCostBasesFilledBy(batch, snapshot);
+      snapshot.markChanged(now(), rolledBackBy);
+      snapshotRepository.saveAndFlush(snapshot);
       recordRemoval(batch, ImportSnapshotValues.REMOVED);
       return false;
     }
@@ -357,7 +360,7 @@ public class ImportStatementBalanceService {
       withdrawCarryingOver(batch, snapshot, results, rolledBackBy, others);
     } else {
       // Kept as history or not, a decision covers the balance only: holdings of this batch go.
-      removeParts(batch, snapshot, results, others);
+      removeParts(batch, snapshot, results, others, rolledBackBy);
     }
     recordLostFills(fillers, recordedRemoval(batch));
     return true;
@@ -435,20 +438,10 @@ public class ImportStatementBalanceService {
     successor = snapshotRepository.saveAndFlush(successor);
     List<SnapshotHolding> copies = new ArrayList<>(carried.size());
     for (SnapshotHolding holding : carried) {
-      SnapshotHolding copy = new SnapshotHolding();
-      copy.setSnapshotId(successor.getId());
-      copy.setSecurityId(holding.getSecurityId());
-      copy.setQuantity(holding.getQuantity());
-      copy.setReported(
-          holding.getReportedPrice(), holding.getReportedValue(), holding.getReportedCurrency());
-      copy.setImportBatchId(holding.getImportBatchId());
+      SnapshotHolding copy = holding.copyTo(successor.getId());
       // US-15-08: the cost basis moves on too, unless this batch filled it.
-      if (!batch.getId().equals(holding.getCostBasisImportBatchId())) {
-        copy.setReportedCostBasis(holding.getReportedCostBasis());
-        copy.setReportedCostBasisCurrency(holding.getReportedCostBasisCurrency());
-        copy.setCostBasisInAccountCurrency(holding.getCostBasisInAccountCurrency());
-        copy.setCostBasisEstimated(holding.isCostBasisEstimated());
-        copy.setCostBasisImportBatchId(holding.getCostBasisImportBatchId());
+      if (batch.getId().equals(copy.getCostBasisImportBatchId())) {
+        copy.clearStatementCostBasis();
       }
       copies.add(copy);
     }
@@ -470,7 +463,8 @@ public class ImportStatementBalanceService {
       ImportBatch batch,
       AccountSnapshot snapshot,
       List<ReconciliationResult> results,
-      Set<UUID> others) {
+      Set<UUID> others,
+      UUID rolledBackBy) {
     // US-07-45: a member's confirmation covered the units that go now.
     if (holdingRepository.findBySnapshotId(snapshot.getId()).stream()
         .anyMatch(holding -> batch.getId().equals(holding.getImportBatchId()))) {
@@ -490,8 +484,13 @@ public class ImportStatementBalanceService {
               ? snapshot.getBalanceImportBatchId()
               : others.iterator().next());
     }
+    snapshot.markChanged(now(), rolledBackBy);
     snapshotRepository.saveAndFlush(snapshot);
     recordRemoval(batch, ImportSnapshotValues.REMOVED);
+  }
+
+  private OffsetDateTime now() {
+    return OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
   }
 
   // US-15-08: the cost basis this batch filled into other batches' holdings goes again; one the
@@ -501,13 +500,7 @@ public class ImportStatementBalanceService {
         holdingRepository.findBySnapshotId(snapshot.getId()).stream()
             .filter(holding -> batch.getId().equals(holding.getCostBasisImportBatchId()))
             .toList();
-    for (SnapshotHolding holding : filled) {
-      holding.setReportedCostBasis(null);
-      holding.setReportedCostBasisCurrency(null);
-      holding.setCostBasisInAccountCurrency(null);
-      holding.setCostBasisEstimated(false);
-      holding.setCostBasisImportBatchId(null);
-    }
+    filled.forEach(SnapshotHolding::clearStatementCostBasis);
     holdingRepository.saveAllAndFlush(filled);
   }
 

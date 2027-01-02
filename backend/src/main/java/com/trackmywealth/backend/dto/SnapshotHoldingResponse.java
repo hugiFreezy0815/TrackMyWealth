@@ -29,4 +29,9 @@ public record SnapshotHoldingResponse(
     boolean costBasisIsEstimated,
     @Nullable BigDecimal reportedPrice,
     @Nullable BigDecimal reportedValue,
-    @Nullable String reportedCurrency) {}
+    @Nullable String reportedCurrency,
+    @Schema(
+            description =
+                "What the statement said about a position a member corrected; null for one that"
+                    + " stands as recorded.")
+        @Nullable SnapshotHoldingCorrectionResponse correction) {}

@@ -27,7 +27,10 @@ import com.trackmywealth.backend.repository.SecurityRepository;
 import com.trackmywealth.backend.repository.SnapshotForeignCashRepository;
 import com.trackmywealth.backend.repository.SnapshotHoldingRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -66,7 +69,8 @@ class ImportSnapshotCompletionServiceTest {
           mock(SecurityRepository.class),
           batches,
           reconciliation,
-          businessDates);
+          businessDates,
+          Clock.fixed(Instant.parse("2032-01-15T08:00:00Z"), ZoneOffset.UTC));
   private final Account account = mock(Account.class);
 
   @BeforeEach

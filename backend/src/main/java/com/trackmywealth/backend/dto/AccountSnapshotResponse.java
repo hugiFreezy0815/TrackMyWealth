@@ -9,9 +9,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * An account snapshot and its holdings (US-25-01). {@code balance} is {@code null} for a snapshot
- * without an observed own-currency balance; {@code updatedAt} is {@code null} until a manual
- * snapshot is first replaced. {@code unitsConfirmedAt} is when a member confirmed that the units
- * match the broker (US-07-45), {@code null} while nobody has or once the units changed.
+ * without an observed own-currency balance; {@code updatedAt} is {@code null} until the snapshot
+ * first changes: replaced by hand, corrected (#689), or changed by an import or its rollback.
+ * {@code unitsConfirmedAt} is when a member confirmed that the units match the broker (US-07-45),
+ * {@code null} while nobody has or once the units changed.
  */
 public record AccountSnapshotResponse(
     UUID id,

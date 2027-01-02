@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -78,6 +79,30 @@ public class SnapshotHolding {
   // when the cost basis came with the holding, was entered by hand, or is unknown.
   @Column(name = "cost_basis_import_batch_id", columnDefinition = UUID_COLUMN)
   private UUID costBasisImportBatchId;
+
+  // #689 (V133): a member's correction of an imported position. The fields above then hold the
+  // corrected figures and the statement's own are kept here; all null while it stands as imported.
+  @Column(name = "corrected_at")
+  private OffsetDateTime correctedAt;
+
+  @Column(name = "corrected_by", columnDefinition = UUID_COLUMN)
+  private UUID correctedBy;
+
+  @Column(name = "cost_basis_entered", nullable = false)
+  private boolean costBasisEntered;
+
+  @Column(name = "statement_quantity")
+  private BigDecimal statementQuantity;
+
+  @Column(name = "statement_value")
+  private BigDecimal statementValue;
+
+  @Column(name = "statement_cost_basis")
+  private BigDecimal statementCostBasis;
+
+  @JdbcTypeCode(SqlTypes.CHAR)
+  @Column(name = "statement_cost_basis_currency", length = 3)
+  private String statementCostBasisCurrency;
 
   public UUID getId() {
     return id;
@@ -175,5 +200,146 @@ public class SnapshotHolding {
 
   public void setCostBasisImportBatchId(UUID costBasisImportBatchId) {
     this.costBasisImportBatchId = costBasisImportBatchId;
+  }
+
+  public boolean isCorrected() {
+    return correctedAt != null;
+  }
+
+  public OffsetDateTime getCorrectedAt() {
+    return correctedAt;
+  }
+
+  public boolean isCostBasisEntered() {
+    return costBasisEntered;
+  }
+
+  /** The units the statement lists, whether or not a member corrected them (#689). */
+  public BigDecimal getStatementQuantity() {
+    return isCorrected() ? statementQuantity : quantity;
+  }
+
+  public BigDecimal getStatementValue() {
+    return isCorrected() ? statementValue : reportedValue;
+  }
+
+  public BigDecimal getStatementCostBasis() {
+    return isCorrected() ? statementCostBasis : reportedCostBasis;
+  }
+
+  public String getStatementCostBasisCurrency() {
+    return isCorrected() ? statementCostBasisCurrency : reportedCostBasisCurrency;
+  }
+
+  /**
+   * #689: replaces the units and their value, keeping the statement's. The cost basis the statement
+   * prints belongs to its own units, so it is set aside when they differ; {@link #enterCostBasis}
+   * gives a new one.
+   */
+  @SuppressWarnings("PMD.NullAssignment") // The set-aside cost basis is absent.
+  public void correct(BigDecimal units, BigDecimal value, OffsetDateTime at, UUID memberId) {
+    removeCorrection();
+    statementQuantity = quantity;
+    statementValue = reportedValue;
+    statementCostBasis = reportedCostBasis;
+    statementCostBasisCurrency = reportedCostBasisCurrency;
+    correctedAt = at;
+    correctedBy = memberId;
+    if (units.compareTo(quantity) != 0) {
+      quantity = units;
+      reportedValue = value;
+      reportedCostBasis = null;
+      reportedCostBasisCurrency = null;
+    }
+  }
+
+  /** #689: the member's own cost basis, on a position {@link #correct corrected} just before. */
+  public void enterCostBasis(
+      BigDecimal costBasis, String currency, BigDecimal inAccountCurrency, boolean estimated) {
+    if (!isCorrected()) {
+      throw new IllegalStateException("Only a corrected position takes an entered cost basis.");
+    }
+    reportedCostBasis = costBasis;
+    reportedCostBasisCurrency = currency;
+    costBasisInAccountCurrency = inAccountCurrency;
+    costBasisEstimated = estimated;
+    costBasisEntered = true;
+  }
+
+  /** #689: back to what the statement says; without a correction, nothing changes. */
+  @SuppressWarnings("PMD.NullAssignment") // Uncorrected is the absence of these columns.
+  public void removeCorrection() {
+    if (!isCorrected()) {
+      return;
+    }
+    quantity = statementQuantity;
+    reportedValue = statementValue;
+    reportedCostBasis = statementCostBasis;
+    reportedCostBasisCurrency = statementCostBasisCurrency;
+    // A statement prints neither (ImportSnapshotCompletionService).
+    costBasisInAccountCurrency = null;
+    costBasisEstimated = false;
+    costBasisEntered = false;
+    statementQuantity = null;
+    statementValue = null;
+    statementCostBasis = null;
+    statementCostBasisCurrency = null;
+    correctedAt = null;
+    correctedBy = null;
+  }
+
+  /**
+   * US-15-08: the cost basis a later import of the statement prints, for a position that had none.
+   * On a corrected one it joins the statement's figures; the member's stay (#689).
+   */
+  public void fillStatementCostBasis(BigDecimal costBasis, String currency, UUID batchId) {
+    costBasisImportBatchId = batchId;
+    if (isCorrected()) {
+      statementCostBasis = costBasis;
+      statementCostBasisCurrency = currency;
+      return;
+    }
+    reportedCostBasis = costBasis;
+    reportedCostBasisCurrency = currency;
+  }
+
+  /** US-15-08: takes the statement's cost basis out; one a member entered stays (#689). */
+  @SuppressWarnings("PMD.NullAssignment") // No cost basis is the absence of these columns.
+  public void clearStatementCostBasis() {
+    costBasisImportBatchId = null;
+    if (isCorrected()) {
+      statementCostBasis = null;
+      statementCostBasisCurrency = null;
+      return;
+    }
+    reportedCostBasis = null;
+    reportedCostBasisCurrency = null;
+    costBasisInAccountCurrency = null;
+    costBasisEstimated = false;
+  }
+
+  /** US-07-31: the same position, with its correction, for another snapshot. */
+  public SnapshotHolding copyTo(UUID otherSnapshotId) {
+    SnapshotHolding copy = new SnapshotHolding();
+    copy.snapshotId = otherSnapshotId;
+    copy.securityId = securityId;
+    copy.quantity = quantity;
+    copy.reportedPrice = reportedPrice;
+    copy.reportedValue = reportedValue;
+    copy.reportedCurrency = reportedCurrency;
+    copy.reportedCostBasis = reportedCostBasis;
+    copy.reportedCostBasisCurrency = reportedCostBasisCurrency;
+    copy.costBasisInAccountCurrency = costBasisInAccountCurrency;
+    copy.costBasisEstimated = costBasisEstimated;
+    copy.importBatchId = importBatchId;
+    copy.costBasisImportBatchId = costBasisImportBatchId;
+    copy.correctedAt = correctedAt;
+    copy.correctedBy = correctedBy;
+    copy.costBasisEntered = costBasisEntered;
+    copy.statementQuantity = statementQuantity;
+    copy.statementValue = statementValue;
+    copy.statementCostBasis = statementCostBasis;
+    copy.statementCostBasisCurrency = statementCostBasisCurrency;
+    return copy;
   }
 }

@@ -1,10 +1,12 @@
 package com.trackmywealth.backend.service;
 
 import com.trackmywealth.backend.dto.AccountSnapshotResponse;
+import com.trackmywealth.backend.dto.CorrectSnapshotHoldingRequest;
 import com.trackmywealth.backend.dto.PagingValues;
 import com.trackmywealth.backend.dto.RecordAccountSnapshotRequest;
 import com.trackmywealth.backend.dto.ReplaceAccountSnapshotRequest;
 import com.trackmywealth.backend.dto.SnapshotCashBalance;
+import com.trackmywealth.backend.dto.SnapshotHoldingCorrectionResponse;
 import com.trackmywealth.backend.dto.SnapshotHoldingRequest;
 import com.trackmywealth.backend.dto.SnapshotHoldingResponse;
 import com.trackmywealth.backend.entity.Account;
@@ -22,6 +24,7 @@ import com.trackmywealth.backend.repository.SnapshotHoldingRepository;
 import com.trackmywealth.backend.security.AuthenticatedUserPrincipal;
 import com.trackmywealth.backend.validation.CurrencyCodes;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -63,8 +66,10 @@ import org.springframework.web.server.ResponseStatusException;
  * </ul>
  *
  * <p>{@link #replace} fully replaces a {@code MANUAL} snapshot's balance and holdings and records
- * who changed it and when. A provider-reported snapshot (any other source) is never edited through
- * the API: it is the institution's statement, not the user's transcription of it (409).
+ * who changed it and when. A provider-reported snapshot (any other source) is never replaced: it is
+ * the institution's statement, not the user's transcription of it (409). A member may correct
+ * single positions of an imported one ({@link #correctHolding}, #689), which keeps the statement's
+ * figures.
  *
  * <p>Reads and writes need access to the account (US-03-06). {@code is_opening_balance} is always
  * {@code false} for a snapshot recorded here. The account's opening balance (US-25-04) is a
@@ -78,6 +83,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class AccountSnapshotService {
 
   private static final String MANUAL = "MANUAL";
+  private static final String DOCUMENT = "DOCUMENT";
+  private static final String ACTIVE = "ACTIVE";
+  private static final String WITHDRAWN = "This snapshot was withdrawn with its import.";
+  private static final int MONEY_INTEGER_DIGITS = 16;
   // The column scales (V11): a write answers with the same 150.0000 a later read returns, not the
   // 150.00 the caller happened to send. Money uses FxRateService.MONEY_SCALE.
   private static final int QUANTITY_SCALE = 10;
@@ -247,8 +256,7 @@ public class AccountSnapshotService {
       UUID accountId, UUID snapshotId, Integer expectedVersion, AuthenticatedUserPrincipal actor) {
     AccountSnapshot snapshot = lockCurrent(accountId, snapshotId, expectedVersion, actor);
     if (snapshot.getWithdrawnAt() != null) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "This snapshot was withdrawn with its import.");
+      throw new ResponseStatusException(HttpStatus.CONFLICT, WITHDRAWN);
     }
     if (holdingRepository.findBySnapshotId(snapshotId).isEmpty()) {
       throw unprocessable("This snapshot has no holdings, so there are no units to confirm.");
@@ -271,6 +279,163 @@ public class AccountSnapshotService {
       snapshot = snapshotRepository.saveAndFlush(snapshot);
     }
     return toResponse(snapshot);
+  }
+
+  /**
+   * #689: a member corrects the units or the cost basis of one imported position. The figures the
+   * statement gave are kept: the position shows them, {@link #removeHoldingCorrection} brings them
+   * back, and imports and rollbacks go on comparing them. A snapshot entered by hand is replaced
+   * instead. The reconciliation compares a balance only, so it is not affected.
+   *
+   * @throws ResponseStatusException 409 for a snapshot that was not imported or is withdrawn, 404
+   *     for a security it does not list, 422 for an incomplete or impossible correction
+   * @throws ApiException 409 {@code ACCOUNT_ARCHIVED} on an archived account
+   */
+  @Transactional
+  public AccountSnapshotResponse correctHolding(
+      UUID accountId,
+      UUID snapshotId,
+      UUID securityId,
+      CorrectSnapshotHoldingRequest request,
+      Integer expectedVersion,
+      AuthenticatedUserPrincipal actor) {
+    AccountSnapshot snapshot = lockImported(accountId, snapshotId, expectedVersion, actor);
+    SnapshotHolding holding = holdingOf(snapshot, securityId, actor);
+    requireComplete(request, snapshot.getCurrency());
+    BigDecimal before = holding.getQuantity();
+    BigDecimal units =
+        request.quantity() == null
+            ? holding.getStatementQuantity()
+            : atScale(request.quantity(), QUANTITY_SCALE);
+    if (request.costBasis() == null && units.compareTo(holding.getStatementQuantity()) == 0) {
+      // What the statement says is no correction.
+      if (!holding.isCorrected()) {
+        return toResponse(snapshot);
+      }
+      holding.removeCorrection();
+    } else {
+      holding.correct(
+          units,
+          valueOf(units, holding),
+          OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS),
+          actor.userId());
+      if (request.costBasis() != null) {
+        holding.enterCostBasis(
+            atScale(request.costBasis(), FxRateService.MONEY_SCALE),
+            request.costBasisCurrency(),
+            atScale(request.costBasisInAccountCurrency(), FxRateService.MONEY_SCALE),
+            Boolean.TRUE.equals(request.costBasisIsEstimated()));
+      }
+    }
+    return saveCorrected(snapshot, holding, before, actor);
+  }
+
+  /** #689: back to what the statement says; without a correction, nothing changes. */
+  @Transactional
+  public AccountSnapshotResponse removeHoldingCorrection(
+      UUID accountId,
+      UUID snapshotId,
+      UUID securityId,
+      Integer expectedVersion,
+      AuthenticatedUserPrincipal actor) {
+    AccountSnapshot snapshot = lockImported(accountId, snapshotId, expectedVersion, actor);
+    SnapshotHolding holding = holdingOf(snapshot, securityId, actor);
+    if (!holding.isCorrected()) {
+      return toResponse(snapshot);
+    }
+    BigDecimal before = holding.getQuantity();
+    holding.removeCorrection();
+    return saveCorrected(snapshot, holding, before, actor);
+  }
+
+  private AccountSnapshot lockImported(
+      UUID accountId, UUID snapshotId, Integer expectedVersion, AuthenticatedUserPrincipal actor) {
+    AccountSnapshot snapshot = lockCurrent(accountId, snapshotId, expectedVersion, actor);
+    if (!ACTIVE.equals(snapshot.getAccount().getStatus())) {
+      throw new ApiException(
+          ProblemCode.ACCOUNT_ARCHIVED, "Cannot correct a position of an archived account.");
+    }
+    if (!DOCUMENT.equals(snapshot.getSource())) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT,
+          "Only a position of an imported statement can be corrected; replace a snapshot entered by"
+              + " hand instead.");
+    }
+    if (snapshot.getWithdrawnAt() != null) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, WITHDRAWN);
+    }
+    return snapshot;
+  }
+
+  private SnapshotHolding holdingOf(
+      AccountSnapshot snapshot, UUID securityId, AuthenticatedUserPrincipal actor) {
+    return holdingRepository
+        .findBySnapshotIdAndSecurityId(snapshot.getId(), securityId)
+        .orElseThrow(
+            () -> accessControlService.denyAsNotFound(actor, "SnapshotHolding", securityId));
+  }
+
+  private static void requireComplete(CorrectSnapshotHoldingRequest request, String currency) {
+    if (request.quantity() == null && request.costBasis() == null) {
+      throw unprocessable("Send quantity, costBasis or both.");
+    }
+    if ((request.costBasis() == null) != (request.costBasisCurrency() == null)) {
+      throw unprocessable("Send costBasis and costBasisCurrency together.");
+    }
+    if (Boolean.TRUE.equals(request.costBasisIsEstimated()) && request.costBasis() == null) {
+      throw unprocessable("costBasisIsEstimated is only for a costBasis.");
+    }
+    if (request.costBasisInAccountCurrency() != null
+        && (request.costBasis() == null || currency.equals(request.costBasisCurrency()))) {
+      throw unprocessable(
+          "costBasisInAccountCurrency is only for a cost basis in another currency than the"
+              + " account's.");
+    }
+  }
+
+  // The statement's value in proportion to the units. A price is not always per unit (a bond's is
+  // in percent) and may be missing or rounded, so it is not multiplied.
+  private static BigDecimal valueOf(BigDecimal units, SnapshotHolding holding) {
+    BigDecimal value = holding.getStatementValue();
+    BigDecimal listed = holding.getStatementQuantity();
+    if (value == null || units.compareTo(listed) == 0) {
+      return value;
+    }
+    if (listed.signum() <= 0) {
+      throw unprocessable("The statement lists no units, so the value of others is unknown.");
+    }
+    BigDecimal corrected =
+        value.multiply(units).divide(listed, FxRateService.MONEY_SCALE, RoundingMode.HALF_UP);
+    if (corrected.precision() - corrected.scale() > MONEY_INTEGER_DIGITS) {
+      throw unprocessable("The value of these units would be too large.");
+    }
+    return corrected;
+  }
+
+  private AccountSnapshotResponse saveCorrected(
+      AccountSnapshot snapshot,
+      SnapshotHolding holding,
+      BigDecimal unitsBefore,
+      AuthenticatedUserPrincipal actor) {
+    holdingRepository.saveAndFlush(holding);
+    snapshot.setUpdatedAt(OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
+    snapshot.setUpdatedBy(actor.userId());
+    if (unitsBefore.compareTo(holding.getQuantity()) != 0) {
+      snapshot.withdrawUnitsConfirmation();
+    }
+    return toResponse(snapshotRepository.saveAndFlush(snapshot));
+  }
+
+  private static SnapshotHoldingCorrectionResponse correctionOf(SnapshotHolding holding) {
+    return holding.isCorrected()
+        ? new SnapshotHoldingCorrectionResponse(
+            holding.getCorrectedAt(),
+            holding.isCostBasisEntered(),
+            holding.getStatementQuantity(),
+            holding.getStatementValue(),
+            holding.getStatementCostBasis(),
+            holding.getStatementCostBasisCurrency())
+        : null;
   }
 
   // The snapshot, locked, once access and then its version are checked (ADR 0004's order).
@@ -607,7 +772,8 @@ public class AccountSnapshotService {
                       holding.isCostBasisEstimated(),
                       holding.getReportedPrice(),
                       holding.getReportedValue(),
-                      holding.getReportedCurrency());
+                      holding.getReportedCurrency(),
+                      correctionOf(holding));
                 })
             .sorted(
                 Comparator.comparing(
