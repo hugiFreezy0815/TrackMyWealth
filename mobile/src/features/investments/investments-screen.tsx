@@ -22,6 +22,7 @@ import { InfoText, msg } from '@/features/overview/overview-text';
 import { DETAIL_PANEL_WIDTH, ShellScreen } from '@/features/shell/screen';
 import { DataChecksButton } from '@/features/data-checks/data-checks-button';
 import { GlobalImportAction } from '@/features/statement-import/import-action';
+import { UnitsCheckCard } from '@/features/units-check/units-check-card';
 import { formatDate } from '@/format/date';
 import { useOnline } from '@/hooks/use-online';
 import { MainAmount } from '@/components/shared/main-amount';
@@ -50,6 +51,8 @@ export function InvestmentsScreen({
   onAccount,
   positionHref,
   onImport,
+  onImportStatement,
+  onAddCostBasis,
   onDataChecks,
 }: {
   accountId?: string;
@@ -61,6 +64,10 @@ export function InvestmentsScreen({
   positionHref?: (securityId: string, accountId: string) => Href;
   /** The global Import (S7 v2, #702): the phone "+" menu, the web header button. */
   onImport?: () => void;
+  /** "Import a newer holdings statement" of the units check (M36): for that depot. */
+  onImportStatement: (accountId: string) => void;
+  /** Opens the missing cost bases of a depot on S15 (M30). */
+  onAddCostBasis: (accountId: string) => void;
   /** Opens S15 from the web header (W16). */
   onDataChecks?: () => void;
 }) {
@@ -122,7 +129,18 @@ export function InvestmentsScreen({
   const performanceTitle = msg(intl, 'investments.performance.title', { depot: depotName });
   const breakdown =
     performance && value && performanceOpen ? (
-      <PerformanceBreakdown data={performance} value={value} />
+      <PerformanceBreakdown
+        data={performance}
+        value={value}
+        onAddCostBasis={
+          selectedId
+            ? () => {
+                closePerformance();
+                onAddCostBasis(selectedId);
+              }
+            : undefined
+        }
+      />
     ) : null;
   const performanceCard =
     performance && value ? (
@@ -348,6 +366,23 @@ export function InvestmentsScreen({
             )}
           </InfoText>
         ) : null}
+        <UnitsCheckCard
+          // Another scope starts without the earlier error or open sheet.
+          key={scope}
+          depots={data.groups.flatMap(({ account }) =>
+            account.positionsAsOf
+              ? [
+                  {
+                    accountId: account.accountId,
+                    name: groupLabel(account.accountId) ?? account.name,
+                    asOf: account.positionsAsOf,
+                  },
+                ]
+              : [],
+          )}
+          named={data.showAll}
+          onImport={onImportStatement}
+        />
         {!desktop ? performanceCard : null}
         {data.groups.map((group, index) => (
           <DepotPositions

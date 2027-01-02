@@ -19,8 +19,11 @@ import { isAccessFailure } from '@/features/account-detail/access';
 import { msg } from '@/features/overview/overview-text';
 import { useAmountsHidden } from '@/features/privacy/amount-visibility';
 import { layoutFor } from '@/features/shell/navigation';
+import { useInvestmentDepots } from '@/features/investments/use-investment-depots';
 import { ShellScreen } from '@/features/shell/screen';
 import { ScreenHeader } from '@/features/shell/screen-header';
+import { CostBasisSheet } from '@/features/units-check/cost-basis-sheet';
+import { UnitsCheckPanel } from '@/features/units-check/units-check-card';
 import { useOnline } from '@/hooks/use-online';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -34,6 +37,7 @@ import {
   inScope,
   type CheckFix,
   type CheckGroup,
+  type CheckLink,
   type CheckScope,
   type DataCheck,
   type ResolvedDataCheck,
@@ -44,11 +48,20 @@ type Props = {
   onBack: () => void;
   onShowAll: () => void;
   onImport: () => void;
-  onFix: (fix: CheckFix) => void;
+  /** Opens the import of one account. */
+  onImportStatement: (accountId: string) => void;
+  onFix: (fix: CheckLink) => void;
 };
 
 /** S15 (M35, W18): one inbox for everything that makes a figure unreliable. */
-export function DataChecksScreen({ scope, onBack, onShowAll, onImport, onFix }: Props) {
+export function DataChecksScreen({
+  scope,
+  onBack,
+  onShowAll,
+  onImport,
+  onImportStatement,
+  onFix,
+}: Props) {
   const intl = useIntl();
   const online = useOnline();
   const { width } = useWindowDimensions();
@@ -59,6 +72,18 @@ export function DataChecksScreen({ scope, onBack, onShowAll, onImport, onFix }: 
   const overview = msg(intl, 'nav.overview');
   const data = isAccessFailure(checks.error) ? undefined : checks.data;
   const retry = () => void checks.refetch();
+  const [costBasis, setCostBasis] = useState<{ accountId: string; accountName: string }>();
+  const list = data ? (
+    <CheckList
+      open={data.open}
+      resolved={data.resolved}
+      scope={scope}
+      desktop={desktop}
+      online={online}
+      onShowAll={onShowAll}
+      onFix={(fix) => (fix.type === 'costBasis' ? setCostBasis(fix) : onFix(fix))}
+    />
+  ) : null;
 
   return (
     <ShellScreen
@@ -93,20 +118,52 @@ export function DataChecksScreen({ scope, onBack, onShowAll, onImport, onFix }: 
         />
       ) : null}
       {checks.isError ? <ErrorBanner error={checks.error} onRetry={retry} /> : null}
-      {data ? (
-        <CheckList
-          open={data.open}
-          resolved={data.resolved}
-          scope={scope}
-          desktop={desktop}
-          online={online}
-          onShowAll={onShowAll}
-          onFix={onFix}
+      {list && desktop ? (
+        // W18: the units check beside the list, or below it where there is no room for both.
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+            gap: Spacing.four,
+          }}
+        >
+          <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 480, gap: Spacing.three }}>
+            {list}
+          </View>
+          <WorkspaceUnitsCheck accountId={scope.accountId} onImport={onImportStatement} />
+        </View>
+      ) : (
+        (list ?? (checks.isPending ? <LoadingSkeleton count={4} /> : null))
+      )}
+      {costBasis ? (
+        <CostBasisSheet
+          accountId={costBasis.accountId}
+          accountName={costBasis.accountName}
+          onClose={() => setCostBasis(undefined)}
         />
-      ) : checks.isPending ? (
-        <LoadingSkeleton count={4} />
       ) : null}
     </ShellScreen>
+  );
+}
+
+function WorkspaceUnitsCheck({
+  accountId,
+  onImport,
+}: {
+  accountId?: string;
+  onImport: (accountId: string) => void;
+}) {
+  const { depots } = useInvestmentDepots();
+  return (
+    <UnitsCheckPanel
+      depots={depots.flatMap(({ account }) =>
+        account.positionsAsOf && (!accountId || account.accountId === accountId)
+          ? [{ accountId: account.accountId, name: account.name, asOf: account.positionsAsOf }]
+          : [],
+      )}
+      onImport={onImport}
+    />
   );
 }
 

@@ -154,6 +154,7 @@ function show(accountId?: string, from?: string) {
       'investments/securities/[securityId]': PositionDetailRoute,
       'accounts/[accountId]/index': () => <Text>Depot account</Text>,
       investments: () => <Text>Investments page</Text>,
+      checks: () => <Text>Data checks page</Text>,
     }),
     {
       // A native deep link passes through +native-intent, which names its tab; jest skips it.
@@ -229,6 +230,15 @@ it('shows depot rows and honours the account query parameter without a combined 
   expect(view.getPathname()).toBe('/accounts/two');
   // Native: the account opens in the tab the position detail is shown in (ADR 0010).
   expect(view.getSegments().slice(0, 2)).toEqual(['(tabs)', '(investments)']);
+});
+
+it('leads from a missing cost basis to its data check', async () => {
+  mockApi(() => ({ ...position, costBasis: null, costBasisSource: null }));
+  const view = await show('one');
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add cost basis' }));
+  expect(await screen.findByText('Data checks page')).toBeOnTheScreen();
+  expect(view.getPathname()).toBe('/checks');
+  expect(view.getSearchParams()).toMatchObject({ account: 'one', kind: 'COST_BASIS_MISSING' });
 });
 
 it('hides gain when basis is absent, and masks holding amounts and units in privacy mode', async () => {

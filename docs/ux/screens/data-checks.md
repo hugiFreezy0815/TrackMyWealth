@@ -1,8 +1,8 @@
 # S15 Data checks: find and fix what makes a figure unreliable
 
 **Figma:** M35 Data checks EN [196:843](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-843) / DE [196:1078](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-1078) · M36 Units check EN [196:972](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-972) / DE [196:1201](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=196-1201) · W18 EN [200:1710](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-1710) / DE [200:2154](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=200-2154). M15 Reconcile EN [90:2516](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=90-2516) / DE [94:2732](https://www.figma.com/design/5iqhBoU58DIwEokRNL1Cbw/TrackMyWealth?node-id=94-2732) is the fix screen for balance differences.
-**Built (#689):** the list, M15, the S1 banner and the web header button. The units check (M36) and
-entering a cost basis follow in the second part of #689.
+**Built (#689):** the list, M15, the S1 banner, the web header button, the units check (M36) and
+entering a cost basis.
 **Requirements:** NFR-UX-003/004 (explainability, value status), FR-REC (reconciliation),
 EPIC 15 (cost basis), US-07-17 (duplicates), FR-API-010.
 **Rules for every screen:** see [README](README.md#rules-for-every-screen).
@@ -118,6 +118,18 @@ Compare with your broker's app or statement.
           [ All match ]          [ Done ]
 ```
 
+- The card shows only for an imported statement (`source = DOCUMENT`) without `unitsConfirmedAt`.
+  With several depots in view it asks about the newest statement first and names the depot.
+  × hides it for that statement on this device; W18 still lists the check.
+- "Done" saves the corrections. It also confirms the snapshot when every row matches or is corrected
+  (PO 2027-01-02). With an open row, "Import a newer holdings statement" or "Ask me later", nothing
+  is confirmed and the card comes back.
+- A correction removes the cost basis of that position, because it is the cost of other units. The row
+  says so before saving.
+- Once the check is closed, "Review {n} corrected positions" and "Review {n} entered cost bases"
+  stay on the card's place, so a typing mistake can be fixed. Entering the statement's units again,
+  or clearing a cost basis, takes the correction back.
+- While amounts are hidden, both sheets show no figures and offer the eye instead.
 - "All match" marks every row and closes the card. It confirms the whole snapshot on the server:
   `PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}/units-confirmation` + `If-Match`;
   `DELETE` takes it back. `unitsConfirmedAt` of the snapshot carries the answer to other devices.
@@ -127,6 +139,12 @@ Compare with your broker's app or statement.
   2. **Correct the units of this snapshot**: the [correction](#correcting-an-imported-position) of
      that position. It takes back a confirmation of the snapshot's units.
 - getquin's "No" leads nowhere. Ours always ends in one of these two fixes or "Ask me later".
+
+### Add cost basis
+
+A sheet over S15 in the style of M36 (PO 2027-01-02; no frame draws it). It lists the depot's positions
+without a cost basis and those a member entered: total cost, currency (the price's by default) and
+"I estimated this". An empty row is skipped. M30 and S12 lead to the check of that depot.
 
 ### Correcting an imported position
 
@@ -189,10 +207,14 @@ stays for another decision.
 
 | Frame | App | Why |
 |---|---|---|
-| M35, W18 "Add cost basis" | Hidden | second part of #689 |
+| "Add cost basis" form | A sheet per depot | No frame draws it (PO 2027-01-02) |
+| M36 × beside the title, depot name above it | "Close" at the end, depot name below the title | shared `BottomSheet`, as on every sheet |
+| M36 chips 32 px high | 44 px | Touch targets (README rules) |
+| M36 no note on the cost basis | A note under the choices when a correction removes it | The gain disappears with it |
+| M28, W16 nothing after the check | "Review {n} corrected positions" | Otherwise a wrong correction could not be undone |
 | M35, W18 "Find security" | Hidden | no story has built the fix; the card explains the check (PO 2026-12-29) |
 | M35, W18 name of the unidentified security | Not shown | the API sends only the count |
-| W18 "Check your units" card | Hidden, the list uses the full width | second part of #689 |
+| W18 "Check your units" card | Below the list where the window has no room for both | 320 px and 200 % zoom |
 | M35 filter chips scroll sideways | They wrap | shared `ChipGroup`, no hidden chip |
 | M35, W18, M15 no eye control | Shown | the screens show amounts (FR-CLI-005) |
 | M15 "Calculated from transactions", "Cash in account", "Calculated" | Hidden | G15-4: the app does not compute amounts |

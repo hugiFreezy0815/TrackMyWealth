@@ -302,7 +302,7 @@ export const accountPositionsQuery = (accountId: string, enabled = true) =>
 export const useAccountPositions = (accountId: string, enabled = true) =>
   useQuery(accountPositionsQuery(accountId, enabled));
 
-type AccountSnapshot = components['schemas']['AccountSnapshotResponse'];
+export type AccountSnapshot = components['schemas']['AccountSnapshotResponse'];
 
 /**
  * The snapshot the positions of `date` come from, chosen as the positions endpoint does: the last
@@ -326,13 +326,16 @@ async function readHoldingsSnapshot(accountId: string, date: string, signal: Abo
   }
 }
 
-/** The statement a depot's positions come from, e.g. for its cash; null when there is none. */
-export const useHoldingsSnapshot = (accountId: string, date: string | null | undefined) =>
-  useQuery({
+export const holdingsSnapshotQuery = (accountId: string, date: string | null | undefined) =>
+  queryOptions({
     queryKey: queryKeys.holdingsSnapshot(accountId, date ?? ''),
     queryFn: ({ signal }) => readHoldingsSnapshot(accountId, date ?? '', signal),
     enabled: !!accountId && !!date,
   });
+
+/** The statement a depot's positions come from, e.g. for its cash; null when there is none. */
+export const useHoldingsSnapshot = (accountId: string, date: string | null | undefined) =>
+  useQuery(holdingsSnapshotQuery(accountId, date));
 
 /** Every write sends the exact version read from the server. */
 export function useAccountArchiveAction(accountId: string) {

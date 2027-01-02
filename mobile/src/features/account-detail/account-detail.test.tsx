@@ -598,9 +598,8 @@ describe('depot page on the desktop web (#752, W03)', () => {
     expect(await screen.findByRole('button', { name: 'Back' })).toBeTruthy();
     await screen.findByText('Fund 1');
     expect(screen.queryByLabelText('Filter positions')).toBeNull();
-    expect(api.get.mock.calls.map(([path]) => path)).not.toContain(
-      '/api/v1/accounts/{accountId}/snapshots',
-    );
+    // The statement is read for the units check (#689), but the phone shows no cash block.
+    expect(screen.queryByTestId('depot-cash')).toBeNull();
   });
 });
 
@@ -1638,6 +1637,8 @@ describe('S3 account detail acceptance checks (#494)', () => {
         '/api/v1/accounts',
         '/api/v1/accounts/{accountId}',
         '/api/v1/accounts/{accountId}/positions',
+        // The units check reads the statement once the positions tab opens.
+        ...(initialTab === 'activity' ? ['/api/v1/accounts/{accountId}/snapshots'] : []),
         '/api/v1/accounts/{accountId}/transactions',
         '/api/v1/accounts/{accountId}/transactions',
       ]);

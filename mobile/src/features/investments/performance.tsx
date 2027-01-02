@@ -3,6 +3,7 @@ import { useIntl } from 'react-intl';
 import { Pressable, Text, View } from 'react-native';
 
 import {
+  ActionButton,
   Amount,
   Banner,
   Figure,
@@ -220,7 +221,15 @@ function PerformanceLine({
 }
 
 /** S13, M30: the total return on top, the breakdown lines below, then the cost basis warning. */
-export function PerformanceBreakdown({ data, value }: { data: Performance; value: MarketValue }) {
+export function PerformanceBreakdown({
+  data,
+  value,
+  onAddCostBasis,
+}: {
+  data: Performance;
+  value: MarketValue;
+  onAddCostBasis?: () => void;
+}) {
   const intl = useIntl();
   const theme = useTheme();
   const notes = useCostBasisNotes(data, true);
@@ -315,6 +324,15 @@ export function PerformanceBreakdown({ data, value }: { data: Performance; value
                 {note}
               </Text>
             ))}
+            {data.missingCostBasisCount && onAddCostBasis ? (
+              <View style={{ alignItems: 'flex-start' }}>
+                <ActionButton
+                  variant="secondary"
+                  label={msg(intl, 'costBasis.title')}
+                  onPress={onAddCostBasis}
+                />
+              </View>
+            ) : null}
           </View>
         </Banner>
       ) : null}
